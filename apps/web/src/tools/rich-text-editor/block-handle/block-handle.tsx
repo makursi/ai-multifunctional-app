@@ -59,12 +59,12 @@ import { useViewportReposition } from "../hooks/use-viewport-reposition/use-view
  * returned.
  *
  * The menu is the command table's second surface for block types, not a second
- * list: 上移 / 下移 / 删除 then a hairline, then the four rows of
- * `commandsInGroup("block")`, so a block type added to the table appears here
- * without an edit. The three operations are a second executor map keyed by
- * `BlockOperationId` because they act on the block the handle names rather than on
- * a document-wide selection; the four conversions run the table's own commands,
- * moved into the named block first (`runCommandOnBlock`).
+ * list: 上移 / 下移 / 删除 then a hairline, then the rows of
+ * `commandsInGroup("block")` — 正文 and 标题 1–6 since #234 — so a block type added
+ * to the table appears here without an edit. The three operations are a second
+ * executor map keyed by `BlockOperationId` because they act on the block the
+ * handle names rather than on a document-wide selection; the type rows run the
+ * table's own commands, moved into the named block first (`runCommandOnBlock`).
  *
  * A pointer drag is the same handle: a press that moves less than 4px is a click
  * that opens the menu, and a press that moves further is a drag. During the drag

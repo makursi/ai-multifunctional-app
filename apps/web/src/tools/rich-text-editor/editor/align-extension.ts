@@ -11,18 +11,17 @@ import { TEXT_ALIGNMENTS, TEXT_ALIGN_NODE_TYPES } from "../core/align";
  * offers. `defaultAlignment` is left at `null` on purpose — left is the absence of
  * the attribute, so it is what a block says by not saying anything.
  *
- * **The scope is headings 1–3, and this extension is the one place it cannot be
- * enforced.** A global attribute belongs to a node *type*, not to a level of one:
- * `types: ["paragraph", "heading"]` is the finest restriction the package offers,
- * and the document's heading node accepts 1–6 (the Markdown reader keeps whatever
- * `#` run a file uses, and StarterKit's own input rule turns `####` into an H4). So
- * an H4–H6 held in the document can carry the attribute, and the canvas paints it,
- * because ProseMirror renders what the node says. What is enforced is the two HTML
- * paths — the writer writes no style for a heading outside
- * `TEXT_ALIGN_HEADING_LEVELS` and the sanitiser does not read one — so the
- * out-of-scope state never leaves the page in a file, and a file cannot bring one
- * back. `rules.md` records that as the attribute's one degradation, rather than
- * this file pretending the model is narrower than it is.
+ * **The scope is one node type and every level of it, and this extension is the
+ * one place the level cannot be decided.** A global attribute belongs to a node
+ * *type*, not to a level of one: `types: ["paragraph", "heading"]` is the finest
+ * restriction the package offers, so the editor lets an H4 carry the attribute
+ * exactly as an H2 does. What used to make that a documented degradation was the
+ * format's scope — the writer wrote no style for a level outside
+ * `TEXT_ALIGN_HEADING_LEVELS` and the sanitiser read none — because the toolbar
+ * could not name a level 4–6 heading. #234 named every level, so the constant now
+ * admits all six and there is nothing left to leave out: the canvas, the HTML
+ * export and the import agree at every level. `rules.md` no longer records a
+ * degradation, because there is not one.
  *
  * `addKeyboardShortcuts` is emptied deliberately. The extension ships four key
  * bindings (`Mod-Shift-L`, `-E`, `-R`, `-J`), and this Tool's keyboard rule is

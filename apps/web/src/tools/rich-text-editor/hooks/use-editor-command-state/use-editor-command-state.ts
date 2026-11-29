@@ -44,8 +44,10 @@ export function useEditorCommandState(editor: Editor): EditorCommandState {
        * The block at the caret, named by the command that produces it. The level is
        * read through the extension's own attributes and mapped by
        * `core/commands.ts`'s `headingCommand`, which is the same mapping the block
-       * menu uses: a level the table has no row for (4–6) has no command to name it,
-       * and 正文 is the fallback both readers share.
+       * menu uses: since #234 every level the document can hold has a row, so a
+       * heading typed as `####` is named 标题 4 rather than falling back to 正文.
+       * The fallback remains for a value outside 1–6 — a guarded boundary, because
+       * the same range is what `core/document.ts` clamps the writers to.
        */
       const level = current.isActive("heading")
         ? Number(current.getAttributes("heading").level ?? 1)
@@ -65,6 +67,9 @@ export function useEditorCommandState(editor: Editor): EditorCommandState {
           "heading-1": block === "heading-1",
           "heading-2": block === "heading-2",
           "heading-3": block === "heading-3",
+          "heading-4": block === "heading-4",
+          "heading-5": block === "heading-5",
+          "heading-6": block === "heading-6",
           bold: current.isActive("bold"),
           italic: current.isActive("italic"),
           underline: current.isActive("underline"),

@@ -476,13 +476,14 @@ function percentageWidth(element: ElementNode): number | null {
 
 /**
  * Elements whose `style` may carry a block alignment: a paragraph, or a heading
- * 1–3.
+ * 1–6.
  *
  * The set is derived from `core/align.ts`'s scope rather than written out, so the
- * levels the reader accepts and the levels the writer emits cannot drift. `h4`–`h6`
- * are headings the document holds — they are kept elements — and the alignment on
- * one of them is dropped here: it is outside the attribute's scope, which is a
- * realm no toolbar row can name or undo.
+ * levels the reader accepts and the levels the writer emits cannot drift. Since
+ * #234 that scope is every heading level the document holds, so `h4`–`h6` carry
+ * their alignment in and out like `h1`–`h3` do; before the levels were named the
+ * style on one of them was dropped, because it was a state no toolbar row could
+ * show or undo.
  */
 const TEXT_ALIGN_ELEMENTS: ReadonlySet<string> = new Set([
   "p",
@@ -490,16 +491,16 @@ const TEXT_ALIGN_ELEMENTS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The canonical `text-align` style a paragraph or a heading 1–3 declares (#230).
+ * The canonical `text-align` style a paragraph or a heading declares (#230).
  *
  * This is `percentageWidth`'s sibling: `style` is not a kept attribute, and the
  * two values read out of it are the ones that are part of the document — an
  * image's width and a block's alignment. The value is put through
  * `core/align.ts`'s one whitelist and re-emitted from scratch, so
  * `TEXT-ALIGN:CENTER; color: red` arrives as `text-align: center`, `left` and
- * `justify` arrive as no style at all, and a style on anything but a p or an h1–h3
- * is not an alignment. TipTap's own parser reads the attribute back from the style
- * this emits, which is why the canonical form has to be the CSS spelling.
+ * `justify` arrive as no style at all, and a style on anything but a p or an
+ * h1–h6 is not an alignment. TipTap's own parser reads the attribute back from the
+ * style this emits, which is why the canonical form has to be the CSS spelling.
  */
 function textAlignmentOf(element: ElementNode): string | null {
   if (!TEXT_ALIGN_ELEMENTS.has(element.tag)) return null;

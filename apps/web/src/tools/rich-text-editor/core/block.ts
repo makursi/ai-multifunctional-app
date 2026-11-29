@@ -14,7 +14,7 @@
  * act on the block a handle names rather than on the document-wide selection the
  * toolbar's commands act on, and the toolbar never renders them. `BlockOperationId`
  * is the union `editor/execute.ts`'s second executor map is keyed by, the shape
- * `TableOperationId` and `TABLE_EXECUTORS` already establish; the four conversions
+ * `TableOperationId` and `TABLE_EXECUTORS` already establish; the type rows
  * the menu also carries are the command table's own `block` group, not a second
  * list of block types.
  */

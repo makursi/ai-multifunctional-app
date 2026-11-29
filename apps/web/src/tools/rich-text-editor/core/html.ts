@@ -224,11 +224,11 @@ function imageWidth(node: JSONContent): number {
  * form comes from `core/align.ts`, which the sanitiser reads with too, so the file
  * this writer produces and the file that reader accepts cannot disagree.
  *
- * A heading 4–6 writes no style even when its node carries one: alignment's scope
- * is headings 1–3 (`TEXT_ALIGN_HEADING_LEVELS`), a level outside it is a heading no
- * toolbar row can name, and writing the style would put a state the toolbar cannot
- * undo into the file. The heading itself is written normally — the scope bounds the
- * attribute, not the block.
+ * The scope check is the same constant's: since #234 alignment is a property of
+ * paragraphs and of every heading level 1–6, so an aligned H4–H6 exports with its
+ * style like any other block. The guard stays a guard rather than being deleted
+ * with the narrowing: it is the one place the writer reads the scope, and the
+ * levels it names are what the sanitiser will accept back.
  */
 function alignmentStyle(node: JSONContent): string {
   if (node.type === "heading" && !headingTakesAlignment(headingLevel(node))) return "";

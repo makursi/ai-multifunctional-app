@@ -15,7 +15,7 @@ import { insertionPointAfterSelectedNode } from "./insertion-point";
  *
  * The table says what exists; this map says what it does, and it is the only such
  * map: the pinned toolbar, the slash menu, the selection toolbar and the block
- * menu's four block-type rows all run a command through `runCommand` (the last of
+ * menu's block-type rows all run a command through `runCommand` (the last of
  * them through `runCommandOnBlock`, which moves the selection into the named block
  * first), so a command cannot behave one way in one menu and another elsewhere.
  * `Record<Exclude<CommandId, "link" | "image" | "table">, ...>`
@@ -54,6 +54,22 @@ const EXECUTORS: Record<ExecutedCommandId, (editor: Editor) => void> = {
   },
   "heading-3": (editor) => {
     editor.chain().focus().toggleHeading({ level: 3 }).run();
+  },
+  /*
+   * Levels 4–6 (#234). `toggleHeading` is the same chain the first three use: the
+   * fix is that the table now has rows a surface can name, not that the schema
+   * gained a node. `Heading` keeps StarterKit's default six levels, because its
+   * `levels` option is a renderer rather than a validator — a level outside it
+   * would paint as `<h1>`, and a JSON path never reaches `parseHTML`.
+   */
+  "heading-4": (editor) => {
+    editor.chain().focus().toggleHeading({ level: 4 }).run();
+  },
+  "heading-5": (editor) => {
+    editor.chain().focus().toggleHeading({ level: 5 }).run();
+  },
+  "heading-6": (editor) => {
+    editor.chain().focus().toggleHeading({ level: 6 }).run();
   },
   bold: (editor) => {
     editor.chain().focus().toggleBold().run();
@@ -255,7 +271,7 @@ function blockAt(doc: ProseMirrorNode, pos: number): TopLevelBlock | null {
  * Run a command-table command on the block at `pos` rather than on wherever the
  * selection happens to be (#229).
  *
- * The block menu's four conversions are the table's own `block` rows, so they run
+ * The block menu's block-type rows are the table's own `block` rows, so they run
  * through `runCommand` like every other surface's commands; what differs is which
  * block they apply to. A handle can name a block the caret is not in — it follows
  * the pointer — so the selection is moved into the named block first. Existing

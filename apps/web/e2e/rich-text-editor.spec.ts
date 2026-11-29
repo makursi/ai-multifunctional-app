@@ -308,13 +308,19 @@ test("each inline mark toggles from its toolbar control at its coordinates", asy
   }
 });
 
-test("the block menu names the block and turns a paragraph into headings 1-3 and back", async ({
+test("the block menu names the block and turns a paragraph into headings 1-6 and back", async ({
   page,
 }) => {
   await open(page);
   await writeInBody(page, "块测试。");
 
-  for (const level of [1, 2, 3] as const) {
+  /*
+   * All six levels, 4–6 included (#234): the three new rows are the same gesture as
+   * the first three, so a level that names its block but does not convert it — or
+   * converts it and leaves the trigger saying 正文 — has to be red here rather than
+   * in the surface that draws it.
+   */
+  for (const level of [1, 2, 3, 4, 5, 6] as const) {
     await bodyParagraph(page).click();
     await pressAt(page, blockTrigger(page));
     await pressAt(page, page.getByRole("button", { name: `标题 ${level}`, exact: true }));
@@ -489,7 +495,7 @@ test("the keyboard shortcuts reach a mark, a heading, a list and the link action
  * The rows are the command table's block commands, so the count and the first row
  * are asserted against what a visitor sees rather than against the table: a table
  * that grew an extra row without the menu drawing it would be invisible here, which
- * is why the count is spelled out (twelve: 正文, three headings, three lists, 引用,
+ * is why the count is spelled out (fifteen: 正文, 标题 1–6, three lists, 引用,
  * 代码块, 分隔线, 图片 and 表格).
  */
 test("the slash menu filters by typing, moves with the arrow keys and applies with Enter", async ({
@@ -500,11 +506,11 @@ test("the slash menu filters by typing, moves with the arrow keys and applies wi
   await page.keyboard.type("/");
 
   await expect(slashMenu(page)).toBeVisible();
-  await expect(slashMenuItems(page)).toHaveCount(12);
+  await expect(slashMenuItems(page)).toHaveCount(15);
   await expect(slashMenuItems(page).first()).toHaveText("正文");
 
   await page.keyboard.type("标题");
-  await expect(slashMenuItems(page)).toHaveCount(3);
+  await expect(slashMenuItems(page)).toHaveCount(6);
   await expect(slashItem(page, "标题 1")).toHaveAttribute("aria-current", "true");
 
   await page.keyboard.press("ArrowDown");
@@ -688,6 +694,12 @@ test("each Markdown block rule makes its block", async ({ page }) => {
     { typed: "# 一级标题", level: 1 },
     { typed: "## 二级标题", level: 2 },
     { typed: "### 三级标题", level: 3 },
+    // Levels 4–6 (#234) are the blocks a visitor could type before any row named
+    // them: the input rule has always made them, so it is the same rule under test
+    // and the level is the one thing that used to be unnameable.
+    { typed: "#### 四级标题", level: 4 },
+    { typed: "##### 五级标题", level: 5 },
+    { typed: "###### 六级标题", level: 6 },
   ] as const;
 
   for (const heading of headings) {
@@ -1656,6 +1668,9 @@ test("块手柄 opens 块操作, and each end's row says which end it is", async
     "标题 1",
     "标题 2",
     "标题 3",
+    "标题 4",
+    "标题 5",
+    "标题 6",
   ]);
 
   // The caret is in the last block, so 下移 is disabled and says which end it is.
@@ -1941,15 +1956,16 @@ test.describe("highlight and alignment (#230)", () => {
   });
 
   /*
-   * 对齐's one trigger and its three rows (#230).
+   * 对齐's one trigger and its three rows (#230), on a paragraph and on every
+   * heading level (#234).
    *
    * The list's own no-`aria-current` assertion is part of the state claim: the
    * value in force is the one the trigger names and the one row that says it is
-   * current, so a row that merely looks selected cannot pass. The loop over the
-   * three heading levels is the ticket's "for a paragraph and for headings 1–3",
-   * read off each element's computed alignment rather than off a class.
+   * current, so a row that merely looks selected cannot pass. The loop over the six
+   * levels is the ticket's "a paragraph and headings 1–6", read off each element's
+   * computed alignment rather than off a class.
    */
-  test("对齐 names the value in force, and sets it on a paragraph and on headings 1-3", async ({
+  test("对齐 names the value in force, and sets it on a paragraph and on headings 1-6", async ({
     page,
   }) => {
     await open(page);
@@ -1957,7 +1973,9 @@ test.describe("highlight and alignment (#230)", () => {
     await selectBodyText(page);
 
     const trigger = alignTrigger(page);
-    const block = canvas(page).locator("h1, h2, h3, p").filter({ hasText: "对齐这一段。" });
+    const block = canvas(page)
+      .locator("h1, h2, h3, h4, h5, h6, p")
+      .filter({ hasText: "对齐这一段。" });
 
     await block.click();
     await expect(trigger).toHaveAttribute("aria-label", "对齐：左");
@@ -1983,7 +2001,7 @@ test.describe("highlight and alignment (#230)", () => {
     await expect(trigger).toHaveAttribute("aria-label", "对齐：左");
     expect(await block.getAttribute("style")).toBeNull();
 
-    for (const level of [1, 2, 3] as const) {
+    for (const level of [1, 2, 3, 4, 5, 6] as const) {
       await block.click();
 
       // 左 before every level, so the 居中 press below is that level's own act:
@@ -2009,11 +2027,11 @@ test.describe("highlight and alignment (#230)", () => {
   /*
    * Alignment is not a block command (#230).
    *
-   * The command table's new `align` group carries a `block` value outside the
-   * slash menu's set, and the 块类型 popover reads the same `block` group. What
-   * this case proves is the outcome both surfaces have to show: the menu is still
-   * the twelve block commands and the popover is still four rows, with no
-   * alignment offered by either.
+   * The command table's `align` group carries a `block` value outside the slash
+   * menu's set, and the 块类型 popover reads the same `block` group. What this case
+   * proves is the outcome both surfaces have to show: the menu is the fifteen block
+   * commands and the popover is 正文 plus 标题 1–6 — seven rows, since #234 named
+   * every level — with no alignment offered by either.
    */
   test("alignment is offered by neither the slash menu nor the block-type popover", async ({
     page,
@@ -2026,13 +2044,16 @@ test.describe("highlight and alignment (#230)", () => {
       "标题 1",
       "标题 2",
       "标题 3",
+      "标题 4",
+      "标题 5",
+      "标题 6",
     ]);
     await page.keyboard.press("Escape");
 
     await bodyParagraph(page).click();
     await page.keyboard.type("/");
     await expect(slashMenu(page)).toBeVisible();
-    await expect(slashMenuItems(page)).toHaveCount(12);
+    await expect(slashMenuItems(page)).toHaveCount(15);
 
     const labels = await slashMenuItems(page).evaluateAll((items) =>
       items.map((item) => (item.textContent ?? "").trim()),
@@ -2086,6 +2107,113 @@ test.describe("highlight and alignment (#230)", () => {
       "text-align",
       "center",
     );
+  });
+});
+
+/**
+ * Headings 4–6, and alignment's widened scope (#234).
+ *
+ * The document could already hold every level — StarterKit's input rule types an
+ * H4, both imports keep `h1`–`h6`, a draft is JSON — but only 正文 and 标题 1–3 were
+ * named, so an H4 reported 正文 and an aligned one lost its layout in the HTML file.
+ * The three rows and the one opening of alignment's scope are the whole fix; what a
+ * browser can prove is that a typed `####` is named and current, and that an aligned
+ * H4, H5 and H6 keep their alignment through the export and the import the page
+ * itself performs.
+ */
+test.describe("headings 4-6 (#234)", () => {
+  test("a heading the visitor typed as #### is named, and its row is the one in force", async ({
+    page,
+  }) => {
+    await open(page);
+    await bodyParagraph(page).click();
+    await page.keyboard.type("#### 四级标题");
+
+    // The input rule, not a command: the block exists before any row names it,
+    // which is the state the ticket is about.
+    const heading = canvas(page).locator("h4").filter({ hasText: "四级标题" });
+    await expect(heading).toBeVisible();
+    await expect(blockTrigger(page)).toHaveAttribute("aria-label", "块类型：标题 4");
+
+    await pressAt(page, blockTrigger(page));
+
+    // `aria-current` on the level in force, and on nothing else: the trigger's
+    // name alone would pass on a menu whose rows marked none of them.
+    await expect(page.getByRole("button", { name: "标题 4", exact: true })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await expect(page.getByRole("button", { name: "正文", exact: true })).not.toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await expect(page.getByRole("button", { name: "标题 3", exact: true })).not.toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+  });
+
+  test("an aligned H4, H5 and H6 keep their alignment in the HTML export and import again", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInTitle(page, "四级对齐");
+
+    const headings = [
+      { level: 4, word: "四级。" },
+      { level: 5, word: "五级。" },
+      { level: 6, word: "六级。" },
+    ] as const;
+
+    // Typed at the start of a paragraph, one per block, so the blocks under test are
+    // the levels the input rule makes rather than three conversions of one block.
+    await bodyParagraph(page).click();
+    for (const heading of headings) {
+      await page.keyboard.type(`${"#".repeat(heading.level)} ${heading.word}`);
+      await page.keyboard.press("Enter");
+    }
+
+    for (const { level, word } of headings) {
+      const heading = canvas(page)
+        .locator(`h${String(level)}`)
+        .filter({ hasText: word });
+      await heading.click();
+      await pressAt(page, alignTrigger(page));
+      await pressAt(page, alignRow(page, "居中"));
+      await expect(heading).toHaveCSS("text-align", "center");
+    }
+
+    const markdown = await readDownload(await downloadFromFileMenu(page, "导出 Markdown"));
+
+    // Markdown keeps the words and drops the layout, at every level: the six `#`
+    // markers are the level, and there is no block-alignment syntax to write.
+    for (const { level, word } of headings) {
+      expect(markdown).toContain(`${"#".repeat(level)} ${word}`);
+    }
+    expect(markdown).not.toContain("text-align");
+
+    const standalone = await readDownload(await downloadFromFileMenu(page, "导出 HTML"));
+
+    // The style the canvas paints is the style the file carries: before #234 these
+    // three lines were written without a `style` at all.
+    for (const { level, word } of headings) {
+      expect(standalone).toContain(
+        `<h${String(level)} style="text-align: center">${word}</h${String(level)}>`,
+      );
+    }
+
+    await clearDocument(page);
+    await importFromFileMenu(page, fileOf("四级对齐.html", "text/html", standalone));
+
+    // The round trip: the sanitiser read `text-align` back off each `h4`–`h6`, and
+    // the editor's own parser put it on the heading's attributes.
+    for (const { level, word } of headings) {
+      const heading = canvas(page)
+        .locator(`h${String(level)}`)
+        .filter({ hasText: word });
+      await expect(heading).toBeVisible();
+      await expect(heading).toHaveCSS("text-align", "center");
+    }
   });
 });
 

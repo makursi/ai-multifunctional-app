@@ -148,25 +148,25 @@ describe("the standalone HTML writer", () => {
   });
 
   /**
-   * Alignment's scope is paragraphs and headings 1–3 (#230, F1), and the file is
-   * where the scope is kept: the document can carry a level 4–6 heading (the
-   * Markdown reader keeps whatever `#` run a file uses, and StarterKit's own input
-   * rule turns `####` into one), but no toolbar row can name such a heading, so an
-   * alignment it carries is not written. Dropping it is the recorded degradation
-   * rather than a second, out-of-scope style in the exported file.
+   * Alignment's scope is every heading level (#234), and the file carries it: the
+   * levels 4–6 used to be left out because no toolbar row could name such a
+   * heading, so an alignment the canvas painted was missing from the bytes. With
+   * the levels named, the one constant the writer and the sanitiser read admits
+   * all six, and an aligned H4 exports as an aligned H4 rather than as a plain
+   * one.
    */
-  it("writes no alignment on a heading 4–6, which is outside the attribute's scope", () => {
+  it("writes an alignment on headings 4–6, which are in the attribute's scope", () => {
     const html = htmlFromDocument(
       documentOf(
         { attrs: { level: 4, textAlign: "center" }, content: [text("四")], type: "heading" },
-        { attrs: { level: 6, textAlign: "right" }, content: [text("六")], type: "heading" },
+        { attrs: { level: 5, textAlign: "right" }, content: [text("五")], type: "heading" },
+        { attrs: { level: 6, textAlign: "center" }, content: [text("六")], type: "heading" },
       ),
     );
 
-    expect(html).toContain("<h4>四</h4>");
-    expect(html).toContain("<h6>六</h6>");
-    expect(html).not.toContain('style="text-align: center"');
-    expect(html).not.toContain('style="text-align: right"');
+    expect(html).toContain('<h4 style="text-align: center">四</h4>');
+    expect(html).toContain('<h5 style="text-align: right">五</h5>');
+    expect(html).toContain('<h6 style="text-align: center">六</h6>');
   });
 
   it("writes lists, task items and a start number", () => {

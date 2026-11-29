@@ -30,19 +30,19 @@ export type TextAlignment = (typeof TEXT_ALIGNMENTS)[number];
 export const TEXT_ALIGN_NODE_TYPES = ["paragraph", "heading"] as const;
 
 /**
- * The heading levels alignment is a property of: the spec's "headings 1–3".
+ * The heading levels alignment is a property of: every level the document holds.
  *
- * The document itself carries six. TipTap's heading node accepts any level, the
- * Markdown reader keeps whatever `#` run a file uses, the sanitiser keeps `h1`–`h6`,
- * and StarterKit's own input rule turns `####` into an H4 as it is typed — so a
- * level outside this list is a real block a visitor can hold. What this list bounds
- * is the attribute: 1–3 is the only scope the toolbar can name (its four block rows
- * are 正文 and 标题 1–3), so an alignment on a level 4–6 heading is a state no row
- * can show or undo, and both HTML paths therefore leave it out. That is a
- * degradation of the attribute's scope rather than of the heading, and `rules.md`
- * records it.
+ * This was headings 1–3 while the toolbar could name only 正文 and 标题 1–3 (#230):
+ * the attribute lives on the heading node *type*, an extension cannot narrow it
+ * per level, so the two HTML paths had to leave an H4–H6's alignment out, and
+ * `rules.md` recorded that as the attribute's one degradation. Naming levels 4–6
+ * (#234) removed the reason — the trigger can show the value and a row can undo
+ * it — so the scope follows the names. It is still one constant read by both
+ * writers and the sanitiser, and it is still a scope rather than a policy: it says
+ * which levels the format carries the attribute on, not which blocks the editor
+ * lets a visitor align (the extension's `types` says that, and it is unchanged).
  */
-export const TEXT_ALIGN_HEADING_LEVELS = [1, 2, 3] as const;
+export const TEXT_ALIGN_HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
 
 /** Whether a heading of this level can carry the alignment. */
 export function headingTakesAlignment(level: number): boolean {

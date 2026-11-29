@@ -24,6 +24,9 @@ export type CommandId =
   | "heading-1"
   | "heading-2"
   | "heading-3"
+  | "heading-4"
+  | "heading-5"
+  | "heading-6"
   | "bold"
   | "italic"
   | "underline"
@@ -145,6 +148,39 @@ export const COMMANDS: readonly CommandSpec[] = [
     id: "heading-3",
     keywords: ["标题", "三级标题", "heading", "h3"],
     label: "标题 3",
+  },
+  /*
+   * Levels 4–6 (#234). The document has always held them: StarterKit's `Heading`
+   * keeps its default six levels, its input rule turns `####` into an H4 as it is
+   * typed, both imports keep `h1`–`h6`, and a hand-edited draft is JSON. The rows
+   * are the whole fix — `Heading.configure({ levels })` is a renderer rather than
+   * a validator, so an out-of-range level would paint as `<h1>`, and a JSON path
+   * never passes through `parseHTML` anyway. Naming the level is what the trigger,
+   * the slash menu and the block menu need; the schema node is untouched.
+   */
+  {
+    block: "heading",
+    group: "block",
+    icon: "icon-[ph--text-h-four-bold]",
+    id: "heading-4",
+    keywords: ["标题", "四级标题", "heading", "h4"],
+    label: "标题 4",
+  },
+  {
+    block: "heading",
+    group: "block",
+    icon: "icon-[ph--text-h-five-bold]",
+    id: "heading-5",
+    keywords: ["标题", "五级标题", "heading", "h5"],
+    label: "标题 5",
+  },
+  {
+    block: "heading",
+    group: "block",
+    icon: "icon-[ph--text-h-six-bold]",
+    id: "heading-6",
+    keywords: ["标题", "六级标题", "heading", "h6"],
+    label: "标题 6",
   },
   {
     block: "bold",
@@ -332,26 +368,28 @@ export function commandById(id: CommandId): CommandSpec {
   return command;
 }
 
-/** The block group's four rows, by the heading level each one produces. */
+/** The block group's rows, by the heading level each one produces. */
 const HEADING_COMMANDS: Readonly<Record<number, CommandId>> = {
   1: "heading-1",
   2: "heading-2",
   3: "heading-3",
+  4: "heading-4",
+  5: "heading-5",
+  6: "heading-6",
 };
 
 /**
  * The command that makes a heading of `level`, or `null` for one the table has no
  * row for.
  *
- * The table's block rows are 正文 and 标题 1–3, while the document can hold a level
- * 4–6 heading: the Markdown reader keeps whatever `#` run a file uses, and
- * StarterKit's own input rule turns `####` into an H4. Two readers have to give the
- * same answer for such a heading — the toolbar's state hook, which names the block
- * at the caret, and the block menu, which marks the type of the block it acts on —
- * so the level-to-id mapping lives here, beside the rows it is about, rather than
- * in either reader. `null` is the answer "no row can name this block", and each
- * reader says what it does with that: the toolbar falls back to 正文 and the menu
- * marks none of its four rows.
+ * Every level the document can hold has a row since #234, so two readers can give
+ * the same answer for the whole of 1–6: the toolbar's state hook, which names the
+ * block at the caret, and the block menu, which marks the type of the block it
+ * acts on. The level-to-id mapping lives here, beside the rows it is about,
+ * rather than in either reader, so a level the table gained appears in both
+ * without a second edit. `null` remains the answer for a value outside 1–6 — a
+ * guarded boundary rather than a level a visitor can reach, because `headingLevel`
+ * in `core/document.ts` clamps the same range for the writers.
  */
 export function headingCommand(level: number): CommandId | null {
   return HEADING_COMMANDS[level] ?? null;
@@ -396,6 +434,9 @@ export function filterCommands(query: string): readonly CommandSpec[] {
  * `textBlock` is the one construct in the table that is deliberately absent:
  * alignment (#230) modifies a block instead of producing one, so neither the
  * slash menu nor the 块类型 popover may list it.
+ *
+ * `heading` covers six levels and fifteen rows in all since #234: 正文, 标题 1–6,
+ * the three lists, 引用, 代码块, 分隔线, 图片 and 表格.
  */
 const SLASH_BLOCKS: ReadonlySet<CommandBlock> = new Set<CommandBlock>([
   "paragraph",
