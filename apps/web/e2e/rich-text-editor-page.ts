@@ -250,10 +250,15 @@ export function fileTrigger(page: Page): Locator {
  *
  * It is how a claim starts from a clean title, an empty paragraph and nothing else:
  * the alternative is a reload per case, and the draft is not persisted yet.
+ *
+ * It returns only once the menu has unmounted, so the caller's next press is not
+ * racing the closing layer: a press made while the popover's exit is still running
+ * can be consumed as that layer's outside interaction instead of placing a caret.
  */
 export async function clearDocument(page: Page): Promise<void> {
   await pressAt(page, fileTrigger(page));
   await pressAt(page, page.getByRole("button", { name: "清空", exact: true }));
+  await expect(page.getByRole("button", { name: "清空", exact: true })).toHaveCount(0);
 }
 
 /**
@@ -751,9 +756,31 @@ export function blockMenu(page: Page): Locator {
   return page.getByRole("menu", { name: "块操作" });
 }
 
-/** One row of the block menu: 上移, 下移, 删除 or a block type's label. */
+/** One row of the block menu: 上移, 下移, 删除 or 转换为. */
 export function blockMenuItem(page: Page, name: string): Locator {
   return blockMenu(page).getByRole("menuitem", { name, exact: true });
+}
+
+/** 转换为's own menu: the second menu 块操作 opens (#235). */
+export function blockConvertMenu(page: Page): Locator {
+  return page.getByRole("menu", { name: "转换为" });
+}
+
+/** One row of the 转换为 menu, by the label the command table gives it. */
+export function blockConvertItem(page: Page, name: string): Locator {
+  return blockConvertMenu(page).getByRole("menuitem", { name, exact: true });
+}
+
+/**
+ * Open 块操作 and its 转换为 submenu, the two presses a visitor makes.
+ *
+ * Both are coordinate presses: the submenu is a transient surface the hit-area
+ * instrument deliberately does not declare (it does not exist on load), so this
+ * is the path that proves its rows are reachable with a pointer.
+ */
+export async function openBlockConvertMenu(page: Page): Promise<void> {
+  await pressAt(page, blockHandle(page));
+  await pressAt(page, blockMenuItem(page, "转换为"));
 }
 
 /** The 2px ink line that marks where a dragged block will land. */

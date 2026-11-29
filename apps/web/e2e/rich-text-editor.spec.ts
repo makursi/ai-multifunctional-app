@@ -11,6 +11,8 @@ import {
   answerImportDialog,
   beginBlockDrag,
   blockBottomPoint,
+  blockConvertItem,
+  blockConvertMenu,
   blockDropLine,
   blockHandle,
   blockMenu,
@@ -40,6 +42,7 @@ import {
   notAnImage,
   open,
   openAltPopover,
+  openBlockConvertMenu,
   oversizedPng,
   paintedPlaceholder,
   pasteImage,
@@ -1664,14 +1667,16 @@ test("块手柄 opens 块操作, and each end's row says which end it is", async
     "上移",
     "下移",
     "删除",
-    "正文",
-    "标题 1",
-    "标题 2",
-    "标题 3",
-    "标题 4",
-    "标题 5",
-    "标题 6",
+    "转换为",
   ]);
+
+  // 转换为 is one row that opens the table's conversion list, not the seven block
+  // types laid out under the actions (#235). The row says it has a menu and
+  // whether that menu is open, which is what a screen reader reads before the
+  // press and after it.
+  const convert = blockMenuItem(page, "转换为");
+  await expect(convert).toHaveAttribute("aria-haspopup", "menu");
+  await expect(convert).toHaveAttribute("aria-expanded", "false");
 
   // The caret is in the last block, so 下移 is disabled and says which end it is.
   // The sentence is carried on the row for the pointer (`title`) and for a screen
@@ -1721,12 +1726,15 @@ test("the block menu's rows act on the block the handle names, not on the caret"
   await pressAt(page, blockMenuItem(page, "下移"));
   await expect.poll(() => blockTexts(page)).toEqual(["第一块", "第二块", "第三块"]);
 
-  // 转换为 is the table's own block group, applied to the named block. The caret
-  // is still in 第三块; the handle is moved to 第二块 (index 1), and that is what
-  // turns into a heading 2 — neither the caret's block nor the title changes type.
+  // 转换为 is the table's own conversion list, applied to the named block. The
+  // caret is still in 第三块; the handle is moved to 第二块 (index 1), and that is
+  // what turns into a heading 2 — neither the caret's block nor the title changes
+  // type.
   await documentBlocks(page).nth(1).hover();
   await pressAt(page, blockHandle(page));
-  await pressAt(page, blockMenuItem(page, "标题 2"));
+  await pressAt(page, blockMenuItem(page, "转换为"));
+  await expect(blockConvertMenu(page)).toBeVisible();
+  await pressAt(page, blockConvertItem(page, "标题 2"));
   await expect(documentBlocks(page).nth(1)).toHaveJSProperty("tagName", "H2");
   await expect(documentBlocks(page).nth(2)).toHaveJSProperty("tagName", "P");
   expect(await blockTexts(page)).toEqual(["第一块", "第二块", "第三块"]);
@@ -1916,6 +1924,239 @@ test("Tab reaches 块手柄, and Enter or Space opens the menu", async ({ page }
 
   await page.keyboard.press("Escape");
   await expect(blockMenu(page)).toHaveCount(0);
+});
+
+/*
+ * The conversion menu (#235).
+ *
+ * 转换为 is the block menu's second menu, holding every construct a block can
+ * become. Its rows are the command table's `convertsBlock` filter, so the gate
+ * presses the twelve the ticket names, in the table's order. (The ticket calls the
+ * set thirteen and then names twelve; the twelfth is 代码块, and a thirteenth
+ * would have to be a construct no command replaces in place. The twelve are what
+ * exists.)
+ *
+ * Every press happens at the row's own coordinates, with the caret in the title
+ * block and the handle moved to the body block by hovering it: a row that quietly
+ * acted on the caret would turn the title into the heading and fail the tag
+ * assertion, which is the bug the existing block-menu case was written for.
+ */
+test.describe("the conversion menu (#235)", () => {
+  const CONVERSION_LABELS = [
+    "正文",
+    "标题 1",
+    "标题 2",
+    "标题 3",
+    "标题 4",
+    "标题 5",
+    "标题 6",
+    "项目符号列表",
+    "编号列表",
+    "任务列表",
+    "引用",
+    "代码块",
+  ];
+
+  /** The rows and the block each one produces from a paragraph. */
+  const CONVERSIONS = [
+    { label: "正文", tag: "P" },
+    { label: "标题 1", tag: "H1" },
+    { label: "标题 2", tag: "H2" },
+    { label: "标题 3", tag: "H3" },
+    { label: "标题 4", tag: "H4" },
+    { label: "标题 5", tag: "H5" },
+    { label: "标题 6", tag: "H6" },
+    { label: "项目符号列表", tag: "UL" },
+    { label: "编号列表", tag: "OL" },
+    { dataType: "taskList", label: "任务列表", tag: "UL" },
+    { label: "引用", tag: "BLOCKQUOTE" },
+    { label: "代码块", tag: "PRE" },
+  ] as const;
+
+  test("转换为 lists the table's conversion commands and each row converts the named block", async ({
+    page,
+  }) => {
+    await open(page);
+
+    for (const [index, conversion] of CONVERSIONS.entries()) {
+      await clearDocument(page);
+
+      // Wait for the clear to be the document the next keystroke lands in, then
+      // reach the body with the keyboard: a press into an empty paragraph right
+      // after 清空 leaves the caret in the title, which is the clear path's own
+      // timing rather than this menu's. The body's own text is the signal — the
+      // old one still has the previous row's words in it.
+      await expect(bodyParagraph(page)).toHaveText("");
+      await titleBlock(page).click();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.type(`第 ${index + 1} 段。`);
+
+      // 正文 is the one row that changes nothing on a paragraph, so that case
+      // starts from a heading; the rest convert a paragraph.
+      if (conversion.label === "正文") await page.keyboard.press("Control+Alt+2");
+
+      // The caret is in the title from here on; the handle names the body because
+      // the pointer is hovered over it.
+      await titleBlock(page).click();
+      await documentBlocks(page).nth(1).hover();
+      await openBlockConvertMenu(page);
+
+      if (index === 0) {
+        // The row opens a second named menu: four rows in 块操作, twelve in
+        // 转换为, in the command table's order. The parent stays open under it.
+        await expect(blockMenu(page)).toBeVisible();
+        await expect(blockMenuItem(page, "转换为")).toHaveAttribute("aria-expanded", "true");
+        await expect(blockConvertMenu(page).getByRole("menuitem")).toHaveText(CONVERSION_LABELS);
+      }
+
+      const target = documentBlocks(page).nth(1);
+      await pressAt(page, blockConvertItem(page, conversion.label));
+
+      await expect(target, conversion.label).toHaveJSProperty("tagName", conversion.tag);
+      if ("dataType" in conversion) {
+        await expect(target, conversion.label).toHaveAttribute("data-type", conversion.dataType);
+      }
+      await expect(blockMenu(page), conversion.label).toHaveCount(0);
+      await expect(blockConvertMenu(page), conversion.label).toHaveCount(0);
+      await expect(editor(page), conversion.label).toBeFocused();
+      await expect(titleBlock(page)).toHaveJSProperty("tagName", "H1");
+    }
+  });
+
+  test("the arrow keys and Tab reach 转换为, and Escape closes only the submenu", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInBody(page, "一段。");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("二段。");
+    await titleBlock(page).click();
+    await documentBlocks(page).nth(1).hover();
+
+    // A real Tab walk: the handle is in the tab order, Enter opens 块操作, and Tab
+    // walks the four root rows to 转换为. The handle names the first body block,
+    // which is neither the first nor the last block, so 下移 is enabled and the
+    // root menu has all four rows.
+    await blockHandle(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(blockMenu(page)).toBeVisible();
+    await expect(blockMenuItem(page, "上移")).toBeFocused();
+
+    const convertFocused = (): Promise<boolean> =>
+      blockMenuItem(page, "转换为").evaluate((element) => element === document.activeElement);
+
+    let steps = 0;
+    while (steps < 10 && !(await convertFocused())) {
+      await page.keyboard.press("Tab");
+      steps += 1;
+    }
+    expect(steps, "the number of Tab presses that reached 转换为").toBeLessThan(10);
+    await expect(blockMenuItem(page, "转换为")).toBeFocused();
+
+    // Enter opens the submenu and puts the keyboard in its first row.
+    await page.keyboard.press("Enter");
+    await expect(blockConvertMenu(page)).toBeVisible();
+    await expect(blockMenuItem(page, "转换为")).toHaveAttribute("aria-expanded", "true");
+    await expect(blockConvertItem(page, "正文")).toBeFocused();
+
+    // ArrowDown moves through the rows; ArrowLeft leaves the submenu into the
+    // parent, with the focus back on 转换为 and 块操作 still open.
+    await page.keyboard.press("ArrowDown");
+    await expect(blockConvertItem(page, "标题 1")).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await expect(blockConvertMenu(page)).toHaveCount(0);
+    await expect(blockMenu(page)).toBeVisible();
+    await expect(blockMenuItem(page, "转换为")).toBeFocused();
+
+    // ArrowRight opens it again; Escape closes the submenu and leaves the parent
+    // open, then a second Escape is the root's own close, back to the handle.
+    await page.keyboard.press("ArrowRight");
+    await expect(blockConvertItem(page, "正文")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(blockConvertMenu(page)).toHaveCount(0);
+    await expect(blockMenu(page)).toBeVisible();
+    await expect(blockMenuItem(page, "转换为")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(blockMenu(page)).toHaveCount(0);
+    await expect(blockHandle(page)).toBeFocused();
+
+    // The arrows reach 转换为 and Enter applies a row from the keyboard: the
+    // caret is still in the title and the handle still names the body, so 标题 4
+    // converts the body and the caret comes back to the canvas.
+    await page.keyboard.press("Enter");
+    await expect(blockMenuItem(page, "上移")).toBeFocused();
+    for (let index = 0; index < 3; index += 1) await page.keyboard.press("ArrowDown");
+    await expect(blockMenuItem(page, "转换为")).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    for (let index = 0; index < 4; index += 1) await page.keyboard.press("ArrowDown");
+    await expect(blockConvertItem(page, "标题 4")).toBeFocused();
+    await page.keyboard.press("Enter");
+
+    await expect(blockMenu(page)).toHaveCount(0);
+    await expect(blockConvertMenu(page)).toHaveCount(0);
+    await expect(documentBlocks(page).nth(1)).toHaveJSProperty("tagName", "H4");
+    await expect(documentBlocks(page).nth(0)).toHaveJSProperty("tagName", "H1");
+    await expect(editor(page)).toBeFocused();
+  });
+});
+
+test.describe("the conversion menu at 390px (#235)", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  /*
+   * A menu taller than the viewport is a menu that hides rows, which is why the
+   * conversion list is a second menu rather than thirteen flat rows. With both
+   * open, every row of both is measurable inside the 390×844 viewport — the same
+   * guard `pointAt` makes before it presses one — and the two menus do not widen
+   * the page. The last press proves the pointer can land on a row at the bottom.
+   */
+  test("every row of both menus is reachable, and the page does not widen", async ({ page }) => {
+    await open(page);
+    await writeInBody(page, "一段。");
+    await titleBlock(page).click();
+    await documentBlocks(page).nth(1).hover();
+    await openBlockConvertMenu(page);
+    await expect(blockMenu(page)).toBeVisible();
+    await expect(blockConvertMenu(page)).toBeVisible();
+
+    const overflow = (): Promise<number> =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+    expect(await overflow(), "块操作 and 转换为 widened the page").toBeLessThanOrEqual(0);
+
+    const rows = [
+      ...(await blockMenu(page).getByRole("menuitem").all()),
+      ...(await blockConvertMenu(page).getByRole("menuitem").all()),
+    ];
+    expect(rows, "both menus' rows are drawn while the submenu is open").toHaveLength(16);
+
+    /*
+     * Reachable, not all visible at once: the card caps itself to the space the
+     * popover has and scrolls inside that cap, so a row near the bottom is reached
+     * the same way `pointAt` reaches any control — by scrolling it into view
+     * first. What this asserts is that the scroll can put each row inside the
+     * viewport, which is what a coordinate press needs.
+     */
+    for (const row of rows) {
+      const label = (await row.textContent())?.trim() ?? "";
+      await row.scrollIntoViewIfNeeded();
+      const box = await row.boundingBox();
+      if (box === null) throw new Error(`${label} has no geometry at 390px`);
+
+      expect(box.x, label).toBeGreaterThanOrEqual(0);
+      expect(box.y, label).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, label).toBeLessThanOrEqual(390);
+      expect(box.y + box.height, label).toBeLessThanOrEqual(844);
+    }
+
+    // The bottom row is pressed at its coordinates: reachable is a pointer claim,
+    // not only a measurement.
+    await pressAt(page, blockConvertItem(page, "代码块"));
+    await expect(documentBlocks(page).nth(1)).toHaveJSProperty("tagName", "PRE");
+    await expect(blockMenu(page)).toHaveCount(0);
+    expect(await overflow(), "the page widened after converting").toBeLessThanOrEqual(0);
+  });
 });
 
 test.describe("highlight and alignment (#230)", () => {

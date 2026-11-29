@@ -2,17 +2,21 @@
  * The one command table: every block, mark, list and insert this editor offers,
  * in the order the toolbar draws them.
  *
- * The table is pure data plus the filter the slash menu will use (#208). Nothing
- * here knows about TipTap: a command says what it applies to and what it is
- * called, and the toolbar's executor map turns its id into a TipTap chain. One
- * table is the point: a command added here is a command the toolbar, the slash
- * menu and the block menu's block-type rows all render, so they cannot disagree
- * about what exists.
+ * The table is pure data plus the filters the surfaces use. Nothing here knows
+ * about TipTap: a command says what it applies to and what it is called, and the
+ * toolbar's executor map turns its id into a TipTap chain. One table is the
+ * point: a command added here is a command the toolbar, the slash menu and the
+ * block menu's conversion list all render, so they cannot disagree about what
+ * exists.
  *
  * The `block` field names the document construct a command applies: a node name
  * for a block, a mark name for an inline command, and `document` for the ones
  * that act on the whole document. It is the field the slash menu reads when it
  * has to say what a command will produce, not a description of the executor.
+ * `convertsBlock` is the second axis the block menu reads (#235): whether the
+ * command replaces a block's construct in place. It is deliberately not a group,
+ * because 引用 and 代码块 convert while their group (insert) also holds 分隔线,
+ * which does not.
  */
 
 export type CommandGroup = "history" | "block" | "mark" | "list" | "align" | "insert";
@@ -78,6 +82,18 @@ export interface CommandSpec {
   readonly keywords: readonly string[];
   /** The document construct the command applies, for the slash menu's summary. */
   readonly block: CommandBlock;
+  /**
+   * Whether the command replaces a block's construct in place (#235).
+   *
+   * 转换为 reads this field and nothing else: a conversion turns the block the
+   * handle names into another construct, so the rows that insert a new node
+   * (分隔线, 图片, 表格), that need a selection (the marks and the link) or that act
+   * on the whole document (撤销, 重做) are `false`, as are alignment's three rows
+   * (they change an attribute of a block rather than its construct). `group` is
+   * the toolbar's axis, not this one: 引用 and 代码块 live in `insert` and still
+   * convert, and the three lists live in `list`.
+   */
+  readonly convertsBlock: boolean;
   /** A Phosphor literal, compiled into the CSS at build time. */
   readonly icon: string;
 }
@@ -103,6 +119,7 @@ export interface CommandSpec {
 export const COMMANDS: readonly CommandSpec[] = [
   {
     block: "document",
+    convertsBlock: false,
     group: "history",
     icon: "icon-[ph--arrow-u-up-left-bold]",
     id: "undo",
@@ -111,6 +128,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "document",
+    convertsBlock: false,
     group: "history",
     icon: "icon-[ph--arrow-u-up-right-bold]",
     id: "redo",
@@ -119,6 +137,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "paragraph",
+    convertsBlock: true,
     group: "block",
     icon: "icon-[ph--paragraph-bold]",
     id: "paragraph",
@@ -127,6 +146,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "heading",
+    convertsBlock: true,
     group: "block",
     icon: "icon-[ph--text-h-one-bold]",
     id: "heading-1",
@@ -135,6 +155,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "heading",
+    convertsBlock: true,
     group: "block",
     icon: "icon-[ph--text-h-two-bold]",
     id: "heading-2",
@@ -143,6 +164,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "heading",
+    convertsBlock: true,
     group: "block",
     icon: "icon-[ph--text-h-three-bold]",
     id: "heading-3",
@@ -160,6 +182,7 @@ export const COMMANDS: readonly CommandSpec[] = [
    */
   {
     block: "heading",
+    convertsBlock: true,
     group: "block",
     icon: "icon-[ph--text-h-four-bold]",
     id: "heading-4",
@@ -168,6 +191,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "heading",
+    convertsBlock: true,
     group: "block",
     icon: "icon-[ph--text-h-five-bold]",
     id: "heading-5",
@@ -176,6 +200,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "heading",
+    convertsBlock: true,
     group: "block",
     icon: "icon-[ph--text-h-six-bold]",
     id: "heading-6",
@@ -184,6 +209,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "bold",
+    convertsBlock: false,
     group: "mark",
     icon: "icon-[ph--text-b-bold]",
     id: "bold",
@@ -192,6 +218,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "italic",
+    convertsBlock: false,
     group: "mark",
     icon: "icon-[ph--text-italic-bold]",
     id: "italic",
@@ -200,6 +227,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "underline",
+    convertsBlock: false,
     group: "mark",
     icon: "icon-[ph--text-underline-bold]",
     id: "underline",
@@ -208,6 +236,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "strike",
+    convertsBlock: false,
     group: "mark",
     icon: "icon-[ph--text-strikethrough-bold]",
     id: "strike",
@@ -216,6 +245,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "code",
+    convertsBlock: false,
     group: "mark",
     icon: "icon-[ph--code-bold]",
     id: "code",
@@ -231,6 +261,7 @@ export const COMMANDS: readonly CommandSpec[] = [
    */
   {
     block: "highlight",
+    convertsBlock: false,
     group: "mark",
     icon: "icon-[ph--highlighter-bold]",
     id: "highlight",
@@ -239,6 +270,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "bulletList",
+    convertsBlock: true,
     group: "list",
     icon: "icon-[ph--list-bullets-bold]",
     id: "bullet-list",
@@ -247,6 +279,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "orderedList",
+    convertsBlock: true,
     group: "list",
     icon: "icon-[ph--list-numbers-bold]",
     id: "ordered-list",
@@ -255,6 +288,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "taskList",
+    convertsBlock: true,
     group: "list",
     icon: "icon-[ph--list-checks-bold]",
     id: "task-list",
@@ -275,6 +309,7 @@ export const COMMANDS: readonly CommandSpec[] = [
    */
   {
     block: "textBlock",
+    convertsBlock: false,
     group: "align",
     icon: "icon-[ph--text-align-left-bold]",
     id: "align-left",
@@ -283,6 +318,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "textBlock",
+    convertsBlock: false,
     group: "align",
     icon: "icon-[ph--text-align-center-bold]",
     id: "align-center",
@@ -291,6 +327,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "textBlock",
+    convertsBlock: false,
     group: "align",
     icon: "icon-[ph--text-align-right-bold]",
     id: "align-right",
@@ -299,6 +336,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "blockquote",
+    convertsBlock: true,
     group: "insert",
     icon: "icon-[ph--quotes-bold]",
     id: "blockquote",
@@ -307,6 +345,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "codeBlock",
+    convertsBlock: true,
     group: "insert",
     icon: "icon-[ph--code-block-bold]",
     id: "code-block",
@@ -315,6 +354,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "horizontalRule",
+    convertsBlock: false,
     group: "insert",
     icon: "icon-[ph--minus-bold]",
     id: "horizontal-rule",
@@ -323,6 +363,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "link",
+    convertsBlock: false,
     group: "insert",
     icon: "icon-[ph--link-bold]",
     id: "link",
@@ -340,6 +381,7 @@ export const COMMANDS: readonly CommandSpec[] = [
    */
   {
     block: "image",
+    convertsBlock: false,
     group: "insert",
     icon: "icon-[ph--image-bold]",
     id: "image",
@@ -348,6 +390,7 @@ export const COMMANDS: readonly CommandSpec[] = [
   },
   {
     block: "table",
+    convertsBlock: false,
     group: "insert",
     icon: "icon-[ph--table-bold]",
     id: "table",
@@ -359,6 +402,26 @@ export const COMMANDS: readonly CommandSpec[] = [
 /** The commands in one group, in the table's order. */
 export function commandsInGroup(group: CommandGroup): readonly CommandSpec[] {
   return COMMANDS.filter((command) => command.group === group);
+}
+
+/**
+ * The commands that replace a block's construct in place (#235): 转换为's rows.
+ *
+ * It is one predicate over the same table rather than a second list. The block
+ * menu's submenu renders this filter, the 块类型 popover keeps
+ * `commandsInGroup("block")` and the slash menu keeps `SLASH_BLOCKS`, so the same
+ * table feeds three surfaces and none of them can name a construct the others do
+ * not. The order is the table's, which is what makes 正文, 标题 1–6, the three
+ * lists, 引用 and 代码块 read the same way in every surface.
+ *
+ * The set is twelve. The ticket that introduced it said "thirteen" and then named
+ * twelve constructs; the template this Tool was written against offers ten
+ * conversions at four heading levels, and naming every level makes twelve, not
+ * thirteen. A horizontal rule is inserted rather than replacing the named block's
+ * construct, so no row is invented to reach a thirteenth.
+ */
+export function conversionCommands(): readonly CommandSpec[] {
+  return COMMANDS.filter((command) => command.convertsBlock);
 }
 
 /** One command by id, for a place that names it rather than rendering the table. */

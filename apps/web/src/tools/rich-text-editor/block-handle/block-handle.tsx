@@ -9,6 +9,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
@@ -18,11 +19,13 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 
 import {
+  BLOCK_CONVERT_LABEL,
   BLOCK_DRAG_THRESHOLD,
   BLOCK_HANDLE_LABEL,
   BLOCK_MENU_LABEL,
   BLOCK_OPERATIONS,
   blockAtPointer,
+  blockMenuRows,
   dropBoundary,
   dropIndicatorTop,
   placeBlockHandle,
@@ -30,7 +33,7 @@ import {
   type BlockHandlePlacement,
   type BlockOperationId,
 } from "../core/block";
-import { commandsInGroup, headingCommand, type CommandId } from "../core/commands";
+import { conversionCommands, headingCommand, type CommandId } from "../core/commands";
 import { BLOCK_DISABLED_REASON } from "../core/copy";
 import { FLOATING_LAYER_Z_INDEX } from "../core/layers";
 import { blockDragKey, blockDragPlugin, setBlockDragging } from "../editor/block-drag";
@@ -59,12 +62,15 @@ import { useViewportReposition } from "../hooks/use-viewport-reposition/use-view
  * returned.
  *
  * The menu is the command table's second surface for block types, not a second
- * list: 上移 / 下移 / 删除 then a hairline, then the rows of
- * `commandsInGroup("block")` — 正文 and 标题 1–6 since #234 — so a block type added
- * to the table appears here without an edit. The three operations are a second
- * executor map keyed by `BlockOperationId` because they act on the block the
- * handle names rather than on a document-wide selection; the type rows run the
- * table's own commands, moved into the named block first (`runCommandOnBlock`).
+ * list: 上移 / 下移 / 删除 then a hairline, then one 转换为 row (#235) that opens a
+ * second menu named 转换为 holding the table's `convertsBlock` rows — 正文,
+ * 标题 1–6, the three lists, 引用 and 代码块 — so a block type added to the table
+ * appears here without an edit. The row plan itself is `core/block.ts`'s
+ * `blockMenuRows`, and it withholds 转换为 for an image, a table or a rule because
+ * no command replaces those in place. The three operations are a second executor
+ * map keyed by `BlockOperationId` because they act on the block the handle names
+ * rather than on a document-wide selection; the type rows run the table's own
+ * commands, moved into the named block first (`runCommandOnBlock`).
  *
  * A pointer drag is the same handle: a press that moves less than 4px is a click
  * that opens the menu, and a press that moves further is a drag. During the drag
@@ -100,8 +106,10 @@ const HANDLE_CLASS =
 interface MenuBlock {
   readonly childCount: number;
   readonly index: number;
+  /** The ProseMirror node name, which decides whether the plan draws 转换为. */
+  readonly node: string;
   readonly pos: number;
-  /** The command id of the block's own type, when it is one of the four the menu offers. */
+  /** The command id of the block's own type, when it is one of the block type rows. */
   readonly type: CommandId | null;
 }
 
@@ -227,6 +235,7 @@ export function BlockHandle({ editor, canvas }: BlockHandleProps) {
 
   const [open, setOpen] = useState(false);
   const [menuBlock, setMenuBlock] = useState<MenuBlock | null>(null);
+  const [convertOpen, setConvertOpen] = useState(false);
   const [drag, setDrag] = useState<DragView | null>(null);
   const dragRef = useRef<DragView | null>(null);
   const dragPointer = useRef<DragPointer | null>(null);
@@ -237,6 +246,11 @@ export function BlockHandle({ editor, canvas }: BlockHandleProps) {
   const pointerDownOpen = useRef(false);
   const outsidePress = useRef(false);
   const committed = useRef(false);
+  /** The 转换为 row, the submenu's trigger and the place a close-into-parent returns to. */
+  const convertRow = useRef<HTMLButtonElement | null>(null);
+  const convertMenu = useRef<HTMLDivElement | null>(null);
+  /** Whether the next submenu close is a close *into* the parent menu. */
+  const convertReturn = useRef(false);
   const reasonId = useId();
 
   /*
@@ -446,8 +460,64 @@ export function BlockHandle({ editor, canvas }: BlockHandleProps) {
 
   const showMenu = (next: boolean) => {
     openRef.current = next;
+    convertReturn.current = false;
+    setConvertOpen(false);
     if (next) setMenuBlock(snapshotMenuBlock(editor, blockPosRef.current));
     setOpen(next);
+  };
+
+  /*
+   * The submenu's focus has one departure and one arrival (#235): opening it puts
+   * the keyboard in its first row, and closing it **into** the parent puts the
+   * keyboard back on 转换为. A close that is not into the parent — applying a row,
+   * pressing outside, or the root closing under it — leaves the focus where the
+   * operation or the visitor put it. That is the fourth path the three-way root
+   * rule did not have; `rules.md` records the answer.
+   */
+  useEffect(() => {
+    if (!convertOpen) return;
+
+    convertMenu.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+  }, [convertOpen]);
+
+  useEffect(() => {
+    if (convertOpen || !convertReturn.current) return;
+
+    convertReturn.current = false;
+    convertRow.current?.focus();
+  }, [convertOpen]);
+
+  const closeConvert = (returnFocus: boolean): void => {
+    convertReturn.current = returnFocus;
+    setConvertOpen(false);
+  };
+
+  const onRootMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      stepMenuFocus(event.currentTarget, event.key === "ArrowDown" ? 1 : -1);
+      return;
+    }
+
+    // Right opens the submenu from 转换为; on any other row it does nothing, so a
+    // visitor cannot fall out of the root menu by pressing it.
+    if (event.key === "ArrowRight" && document.activeElement === convertRow.current) {
+      event.preventDefault();
+      setConvertOpen(true);
+    }
+  };
+
+  const onConvertMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      stepMenuFocus(event.currentTarget, event.key === "ArrowDown" ? 1 : -1);
+      return;
+    }
+
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      closeConvert(true);
+    }
   };
 
   /*
@@ -537,8 +607,10 @@ export function BlockHandle({ editor, canvas }: BlockHandleProps) {
    * control they are: one runs a block operation (上移 / 下移 / 删除) through the
    * block executor map, the other converts the block's type through the command
    * table's own executor. Both act on the block the menu was opened for, and both
-   * close the menu; the flag tells the close that this was a commit, so the focus
-   * is left where the command put it rather than pulled back to the handle.
+   * close the menu — the submenu included, because a conversion applies to the
+   * same named block the parent was opened for; the flag tells the close that this
+   * was a commit, so the focus is left where the command put it rather than pulled
+   * back to the handle.
    */
   const applyBlockOperation = (id: BlockOperationId) => {
     if (menuBlock === null) return;
@@ -556,18 +628,27 @@ export function BlockHandle({ editor, canvas }: BlockHandleProps) {
     showMenu(false);
   };
 
-  const moveDisabled = (id: BlockOperationId): boolean => {
-    if (menuBlock === null) return true;
-    if (id === "move-up") return menuBlock.index === 0;
-    if (id === "move-down") return menuBlock.index === menuBlock.childCount - 1;
-
-    return false;
-  };
+  /*
+   * The plan the menu renders. It is the pure row plan's answer for the block the
+   * handle named when the menu opened, so the two ends' disabled state and the
+   * presence of 转换为 are decided once, in `core/block.ts`, rather than recomputed
+   * here from a second copy of the same rules.
+   */
+  const plan =
+    menuBlock === null
+      ? []
+      : blockMenuRows({
+          blockCount: menuBlock.childCount,
+          index: menuBlock.index,
+          node: menuBlock.node,
+        });
 
   const reasonOf = (id: BlockOperationId): string | null => {
     if (id !== "move-up" && id !== "move-down") return null;
 
-    return moveDisabled(id) ? BLOCK_DISABLED_REASON[id] : null;
+    const disabled = plan.some((row) => row.kind === "operation" && row.id === id && row.disabled);
+
+    return disabled ? BLOCK_DISABLED_REASON[id] : null;
   };
 
   return (
@@ -605,9 +686,18 @@ export function BlockHandle({ editor, canvas }: BlockHandleProps) {
           </Button>
         </PopoverAnchor>
 
+        {/*
+         * The menu grows to two columns when 转换为 opens (#235), and 536px of
+         * rows cannot always sit beside the handle: at 390×844 with the handle
+         * halfway down the page, the space below is about 410px. Radix's `size`
+         * middleware puts that space in `--radix-popper-available-height`, and
+         * the card scrolls inside itself rather than being drawn past the
+         * viewport's edge; at the gate's sizes only the last rows need the scroll.
+         */}
         <PopoverContent
           align="start"
-          className="w-44 p-1"
+          className="max-h-[var(--radix-popper-available-height)] w-auto overflow-y-auto overscroll-contain p-1"
+          collisionPadding={8}
           onCloseAutoFocus={(event) => {
             // The command a row runs focuses the editor itself, so the focus must
             // not be pulled back here; Escape and a press on the page both hand it
@@ -620,6 +710,15 @@ export function BlockHandle({ editor, canvas }: BlockHandleProps) {
             outsidePress.current = false;
 
             if (back) button.current?.focus();
+          }}
+          onEscapeKeyDown={(event) => {
+            // Escape closes the inner menu first and leaves 块操作 open (#235); the
+            // second Escape is the existing close of the root, which returns the
+            // focus to the handle. The submenu is not a second way out of the menu.
+            if (!convertOpen) return;
+
+            event.preventDefault();
+            closeConvert(true);
           }}
           onOpenAutoFocus={(event) => {
             // Focus the menu's first row rather than the popover's own container:
@@ -635,65 +734,114 @@ export function BlockHandle({ editor, canvas }: BlockHandleProps) {
           }}
         >
           {menuBlock === null ? null : (
-            <div className="flex flex-col">
-              {/*
-               * The disabled reasons are descriptions of the two rows, kept out of
-               * the menu's own list so the region contains nothing but its items.
-               */}
-              <div className="sr-only">
-                {BLOCK_OPERATIONS.map((operation) => {
-                  const reason = reasonOf(operation.id);
+            <div className="flex items-start">
+              <div className="flex flex-col">
+                {/*
+                 * The disabled reasons are descriptions of the two rows, kept out of
+                 * the menu's own list so the region contains nothing but its items.
+                 */}
+                <div className="sr-only">
+                  {BLOCK_OPERATIONS.map((operation) => {
+                    const reason = reasonOf(operation.id);
 
-                  return reason === null ? null : (
-                    <span id={`${reasonId}-${operation.id}`} key={operation.id}>
-                      {reason}
-                    </span>
-                  );
-                })}
+                    return reason === null ? null : (
+                      <span id={`${reasonId}-${operation.id}`} key={operation.id}>
+                        {reason}
+                      </span>
+                    );
+                  })}
+                </div>
+                <div
+                  aria-label={BLOCK_MENU_LABEL}
+                  className="flex w-44 flex-col"
+                  onKeyDown={onRootMenuKeyDown}
+                  role="menu"
+                  tabIndex={-1}
+                >
+                  {plan.map((row) => {
+                    if (row.kind === "separator") {
+                      return (
+                        <span
+                          aria-hidden
+                          className="my-1 h-px w-full shrink-0 bg-border"
+                          key="separator"
+                        />
+                      );
+                    }
+
+                    if (row.kind === "operation") {
+                      const reason = reasonOf(row.id);
+                      const describedBy = reason === null ? undefined : `${reasonId}-${row.id}`;
+
+                      return (
+                        <Button
+                          aria-describedby={describedBy}
+                          className="touch-target h-11 w-full justify-start px-3 text-sm font-normal"
+                          disabled={row.disabled}
+                          key={row.id}
+                          onClick={() => applyBlockOperation(row.id)}
+                          role="menuitem"
+                          title={reason ?? undefined}
+                          variant="ghost"
+                        >
+                          {row.label}
+                        </Button>
+                      );
+                    }
+
+                    /*
+                     * 转换为 is a menu item that opens the second menu, not a
+                     * heading for the rows below it: the root keeps its four rows
+                     * at every width, and the twelve conversion rows live in their
+                     * own named menu so the root does not become a scroll.
+                     */
+                    return (
+                      <Button
+                        aria-expanded={convertOpen}
+                        aria-haspopup="menu"
+                        className="touch-target h-11 w-full justify-start px-3 text-sm font-normal"
+                        key="convert"
+                        onClick={() => (convertOpen ? closeConvert(false) : setConvertOpen(true))}
+                        ref={convertRow}
+                        role="menuitem"
+                        variant="ghost"
+                      >
+                        {row.label}
+                      </Button>
+                    );
+                  })}
+                </div>
               </div>
-              <div aria-label={BLOCK_MENU_LABEL} className="flex flex-col" role="menu">
-                {BLOCK_OPERATIONS.map((operation) => {
-                  const disabled = moveDisabled(operation.id);
-                  const reason = reasonOf(operation.id);
-                  const describedBy = reason === null ? undefined : `${reasonId}-${operation.id}`;
 
-                  return (
+              {convertOpen ? (
+                <div
+                  aria-label={BLOCK_CONVERT_LABEL}
+                  className="ml-1 flex w-40 flex-col border-l border-border pl-1"
+                  onKeyDown={onConvertMenuKeyDown}
+                  ref={convertMenu}
+                  role="menu"
+                  tabIndex={-1}
+                >
+                  {conversionCommands().map((command) => (
                     <Button
-                      aria-describedby={describedBy}
-                      className="touch-target h-11 w-full justify-start px-3 text-sm font-normal"
-                      disabled={disabled}
-                      key={operation.id}
-                      onClick={() => applyBlockOperation(operation.id)}
+                      aria-current={menuBlock.type === command.id ? "true" : undefined}
+                      className="touch-target h-11 w-full justify-start gap-2 px-3 text-sm font-normal"
+                      key={command.id}
+                      onClick={() => convertBlockType(command.id)}
                       role="menuitem"
-                      title={reason ?? undefined}
                       variant="ghost"
                     >
-                      {operation.label}
+                      <span
+                        aria-hidden
+                        className={`icon ${command.icon} ${
+                          menuBlock.type === command.id ? "" : "invisible"
+                        }`}
+                      />
+                      {command.label}
                     </Button>
-                  );
-                })}
-
-                <span aria-hidden className="my-1 h-px w-full shrink-0 bg-border" />
-
-                {commandsInGroup("block").map((command) => (
-                  <Button
-                    aria-current={menuBlock.type === command.id ? "true" : undefined}
-                    className="touch-target h-11 w-full justify-start gap-2 px-3 text-sm font-normal"
-                    key={command.id}
-                    onClick={() => convertBlockType(command.id)}
-                    role="menuitem"
-                    variant="ghost"
-                  >
-                    <span
-                      aria-hidden
-                      className={`icon ${command.icon} ${
-                        menuBlock.type === command.id ? "" : "invisible"
-                      }`}
-                    />
-                    {command.label}
-                  </Button>
-                ))}
-              </div>
+                  ))}
+                </div>
+              ) : null}
             </div>
           )}
         </PopoverContent>
@@ -732,6 +880,7 @@ function snapshotMenuBlock(editor: Editor, pos: number): MenuBlock | null {
   return {
     childCount: blocks.length,
     index,
+    node: found.node.type.name,
     pos,
     type: blockTypeCommand(found.node),
   };
@@ -740,4 +889,34 @@ function snapshotMenuBlock(editor: Editor, pos: number): MenuBlock | null {
 /** Focus the menu's first row that can be pressed, for the keyboard that opened it. */
 function firstEnabledRow(content: HTMLElement): void {
   content.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+}
+
+/** The enabled rows of one menu, in the order they are drawn. */
+function enabledMenuItems(menu: HTMLElement): HTMLElement[] {
+  return [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')];
+}
+
+/**
+ * Move the focus one row through a menu, wrapping at the ends.
+ *
+ * The two menus in 块操作 keep no Tab trap (every row is a real button), so the
+ * arrows are the pointerless way through the list; the wrap is the slash menu's
+ * own behaviour, so the two menus move the same way. A row that is disabled is
+ * not in the list at all, which is what makes the skips right at the two ends of
+ * the document.
+ */
+function stepMenuFocus(menu: HTMLElement, direction: 1 | -1): void {
+  const items = enabledMenuItems(menu);
+  if (items.length === 0) return;
+
+  const active = document.activeElement;
+  const index = active instanceof HTMLElement ? items.indexOf(active) : -1;
+  const next =
+    index < 0
+      ? direction === 1
+        ? 0
+        : items.length - 1
+      : (index + direction + items.length) % items.length;
+
+  items[next]?.focus();
 }

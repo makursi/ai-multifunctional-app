@@ -4,6 +4,7 @@ import {
   COMMANDS,
   commandById,
   commandsInGroup,
+  conversionCommands,
   filterCommands,
   headingCommand,
   slashCommands,
@@ -379,5 +380,93 @@ describe("the heading level commands 4-6", () => {
 
     expect(headingCommand(0)).toBeNull();
     expect(headingCommand(7)).toBeNull();
+  });
+});
+
+/**
+ * The conversion list (#235): one more predicate over the same table.
+ *
+ * 转换为 is not a second list of block types. The table gains one boolean per row
+ * — "this command replaces a block's construct in place" — and
+ * `conversionCommands()` is the one filter that reads it. The other two surfaces
+ * keep their own predicates: the 块类型 popover reads `commandsInGroup("block")`
+ * and the slash menu reads `SLASH_BLOCKS`, so the same table feeds three surfaces
+ * without any of them disagreeing.
+ *
+ * The ticket says "thirteen rows" and then names twelve. The named list is the
+ * rule: 正文, 标题 1–6, the three lists, 引用 and 代码块. The template this Tool was
+ * written against offers ten conversions at four heading levels (its own
+ * `CONVERTIBLE_TYPES` children), and naming every level makes twelve, not
+ * thirteen. 分隔线 is an insert rather than a replacement of the named block's
+ * construct, and it is not one of the template's ten either, so it stays out; a
+ * thirteenth row would have to be invented.
+ */
+describe("the conversion commands", () => {
+  /**
+   * The set spelled out in the ticket's own list, in the table's order. Written
+   * out rather than derived from the table, so a row that starts converting
+   * without a decision here is a red test rather than a quiet widening.
+   */
+  const CONVERTING_IDS = [
+    "paragraph",
+    "heading-1",
+    "heading-2",
+    "heading-3",
+    "heading-4",
+    "heading-5",
+    "heading-6",
+    "bullet-list",
+    "ordered-list",
+    "task-list",
+    "blockquote",
+    "code-block",
+  ] as const;
+
+  it("pins the boolean on exactly the constructs a block can become", () => {
+    const converting = COMMANDS.filter((command) => command.convertsBlock);
+
+    expect(converting.map((command) => command.id)).toEqual([...CONVERTING_IDS]);
+    expect(conversionCommands()).toEqual(converting);
+  });
+
+  it("keeps the table's order in both the boolean and the filter", () => {
+    const tableOrder = COMMANDS.map((command) => command.id);
+    let previous = -1;
+
+    for (const id of conversionCommands().map((command) => command.id)) {
+      const index = tableOrder.indexOf(id);
+      expect(index, id).toBeGreaterThan(previous);
+      previous = index;
+    }
+  });
+
+  it("never returns a mark, a link, an interface command, an alignment or a history command", () => {
+    const offered = conversionCommands().map((command) => command.id);
+
+    for (const excluded of [
+      "bold",
+      "italic",
+      "underline",
+      "strike",
+      "code",
+      "highlight",
+      "link",
+      "image",
+      "table",
+      "horizontal-rule",
+      "align-left",
+      "align-center",
+      "align-right",
+      "undo",
+      "redo",
+    ]) {
+      expect(offered, `${excluded} leaked into 转换为`).not.toContain(excluded);
+    }
+  });
+
+  it("adds no row to the 块类型 popover or to the slash menu", () => {
+    expect(commandsInGroup("block")).toHaveLength(7);
+    expect(slashCommands("")).toHaveLength(15);
+    expect(conversionCommands()).toHaveLength(12);
   });
 });

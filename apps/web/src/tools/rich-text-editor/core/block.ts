@@ -10,14 +10,23 @@
  * whether the browser draws the handle clear of the text is the hit-area
  * Instrument's; both stand on the numbers here.
  *
+ * Since #235 the menu is also a **row plan**: `blockMenuRows` returns the
+ * operations, the hairline and the 转换为 row in the order the menu draws them,
+ * computed from the block it names and its position in the document. The
+ * conversion submenu's rows are not here: they are the command table's own
+ * `convertsBlock` filter, because a construct a block can become is a command,
+ * not a second list.
+ *
  * The block operations are deliberately **not** rows of the command table. They
  * act on the block a handle names rather than on the document-wide selection the
  * toolbar's commands act on, and the toolbar never renders them. `BlockOperationId`
  * is the union `editor/execute.ts`'s second executor map is keyed by, the shape
- * `TableOperationId` and `TABLE_EXECUTORS` already establish; the type rows
- * the menu also carries are the command table's own `block` group, not a second
- * list of block types.
+ * `TableOperationId` and `TABLE_EXECUTORS` already establish; the conversion rows
+ * the menu also carries are the command table's own filter, not a second list of
+ * block types.
  */
+
+import { conversionCommands } from "./commands";
 
 /** The handle's accessible name: a button that names the block it acts on. */
 export const BLOCK_HANDLE_LABEL = "块手柄";
@@ -67,6 +76,84 @@ export const BLOCK_OPERATIONS: readonly BlockOperationSpec[] = [
   { id: "move-down", label: "下移" },
   { id: "delete", label: "删除" },
 ];
+
+/** The conversion row's words, and the accessible name of the menu it opens. */
+export const BLOCK_CONVERT_LABEL = "转换为";
+
+/**
+ * The block node names a conversion can replace in place.
+ *
+ * Derived from the command table's own `convertsBlock` rows instead of written out
+ * again: a construct added to that filter is a construct this menu offers to
+ * convert to, and the node name is the row's own `block` field. Image, table and
+ * horizontal rule are absent because no command replaces them in place — the
+ * template this Tool was written against draws its Turn into row only for its own
+ * `CONVERTIBLE_TYPES`, and the row plan keeps that shape.
+ */
+const CONVERTIBLE_NODES: ReadonlySet<string> = new Set(
+  conversionCommands().map((command) => command.block),
+);
+
+/** Whether 转换为 has anything to offer for this node. */
+function convertible(node: string): boolean {
+  return CONVERTIBLE_NODES.has(node);
+}
+
+/**
+ * One row of 块操作, in the order the menu draws it.
+ *
+ * The three operations carry their own disabled state because the ends of the
+ * document are the plan's fact rather than the component's: the row's `title` and
+ * `aria-describedby` sentence come from `core/copy.ts`, keyed by the two ends.
+ */
+export type BlockMenuRow =
+  | {
+      readonly disabled: boolean;
+      readonly id: BlockOperationId;
+      readonly kind: "operation";
+      readonly label: string;
+    }
+  | { readonly kind: "separator" }
+  | { readonly kind: "convert"; readonly label: string };
+
+/** The block the menu is open for: where it sits in the document, and what it is. */
+export interface BlockMenuTarget {
+  /** How many top-level blocks the document has. */
+  readonly blockCount: number;
+  /** This block's index among them. */
+  readonly index: number;
+  /** The block's ProseMirror node name, for the rows its type adds or withholds. */
+  readonly node: string;
+}
+
+/**
+ * The rows 块操作 draws for one block, in order (#235).
+ *
+ * The three operations come first, each disabled at its own end; then, when the
+ * named block is a construct a conversion command can replace, a hairline and the
+ * single 转换为 row. An image, a table or a rule gets no conversion row, and no
+ * trailing hairline either: this slice adds no node-specific row below it yet
+ * (#236 does), and a separator with nothing after it is a line drawn for no
+ * reason.
+ *
+ * The conversion submenu's twelve rows are `conversionCommands()`, not this
+ * function's business: the plan says *that* there is a submenu, the command table
+ * says what is in it.
+ */
+export function blockMenuRows(target: BlockMenuTarget): readonly BlockMenuRow[] {
+  const rows: BlockMenuRow[] = BLOCK_OPERATIONS.map((operation) => ({
+    disabled:
+      (operation.id === "move-up" && target.index === 0) ||
+      (operation.id === "move-down" && target.index === target.blockCount - 1),
+    id: operation.id,
+    kind: "operation",
+    label: operation.label,
+  }));
+
+  if (!convertible(target.node)) return rows;
+
+  return [...rows, { kind: "separator" }, { kind: "convert", label: BLOCK_CONVERT_LABEL }];
+}
 
 /** A block's vertical band in viewport coordinates, as the DOM gives it. */
 export interface BlockBand {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  BLOCK_CONVERT_LABEL,
   BLOCK_DRAG_THRESHOLD,
   BLOCK_HANDLE_LABEL,
   BLOCK_HANDLE_SIZE,
@@ -8,10 +9,12 @@ import {
   BLOCK_OPERATIONS,
   blockAtPointer,
   blockHandleHome,
+  blockMenuRows,
   dropBoundary,
   dropIndicatorTop,
   moveBlockIndex,
   placeBlockHandle,
+  type BlockMenuRow,
 } from "@/tools/rich-text-editor/core/block";
 
 /**
@@ -228,5 +231,74 @@ describe("placeBlockHandle", () => {
     expect(placeBlockHandle({ bottom: 40, top: 0 }, canvas, viewport).top).toBe(8);
     expect(placeBlockHandle({ bottom: 960, top: 920 }, canvas, viewport).top).toBe(848);
     expect(placeBlockHandle({ bottom: 700, top: 660 }, canvas, viewport).top).toBe(660);
+  });
+});
+
+/**
+ * The menu's row plan (#235).
+ *
+ * 块操作 is no longer a fixed tail of seven block-type rows: it draws the three
+ * operations, a hairline and one 转换为 row, and 转换为 opens the table's own
+ * conversion commands. The plan is the pure list the component renders, so what
+ * the menu offers for a given block is a value a Node test can hold — which rows
+ * exist and in what order.
+ *
+ * The image and table cases are not decoration. The template this Tool was
+ * written against renders Turn into only for its `CONVERTIBLE_TYPES`; a picture
+ * and a table are not constructs a command replaces in place (the conversion
+ * commands are block-type commands, and an image or a table has no block type to
+ * replace), so their plan carries the operations and no conversion row. #236
+ * adds the node-specific rows to these two plans.
+ */
+describe("blockMenuRows", () => {
+  const TARGET = { blockCount: 3, index: 1, node: "paragraph" };
+
+  const OPERATIONS: readonly BlockMenuRow[] = [
+    { disabled: false, id: "move-up", kind: "operation", label: "上移" },
+    { disabled: false, id: "move-down", kind: "operation", label: "下移" },
+    { disabled: false, id: "delete", kind: "operation", label: "删除" },
+  ];
+
+  it("draws the operations, a hairline and 转换为 for a block that can become another", () => {
+    expect(blockMenuRows(TARGET)).toEqual([
+      ...OPERATIONS,
+      { kind: "separator" },
+      { kind: "convert", label: "转换为" },
+    ]);
+    expect(BLOCK_CONVERT_LABEL).toBe("转换为");
+  });
+
+  it("has no 转换为 for an image, a table or a rule", () => {
+    for (const node of ["image", "table", "horizontalRule"]) {
+      expect(blockMenuRows({ ...TARGET, node }), node).toEqual([...OPERATIONS]);
+    }
+  });
+
+  it("offers 转换为 for every construct the conversion list can produce", () => {
+    for (const node of [
+      "paragraph",
+      "heading",
+      "bulletList",
+      "orderedList",
+      "taskList",
+      "blockquote",
+      "codeBlock",
+    ]) {
+      expect(blockMenuRows({ ...TARGET, node }).at(-1), node).toEqual({
+        kind: "convert",
+        label: BLOCK_CONVERT_LABEL,
+      });
+    }
+  });
+
+  it("disables 上移 on the first block and 下移 on the last", () => {
+    const first = blockMenuRows({ ...TARGET, index: 0 });
+    const last = blockMenuRows({ ...TARGET, index: 2 });
+
+    expect(first[0]).toMatchObject({ disabled: true, id: "move-up" });
+    expect(first[1]).toMatchObject({ disabled: false, id: "move-down" });
+    expect(last[0]).toMatchObject({ disabled: false, id: "move-up" });
+    expect(last[1]).toMatchObject({ disabled: true, id: "move-down" });
+    expect(last[2]).toMatchObject({ disabled: false, id: "delete" });
   });
 });
