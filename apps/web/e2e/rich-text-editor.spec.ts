@@ -2033,8 +2033,9 @@ test.describe("the conversion menu (#235)", () => {
       await openBlockConvertMenu(page);
 
       if (index === 0) {
-        // The row opens a second named menu: four rows in 块操作, twelve in
-        // 转换为, in the command table's order. The parent stays open under it.
+        // The row opens a second named menu: seven rows in 块操作 (the six actions
+        // and 转换为), twelve in 转换为, in the command table's order. The parent
+        // stays open under it.
         await expect(blockMenu(page)).toBeVisible();
         await expect(blockMenuItem(page, "转换为")).toHaveAttribute("aria-expanded", "true");
         await expect(blockConvertMenu(page).getByRole("menuitem")).toHaveText(CONVERSION_LABELS);
@@ -2136,12 +2137,15 @@ test.describe("the conversion menu at 390px (#235)", () => {
 
   /*
    * A menu taller than the viewport is a menu that hides rows, which is why the
-   * conversion list is a second menu rather than thirteen flat rows. With both
+   * conversion list is a second menu rather than twelve flat rows. With both
    * open, every row of both is measurable inside the 390×844 viewport — the same
-   * guard `pointAt` makes before it presses one — and the two menus do not widen
-   * the page. The last press proves the pointer can land on a row at the bottom.
+   * guard `pointAt` makes before it presses one. The last press proves the pointer
+   * can land on a row at the bottom.
+   *
+   * Page width is not read here: `horizontal-overflow` in `scripts/touch-targets.mjs`
+   * owns that reading, and it opens these two menus before taking it.
    */
-  test("every row of both menus is reachable, and the page does not widen", async ({ page }) => {
+  test("every row of both menus is reachable", async ({ page }) => {
     await open(page);
     await writeInBody(page, "一段。");
     await titleBlock(page).click();
@@ -2149,12 +2153,6 @@ test.describe("the conversion menu at 390px (#235)", () => {
     await openBlockConvertMenu(page);
     await expect(blockMenu(page)).toBeVisible();
     await expect(blockConvertMenu(page)).toBeVisible();
-
-    const overflow = (): Promise<number> =>
-      page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-    expect(await overflow(), "块操作 and 转换为 widened the page").toBeLessThanOrEqual(0);
 
     const rows = [
       ...(await blockMenu(page).getByRole("menuitem").all()),
@@ -2186,7 +2184,6 @@ test.describe("the conversion menu at 390px (#235)", () => {
     await pressAt(page, blockConvertItem(page, "代码块"));
     await expect(documentBlocks(page).nth(1)).toHaveJSProperty("tagName", "PRE");
     await expect(blockMenu(page)).toHaveCount(0);
-    expect(await overflow(), "the page widened after converting").toBeLessThanOrEqual(0);
   });
 });
 
@@ -2592,6 +2589,9 @@ test.describe("a code block's language (#237)", () => {
     // 应用 closes the form and the menu it was opened from: the commit is done.
     await expect(codeLanguageField(page)).toHaveCount(0);
     await expect(blockMenu(page)).toHaveCount(0);
+    // The form has no close hand-back of its own; `setBlockLanguage` put the focus
+    // in the canvas before the menus unmounted, and this is the rule's proof.
+    await expect(editor(page)).toBeFocused();
 
     // A reload keeps it and the row names it, because the draft is the document.
     await page.reload();
@@ -3033,15 +3033,15 @@ test.describe("highlight and alignment (#230)", () => {
   });
 
   /*
-   * Alignment is not a block command (#230).
-   *
-   * The command table's `align` group carries a `block` value outside the slash
-   * menu's set, and the 块类型 popover reads the same `block` group. What this case
-   * proves is the outcome both surfaces have to show: the menu is the fifteen block
-   * commands and the popover is 正文 plus 标题 1–6 — seven rows, since #234 named
-   * every level — with no alignment offered by either.
+   * Alignment is not a block command (#230), and #235's 转换为 is the third menu
+   * that reads the command table. The command table's `align` group carries a
+   * `block` value outside the slash menu's set, and the 块类型 popover reads the
+   * same `block` group. What this case proves is the outcome every surface has to
+   * show: the slash menu is the fifteen block commands, the popover is 正文 plus
+   * 标题 1–6 — seven rows, since #234 named every level — and 转换为 is the twelve
+   * conversion rows, with no alignment offered by any of the three.
    */
-  test("alignment is offered by neither the slash menu nor the block-type popover", async ({
+  test("alignment is offered by neither the slash menu, the block-type popover nor 转换为", async ({
     page,
   }) => {
     await open(page);
@@ -3063,13 +3063,30 @@ test.describe("highlight and alignment (#230)", () => {
     await expect(slashMenu(page)).toBeVisible();
     await expect(slashMenuItems(page)).toHaveCount(15);
 
-    const labels = await slashMenuItems(page).evaluateAll((items) =>
+    const slashLabels = await slashMenuItems(page).evaluateAll((items) =>
       items.map((item) => (item.textContent ?? "").trim()),
     );
-    expect(labels).not.toContain("居中");
-    expect(labels).not.toContain("左");
-    expect(labels).not.toContain("右");
+    expect(slashLabels).not.toContain("居中");
+    expect(slashLabels).not.toContain("左");
+    expect(slashLabels).not.toContain("右");
 
+    await page.keyboard.press("Escape");
+
+    // 转换为 is the third surface (#235): the command table's conversion rows, and
+    // the same absence has to hold there, not only in the unit test.
+    await bodyParagraph(page).click();
+    await documentBlocks(page).nth(1).hover();
+    await openBlockConvertMenu(page);
+    await expect(blockConvertMenu(page)).toBeVisible();
+
+    const convertLabels = await blockConvertMenu(page)
+      .getByRole("menuitem")
+      .evaluateAll((items) => items.map((item) => (item.textContent ?? "").trim()));
+    expect(convertLabels).not.toContain("居中");
+    expect(convertLabels).not.toContain("左");
+    expect(convertLabels).not.toContain("右");
+
+    await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
   });
 

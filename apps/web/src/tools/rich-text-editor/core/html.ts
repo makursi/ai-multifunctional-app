@@ -3,7 +3,7 @@ import type { JSONContent } from "@tiptap/react";
 import { tokens, type Scheme } from "@/lib/tokens";
 
 import { TEXT_ALIGN_ATTRIBUTE, canonicalTextAlign, headingTakesAlignment } from "./align";
-import { codeLanguageOf } from "./code-language";
+import { codeLanguageClass, codeLanguageOf } from "./code-language";
 import { codeText, documentTitle, headingLevel } from "./document";
 import { DEFAULT_IMAGE_WIDTH, asImageWidth } from "./image";
 
@@ -104,18 +104,18 @@ function escapeHtml(text: string): string {
 }
 
 /**
- * A code block's language as a class name.
+ * A code block's language as a class attribute.
  *
  * The value is `core/code-language.ts`'s answer — the same rule 代码语言's field and
- * the Markdown fence read — reduced to the characters a class name accepts. A
- * cleared language answers `null`, and that is no `class` attribute at all rather
- * than `class=""`.
+ * the Markdown fence read — and the class form is that module's `codeLanguageClass`
+ * too: this writer does not know which characters a class carries, it only writes
+ * the attribute the rule handed it. A cleared language answers `null`, and that is
+ * no `class` attribute at all rather than `class=""`.
  */
 function languageClass(node: JSONContent): string {
-  const language = codeLanguageOf(node) ?? "";
-  const safe = language.replace(/[^A-Za-z0-9_+#.-]/gu, "");
+  const className = codeLanguageClass(codeLanguageOf(node));
 
-  return safe === "" ? "" : ` class="language-${escapeHtml(safe)}"`;
+  return className === null ? "" : ` class="${className}"`;
 }
 
 /**

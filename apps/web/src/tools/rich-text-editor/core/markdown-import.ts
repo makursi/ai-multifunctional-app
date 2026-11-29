@@ -6,6 +6,7 @@ import {
   type ImageRefusal,
   type ImportAdmission,
 } from "./admission";
+import { canonicalCodeLanguage } from "./code-language";
 import { EMPTY_DOCUMENT } from "./document";
 import { imageAltText } from "./image";
 
@@ -481,9 +482,11 @@ function parseBlocks(lines: readonly string[]): JSONContent[] {
  * A fenced code block.
  *
  * The fence's own indentation is taken off its content, as CommonMark asks, and
- * the info string's first word is the language. The body is the text between the
- * fences with no trailing newline: a ProseMirror code block's text is the lines
- * themselves, and the writer adds the closing line's newline back on export.
+ * the info string's first word is the language — `canonicalCodeLanguage`'s answer,
+ * so the word this reader stores is the word the field and both writers mean.
+ * The body is the text between the fences with no trailing newline: a ProseMirror
+ * code block's text is the lines themselves, and the writer adds the closing
+ * line's newline back on export.
  */
 function parseFence(
   lines: readonly string[],
@@ -493,7 +496,7 @@ function parseFence(
   const indent = (opening[1] ?? "").length;
   const fence = opening[2] ?? "```";
   const character = fence[0] ?? "`";
-  const language = (opening[3] ?? "").trim().split(/[ \t]+/u)[0] ?? "";
+  const language = canonicalCodeLanguage(opening[3]);
   const closing = new RegExp(`^ {0,3}${character}{${fence.length},}[ \\t]*$`, "u");
   const body: string[] = [];
   let index = start + 1;
@@ -511,7 +514,7 @@ function parseFence(
   const text = body.join("\n");
   const node: JSONContent = { type: "codeBlock" };
 
-  if (language !== "") node.attrs = { language };
+  if (language !== null) node.attrs = { language };
   if (text !== "") node.content = [{ text, type: "text" }];
 
   return { node, next: index };

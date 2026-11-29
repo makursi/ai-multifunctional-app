@@ -68,20 +68,15 @@ describe("the history reasons", () => {
  * block really has no words to give.
  */
 describe("the block reasons", () => {
-  it("says which end of the document the block is at, per direction", () => {
-    expect(BLOCK_DISABLED_REASON["move-down"]).toBe("这已经是最后一个块，不能再下移。");
-    expect(BLOCK_DISABLED_REASON["move-up"]).toBe("这已经是第一个块，不能再上移。");
-  });
-
-  it("says a block with no words has nothing to copy", () => {
-    expect(BLOCK_DISABLED_REASON["copy-text"]).toBe("这个块没有文字可复制。");
-    expect(BLOCK_DISABLED_REASON["copy-text"]).toContain("没有文字");
-  });
-
-  it("gives each disabled row a different sentence", () => {
-    const sentences = Object.values(BLOCK_DISABLED_REASON);
-
-    expect(new Set(sentences).size).toBe(sentences.length);
+  it("names every disabled row's reason, and only those", () => {
+    // The exact set rather than one assertion per known id: a fourth disabled row
+    // without a sentence, or a sentence that stops being reachable, is a change to
+    // this object and has to be a change here.
+    expect(BLOCK_DISABLED_REASON).toEqual({
+      "copy-text": "这个块没有文字可复制。",
+      "move-down": "这已经是最后一个块，不能再下移。",
+      "move-up": "这已经是第一个块，不能再上移。",
+    });
   });
 
   it("ends with a full-width stop and carries no dash", () => {

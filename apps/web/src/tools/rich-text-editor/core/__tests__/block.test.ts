@@ -200,11 +200,12 @@ describe("blockHandleHome", () => {
 });
 
 /**
- * The rail's placement at the ticket's four widths (#229, #236).
+ * The rail's placement at the ticket's five widths (#229, #236).
  *
- * The canvas's measured left edge is the one the browser draws — 16px at 390,
- * 24 at 768, 68 at 856 and 360 at 1440 — and each case spells out where the rail
- * has to land: flush with the content column in the gutter, and flush with the
+ * #236's acceptance criterion names 1024, so it joins the original four; the
+ * canvas's measured left edge is the one the browser draws — 16px at 390, 24 at
+ * 768, 68 at 856, 152 at 1024 and 360 at 1440 — and each case spells out where the
+ * rail has to land: flush with the content column in the gutter, and flush with the
  * canvas's inner left edge in the inset. The rail is vertical, so a second control
  * costs height rather than width: `left` is the same number for both homes, and
  * `top`/`handleTop` say where the pair starts and where the handle's own box is.
@@ -214,6 +215,7 @@ describe("placeBlockHandle", () => {
     { canvasLeft: 16, home: "inset", left: 16, viewport: { height: 844, width: 390 } },
     { canvasLeft: 24, home: "inset", left: 24, viewport: { height: 900, width: 768 } },
     { canvasLeft: 68, home: "gutter", left: 16, viewport: { height: 900, width: 856 } },
+    { canvasLeft: 152, home: "gutter", left: 100, viewport: { height: 900, width: 1024 } },
     { canvasLeft: 360, home: "gutter", left: 308, viewport: { height: 900, width: 1440 } },
   ] as const;
 
@@ -230,12 +232,12 @@ describe("placeBlockHandle", () => {
     }
   });
 
-  it("never reaches the text measure of the block it names, at any of the four widths", () => {
+  it("never reaches the text measure of the block it names, at any of the five widths", () => {
     // The text left is the canvas's inner edge plus its own padding: 20px when the
     // gutter holds the rail (the card's `p-5`), 52px when the canvas carries the
     // inset. Written out rather than derived from the module, so a changed
     // placement has to be a changed expectation.
-    const textLefts = [68, 76, 88, 380];
+    const textLefts = [68, 76, 88, 172, 380];
 
     VIEWPORTS.forEach((entry, index) => {
       const placement = placeBlockHandle(

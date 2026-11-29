@@ -134,8 +134,15 @@ export type ExecutedBlockOperationId = Exclude<BlockOperationId, "code-language"
 /** The six operations every block's menu offers. */
 export type BlockMenuOperationId = Exclude<BlockOperationId, BlockNodeOperationId>;
 
-export interface BlockOperationSpec<T extends BlockOperationId = BlockMenuOperationId> {
-  readonly id: T;
+/**
+ * One of the six operations every block's menu offers: its id and its words.
+ *
+ * The six are the executed operations whose rows every block carries, which is why
+ * this list is typed by `BlockMenuOperationId` rather than by the operation union
+ * that also includes the per-node rows.
+ */
+export interface BlockOperationSpec {
+  readonly id: BlockMenuOperationId;
   readonly label: string;
 }
 

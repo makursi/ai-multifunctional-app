@@ -157,7 +157,8 @@ const HANDLE_CLASS =
 
 /** A block the menu was opened for: enough to run its rows without re-reading a moving caret. */
 interface MenuBlock {
-  readonly childCount: number;
+  /** How many top-level blocks the document has; the plan disables 下移 on the last. */
+  readonly blockCount: number;
   /** Whether the block holds words; 拷贝文字's disabled state depends on it. */
   readonly hasText: boolean;
   readonly index: number;
@@ -262,8 +263,9 @@ function measuredBlocks(editor: Editor): readonly MeasuredBlock[] {
  * offers.
  *
  * The level-to-command mapping is `core/commands.ts`'s, shared with the toolbar's
- * state hook: a heading 4–6 is a block the document can hold and this table cannot
- * name, so both readers answer "no row" rather than inventing an id.
+ * state hook: a heading names its own level's row, including 4–6, so the menu's
+ * current-type marker and 转换为's `aria-current` agree with the toolbar rather
+ * than inventing an id.
  */
 function blockTypeCommand(node: ProseMirrorNode): CommandId | null {
   if (node.type.name === "paragraph") return "paragraph";
@@ -320,10 +322,9 @@ export function BlockHandle({
   const convertMenu = useRef<HTMLDivElement | null>(null);
   /** Whether the next submenu close is a close *into* the parent menu. */
   const convertReturn = useRef(false);
-  /** The 代码语言 form's open state, its field, and whether 应用 committed it (#237). */
+  /** The 代码语言 form's open state and its field (#237). */
   const [languageOpen, setLanguageOpen] = useState(false);
   const [languageDraft, setLanguageDraft] = useState("");
-  const languageCommitted = useRef(false);
   const reasonId = useId();
   const languageFieldId = useId();
 
@@ -570,7 +571,7 @@ export function BlockHandle({
   useEffect(() => {
     if (!convertOpen) return;
 
-    convertMenu.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+    if (convertMenu.current !== null) firstEnabledRow(convertMenu.current);
   }, [convertOpen]);
 
   useEffect(() => {
@@ -720,22 +721,23 @@ export function BlockHandle({
    * 代码语言's 应用 (#237).
    *
    * The value written is `core/code-language.ts`'s `canonicalCodeLanguage` answer,
-   * not the raw field: trimmed, and `null` for an empty field — which is what
-   * clears the attribute, so the fence has no info string and the `code` no class.
-   * `setBlockLanguage` writes that answer, so the row, the node and both writers
-   * cannot drift.
+   * not the raw field: trimmed, first word, and `null` for an empty field — which is
+   * what clears the attribute, so the fence has no info string and the `code` no
+   * class. `setBlockLanguage` writes that answer, so the row, the node and both
+   * writers cannot drift.
    *
-   * The commit closes both menus. `languageCommitted` keeps the form's close from
-   * handing the focus back to the row it opened from, because `setBlockLanguage` has
-   * already put it in the canvas; the root's `committed` does the same for the
-   * handle. A close that is not a commit — Escape, or a press outside — leaves
-   * Radix's own hand-back alone.
+   * The commit closes both menus. The form has no close handler of its own: it is
+   * unmounted with the root menu that contains it, and `setBlockLanguage` has
+   * already put the focus in the canvas before that happens, so there is no second
+   * hand-back to suppress. The root's `committed` is what keeps its own
+   * `onCloseAutoFocus` from pulling the focus back to the handle. A close that is
+   * not a commit — Escape, or a press outside — leaves Radix's own hand-back alone
+   * (the form's Escape returns the focus to its row).
    */
   const applyLanguage = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (menuBlock === null) return;
 
-    languageCommitted.current = true;
     committed.current = true;
     setBlockLanguage(editor, menuBlock.pos, canonicalCodeLanguage(languageDraft));
     showMenu(false);
@@ -789,7 +791,7 @@ export function BlockHandle({
     menuBlock === null
       ? []
       : blockMenuRows({
-          blockCount: menuBlock.childCount,
+          blockCount: menuBlock.blockCount,
           hasText: menuBlock.hasText,
           index: menuBlock.index,
           language: menuBlock.language,
@@ -871,9 +873,7 @@ export function BlockHandle({
               event.preventDefault();
 
               const content = event.currentTarget;
-              if (content instanceof HTMLElement) {
-                content.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-              }
+              if (content instanceof HTMLElement) firstEnabledRow(content);
             }}
             onKeyDown={onInsertMenuKeyDown}
             onPointerDownOutside={() => {
@@ -1031,10 +1031,7 @@ export function BlockHandle({
                           <Popover
                             key="code-language"
                             onOpenChange={(next) => {
-                              if (next) {
-                                languageCommitted.current = false;
-                                setLanguageDraft(row.value ?? "");
-                              }
+                              if (next) setLanguageDraft(row.value ?? "");
                               setLanguageOpen(next);
                             }}
                             open={languageOpen}
@@ -1157,7 +1154,7 @@ function snapshotMenuBlock(editor: Editor, pos: number): MenuBlock | null {
   if (found === undefined) return null;
 
   return {
-    childCount: blocks.length,
+    blockCount: blocks.length,
     hasText: blockText(found.node).trim() !== "",
     index,
     language: codeLanguageOf(found.node),

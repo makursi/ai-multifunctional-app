@@ -52,6 +52,35 @@ function dataUrlBytes(header: string, payload: string) {
 }
 
 /**
+ * A `data:` URL parsed once: its type, and the bytes it carries.
+ *
+ * Both callers below need the type (for the `Blob` and, for an image, the file
+ * extension) and the bytes, so the prefix and the comma are walked here once. A
+ * source that is not a `data:` URL with a decodable payload answers `null`.
+ */
+interface ParsedDataUrl {
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  readonly mime: string;
+}
+
+function parseDataUrl(src: string): ParsedDataUrl | null {
+  if (!src.startsWith("data:")) return null;
+
+  const comma = src.indexOf(",");
+  if (comma < 0) return null;
+
+  const header = src.slice("data:".length, comma);
+  const bytes = dataUrlBytes(header, src.slice(comma + 1));
+
+  return bytes === null ? null : { bytes, mime: dataUrlMime(header) };
+}
+
+/** Write one parsed source under `name`; the only place a data URL becomes a file. */
+function downloadParsed(name: string, parsed: ParsedDataUrl): void {
+  downloadBlob(name, new Blob([parsed.bytes], { type: parsed.mime }));
+}
+
+/**
  * Write the bytes a `data:` URL carries to a download (#236).
  *
  * 下载图片 is the caller: the image node's own `src` is the source, so the file
@@ -63,18 +92,11 @@ function dataUrlBytes(header: string, payload: string) {
  * the answer is "nothing happened" rather than a download of an empty file.
  */
 export function downloadDataUrl(name: string, src: string): boolean {
-  if (!src.startsWith("data:")) return false;
+  const parsed = parseDataUrl(src);
 
-  const comma = src.indexOf(",");
-  if (comma < 0) return false;
+  if (parsed === null) return false;
 
-  const header = src.slice("data:".length, comma);
-  const mime = dataUrlMime(header);
-  const bytes = dataUrlBytes(header, src.slice(comma + 1));
-
-  if (bytes === null) return false;
-
-  downloadBlob(name, new Blob([bytes], { type: mime }));
+  downloadParsed(name, parsed);
 
   return true;
 }
@@ -85,12 +107,17 @@ export function downloadDataUrl(name: string, src: string): boolean {
  * The alt text is the visitor's own description of the picture (`core/naming.ts`
  * turns it into a filename), and the type comes from the source's header, so an
  * admitted PNG is written as a `.png` and a hand-edited WebP as a `.webp`.
+ *
+ * The source is parsed once: the same parse that decides the type and the bytes
+ * also names the file, so this path cannot walk the `data:` prefix a second time
+ * and disagree with `downloadDataUrl` about where the payload starts.
  */
 export function downloadImageSource(alt: string, src: string): boolean {
-  if (!src.startsWith("data:")) return false;
+  const parsed = parseDataUrl(src);
 
-  const comma = src.indexOf(",");
-  if (comma < 0) return false;
+  if (parsed === null) return false;
 
-  return downloadDataUrl(imageFileName(alt, dataUrlMime(src.slice(5, comma)), new Date()), src);
+  downloadParsed(imageFileName(alt, parsed.mime, new Date()), parsed);
+
+  return true;
 }

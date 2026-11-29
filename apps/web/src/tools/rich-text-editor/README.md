@@ -84,9 +84,10 @@ with `aria-haspopup="menu"` and the `aria-expanded` that follows it, and the men
 opens holds every construct a block can become: 正文, 标题 1–6, the three lists, 引用
 and 代码块 — twelve rows in the command table's order, derived from one boolean on
 that table rather than from a second list. A block that no conversion command can
-replace in place — an image, a table, a rule — carries no 转换为 row. The flat block
-types used to make the root menu ten rows tall; the conversion list is a second
-named menu so 块操作 stays a short root menu at every width. Escape closes the submenu back
+replace in place — an image, a table, a rule — carries no 转换为 row. Laying the
+block types flat beside the six actions would make the root menu thirteen rows
+tall; the conversion list is a second named menu so 块操作 stays at most eight
+rows at every width. Escape closes the submenu back
 into 转换为 and leaves 块操作 open; the second Escape closes 块操作 to the handle.
 Applying a row is a commit: both menus close, the named block is converted, and the
 caret comes back to the canvas. No executor was added — a conversion is the command

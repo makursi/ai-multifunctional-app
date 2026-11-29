@@ -5,8 +5,10 @@
  * The two writers have written `attrs.language` since the export slice — Markdown as
  * the fence's info string, HTML as `class="language-…"` — and both readers have read
  * it back, so this slice adds no format. What it adds is the surface, and this
- * module is the rule that surface, the node's attribute and both writers share, so
- * a trimmed word cannot become one thing on the canvas and another in a file.
+ * module is the one place that decides the value: the field, the node's attribute,
+ * the Markdown fence's info string and the HTML class all read `canonicalCodeLanguage`
+ * and `codeLanguageClass`, so a submitted word cannot become one thing on the
+ * canvas and another in a file.
  *
  * The rule is deliberately one field and no list: GFM's fence info string is free
  * text and both writers accept any word, so a fixed list of languages would be a
@@ -33,7 +35,14 @@ export const CODE_LANGUAGE_APPLY_LABEL = "应用";
 export const CODE_LANGUAGE_ATTRIBUTE = "language";
 
 /**
- * What a submitted field produces: trimmed, and the empty string is no language.
+ * What a submitted field produces: trimmed, then its first whitespace-separated
+ * word, and the empty string is no language.
+ *
+ * The first word is not a new restriction. GFM's fence info string has always been
+ * read as one word, and `core/markdown-import.ts` has always taken the first word,
+ * so the field could write `c sharp` and get `c` in Markdown but `csharp` in HTML —
+ * one value becoming two files' words. Canonicalising here makes the field, the
+ * node and both writers say the same word before either format sees it.
  *
  * `null` is the answer for no language rather than `""`, because that is what
  * *clears* the attribute: an empty string set as the attribute would still be a
@@ -49,7 +58,7 @@ export const CODE_LANGUAGE_ATTRIBUTE = "language";
 export function canonicalCodeLanguage(value: unknown): string | null {
   if (typeof value !== "string") return null;
 
-  const language = value.trim();
+  const [language = ""] = value.trim().split(/\s+/u);
 
   return language === "" ? null : language;
 }
@@ -65,6 +74,24 @@ export function canonicalCodeLanguage(value: unknown): string | null {
  */
 export function codeLanguageOf(node: { readonly attrs?: Record<string, unknown> }): string | null {
   return canonicalCodeLanguage(node.attrs?.[CODE_LANGUAGE_ATTRIBUTE]);
+}
+
+/**
+ * The HTML class that carries the language, or `null` when there is none.
+ *
+ * The characters a class name accepts are this module's business, not the HTML
+ * writer's: one function decides the translation from the document's free text to
+ * the one attribute HTML has for it, so the class cannot drift from the value the
+ * canvas and the Markdown fence carry. A value whose every character falls outside
+ * the set says no language at all rather than writing `class="language-"`.
+ */
+export function codeLanguageClass(value: unknown): string | null {
+  const language = canonicalCodeLanguage(value);
+  if (language === null) return null;
+
+  const safe = language.replace(/[^A-Za-z0-9_+#.-]/gu, "");
+
+  return safe === "" ? null : `language-${safe}`;
 }
 
 /**
