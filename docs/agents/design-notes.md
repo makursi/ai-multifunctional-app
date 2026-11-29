@@ -300,11 +300,20 @@ The tree settled over three rounds. The spec is #233; the slices are #234–#237
 
 ## Open branches
 
-- **Whether the suggestion plugin can be opened at a position at all.** The `+` button depends on it. Slice 3 must answer either way; the fallback is recorded so that "it did not work" produces a stated behaviour rather than a missing button.
-- **The rail's look once `+` sits above the handle.** The placement arithmetic says the home rule keys off the gutter's width, not the rail's height, so the 856px crossing does not move. Whether the pair still reads as "this block's controls" on a one-line block is a visual judgement the instrument cannot make.
-- **Where a clipboard refusal is painted.** The sentence joins the line an image refusal already uses, because that is the site's one place for "this action was refused". Whether a clipboard refusal reads oddly beside an image refusal is a copy question for the slice.
-- **What the handle names on a nested list item.** The plan function's answer is the top-level node; the gate has never probed it, and #239 turns the assumption into a claim. If the claim turns out to be wrong, it is a change to the plan function and a slice of its own.
-- **Whether the submenu needs its own close rule.** 块操作 has a three-way focus rule keyed to how it closed; a submenu adds a fourth path (closing into the parent). Slice 2 decides and records it.
+All five were answered by the slices that followed, and the answers are kept here beside the questions so the next session does not reopen them:
+
+- **Whether the suggestion plugin can be opened at a position at all.** — **Not needed.** Slice 3 renders the same `SlashMenu` component in a page-owned popover instead of opening the suggestion, and inserts above the block only when a row is applied, so Escape or an outside press leaves no `/` and no empty paragraph. That is a deviation from the spec's literal "the same code path typing `/` takes", and it was chosen because the spec's own fallback (insert an empty paragraph, then open the menu there) would have written to the document on dismissal. One residue is recorded rather than fixed: choosing 图片 and then cancelling the picker leaves the paragraph the image needed as its home, which is #242. Recorded in `rules.md`.
+- **The rail's look once `+` sits above the handle.** — **It still reads as this block's controls.** The handle keeps the block's own top line, `在上方插入` sits directly above it, same 44px square and surface, 4px apart. A horizontal pair was rejected because it would move the 856px crossing. `rules.md` records it; the instrument reads the pair against the block at five widths, and the source falsification still turns it red.
+- **Where a clipboard refusal is painted.** — **On the existing refusal line**, the one an image refusal already uses. `RichTextEditor` now holds a sentence rather than an image rule id, and clears the clipboard sentence only when it is the one showing.
+- **What the handle names on a nested list item.** — **The whole top-level list, not the item.** #239 turned the assumption into a claim by hovering the handle over a list with the caret two levels deep: 删除 removes the nested item and its top-level sibling together, and one 撤销 restores both. The answer is now a sentence in `rules.md`, and the probe was watched red by breaking the position comparison in `blockPositionAt`.
+- **Whether the submenu needs its own close rule.** — **Yes, and it has one exit: back into the parent.** Escape or ArrowLeft closes 转换为 and returns the focus to its row while 块操作 stays open; the second Escape is the root's own close. `rules.md` records it beside the root's three-way rule.
+
+**What the two-axis review changed after the slices landed** (recorded because the review found one real standards breach and several claims that the code did not support):
+
+- The gate had taken over a geometry claim — it read `documentElement.scrollWidth - clientWidth` — which the tier rule gives to the instrument. The reading moved into `touch-targets`' `horizontal-overflow`, which now also opens 块操作 and 转换为 before measuring, and `rules.md` says one thing about who owns page width.
+- `languageCommitted` was a write-only ref that `rules.md` called load-bearing; it was deleted and the real close mechanism named.
+- `code-language.ts` claimed one rule while both writers normalised differently (`c sharp` → `csharp` in HTML, `c` in Markdown). The canonical value is now the first whitespace token, and the class-name filter moved into the same module — the claim became true instead of being softened.
+- The instrument identified its block by "nearest top", which the rail's own clamp could defeat; it now puts the caret in the block and climbs from the DOM selection, with the old rule kept only as a no-selection fallback.
 
 ## Rejected branches, and why
 
