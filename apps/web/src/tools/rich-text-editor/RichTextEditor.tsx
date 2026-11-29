@@ -13,7 +13,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { BlockHandle } from "./block-handle/block-handle";
 import type { ImageRefusal } from "./core/admission";
 import { BLOCK_HANDLE_INSET, blockHandleHome } from "./core/block";
-import { IMAGE_REFUSAL_TEXT } from "./core/copy";
+import { CLIPBOARD_REFUSAL_TEXT, IMAGE_REFUSAL_TEXT } from "./core/copy";
 import { EMPTY_DOCUMENT } from "./core/document";
 import { sanitizeHtml } from "./core/html-import";
 import type { SaveStatus } from "./core/save";
@@ -250,15 +250,17 @@ function EditorSurface({
    * asks for the picker through `imageRequest`, a counter for the same reason the
    * link's `Mod-K` request is one: the second application must open it again.
    *
-   * `imageRefusal` is the sentence a refused file shows, and `null` means the last
+   * `notice` is the sentence a refused action shows, and `null` means the last
    * attempt was kept. It is state rather than a callback because the sentence
-   * belongs between the toolbar and the canvas, where all three insert paths can
+   * belongs between the toolbar and the canvas, where all the insert paths can
    * reach it — and, since #220, the import as well: an imported file's refused
    * images are the same rule and therefore the same sentence, handed down from the
-   * file menu rather than painted in a menu that is already closed.
+   * file menu rather than painted in a menu that is already closed. #236's 拷贝文字
+   * joins them: a clipboard the browser refused is the same kind of answer, so it
+   * is painted on the same line rather than in a toast of its own.
    */
   const [imageRequest, setImageRequest] = useState(0);
-  const [imageRefusal, setImageRefusal] = useState<ImageRefusal | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   /*
    * The canvas card, which the block handle measures to choose its home (#229),
@@ -517,11 +519,9 @@ function EditorSurface({
        * it is not one of the four rules and has nothing the visitor could act on, so
        * the canvas stays as it was and the previous sentence is cleared.
        */
-      try {
-        setImageRefusal(await insertImageFile(editor, file));
-      } catch {
-        setImageRefusal(null);
-      }
+      const refusal = await insertImageFile(editor, file).catch(() => null);
+
+      setNotice(refusal === null ? null : IMAGE_REFUSAL_TEXT[refusal]);
     },
     [editor],
   );
@@ -543,10 +543,38 @@ function EditorSurface({
     (image: ImageReplacement, file: File) => {
       if (editor === null) return;
 
-      void replaceImageFile(editor, image, file).then(setImageRefusal, () => setImageRefusal(null));
+      void replaceImageFile(editor, image, file).then(
+        (refusal) => setNotice(refusal === null ? null : IMAGE_REFUSAL_TEXT[refusal]),
+        () => setNotice(null),
+      );
     },
     [editor],
   );
+
+  /*
+   * The import's refused images are the same four sentences, so they arrive as a
+   * rule id and are painted as text: the one line above is every refusal's home,
+   * whether a file was inserted, replaced, imported or a clipboard write refused.
+   */
+  const announceImageRefusal = (refusal: ImageRefusal | null) => {
+    setNotice(refusal === null ? null : IMAGE_REFUSAL_TEXT[refusal]);
+  };
+
+  /*
+   * 拷贝文字's answer (#236).
+   *
+   * A refused write paints the copy layer's sentence on the same line, and a write
+   * that succeeds clears that sentence — but only that one. The line is shared with
+   * the image refusals, and a successful copy is not news about a file that was
+   * refused, so an image's sentence stays until the next image attempt replaces it.
+   */
+  const announceClipboardResult = (written: boolean) => {
+    setNotice((current) => {
+      if (written) return current === CLIPBOARD_REFUSAL_TEXT ? null : current;
+
+      return CLIPBOARD_REFUSAL_TEXT;
+    });
+  };
 
   /*
    * 清空 empties the canvas and the stored draft together.
@@ -599,23 +627,24 @@ function EditorSurface({
             imageRequest={imageRequest}
             linkRequest={linkRequest}
             onClear={handleClear}
-            onImportRefusal={setImageRefusal}
+            onImportRefusal={announceImageRefusal}
             onInsertImage={insertImage}
             onRetry={onRetry}
             saveStatus={saveStatus}
           />
-          {imageRefusal === null ? null : (
+          {notice === null ? null : (
             /*
              * The refusal sentence sits between the toolbar and the canvas, where
              * the action that produced it is, and it is an `Alert` because the site
              * already presents what a file was refused for that way
              * (image-converter's lists). One line, not a toast: a sentence the
-             * visitor has to dismiss is a modal chore for a file that was not
-             * taken, and the next attempt — which is the visitor's next move —
-             * replaces this one.
+             * visitor has to dismiss is a modal chore for an action that did not
+             * happen, and the next attempt — which is the visitor's next move —
+             * replaces this one. Since #236 a clipboard refusal is the second
+             * sentence painted here, because it is the same kind of answer.
              */
             <Alert className="mt-3" variant="destructive">
-              <AlertDescription>{IMAGE_REFUSAL_TEXT[imageRefusal]}</AlertDescription>
+              <AlertDescription>{notice}</AlertDescription>
             </Alert>
           )}
           {/*
@@ -651,7 +680,14 @@ function EditorSurface({
        * the tree has no visual meaning — it is `position: fixed` and placed from
        * the block it names.
        */}
-      {editor === null ? null : <BlockHandle canvas={canvas} editor={editor} />}
+      {editor === null ? null : (
+        <BlockHandle
+          canvas={canvas}
+          editor={editor}
+          onClipboardResult={announceClipboardResult}
+          onImageRequest={requestImagePicker}
+        />
+      )}
     </div>
   );
 }

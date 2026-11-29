@@ -22,8 +22,11 @@ import {
   BLOCK_CONVERT_LABEL,
   BLOCK_DRAG_THRESHOLD,
   BLOCK_HANDLE_LABEL,
+  BLOCK_INSERT_LABEL,
   BLOCK_MENU_LABEL,
   BLOCK_OPERATIONS,
+  BLOCK_RAIL_GAP,
+  BLOCK_RAIL_HEIGHT,
   blockAtPointer,
   blockMenuRows,
   dropBoundary,
@@ -33,44 +36,63 @@ import {
   type BlockHandlePlacement,
   type BlockOperationId,
 } from "../core/block";
-import { conversionCommands, headingCommand, type CommandId } from "../core/commands";
+import {
+  conversionCommands,
+  headingCommand,
+  slashCommands,
+  type CommandId,
+  type CommandSpec,
+} from "../core/commands";
 import { BLOCK_DISABLED_REASON } from "../core/copy";
 import { FLOATING_LAYER_Z_INDEX } from "../core/layers";
 import { blockDragKey, blockDragPlugin, setBlockDragging } from "../editor/block-drag";
 import {
+  blockText,
+  insertParagraphAbove,
   moveBlockToBoundary,
   runBlockOperation,
   runCommandOnBlock,
   topLevelBlocks,
 } from "../editor/execute";
 import { useViewportReposition } from "../hooks/use-viewport-reposition/use-viewport-reposition";
+import { applySlashCommand } from "../slash-menu/apply-slash-command";
+import { SlashMenu, type SlashMenuHandle } from "../slash-menu/slash-menu";
 
 /**
- * 块手柄: the control beside the block a visitor is acting on (#229).
+ * 块手柄 and 在上方插入: the two controls beside the block a visitor is acting on
+ * (#229, #236).
  *
- * It is a real `<button>` that is always in the document and always in the tab
- * order. It is placed beside the block holding the caret, and beside the block
- * under the pointer, so a block can be moved, deleted or converted without first
- * selecting it. Pressing it opens the 块操作 menu; dragging it reorders the
- * document.
+ * The handle is a real `<button>` that is always in the document and always in the
+ * tab order. It is placed beside the block holding the caret, and beside the block
+ * under the pointer, so a block can be moved, deleted, duplicated, copied,
+ * reset or converted without first selecting it. Pressing it opens the 块操作
+ * menu; dragging it reorders the document.
+ *
+ * 在上方插入 is the rail's second control: a 44×44 button directly above the
+ * handle, in the same gutter column, that opens the command table's own 插入内容
+ * menu — the same `SlashMenu` component the `/` gesture draws, with the same rows
+ * and the same arrow/Enter handling. Its menu opens without a suggestion state and
+ * never touches the document: applying a row first inserts an empty paragraph
+ * above the named block and then runs that row through
+ * `applySlashCommand`, while dismissing the menu — Escape or a press outside —
+ * changes nothing. There is no stray `/` and no empty paragraph left behind,
+ * because neither is written until a row is chosen.
  *
  * Both homes come from `core/block.ts` — the page gutter when it is at least the
  * control plus 8px of clearance, the canvas's own 52px left inset below that —
- * and the headline promise is the one both homes keep: the control never covers a
+ * and the headline promise is the one both homes keep: the rail never covers a
  * glyph of the text it acts on. The geometry is the hit-area Instrument's
  * (`block-handle-clearance`); this component only draws what the pure function
  * returned.
  *
- * The menu is the command table's second surface for block types, not a second
- * list: 上移 / 下移 / 删除 then a hairline, then one 转换为 row (#235) that opens a
- * second menu named 转换为 holding the table's `convertsBlock` rows — 正文,
- * 标题 1–6, the three lists, 引用 and 代码块 — so a block type added to the table
- * appears here without an edit. The row plan itself is `core/block.ts`'s
- * `blockMenuRows`, and it withholds 转换为 for an image, a table or a rule because
- * no command replaces those in place. The three operations are a second executor
- * map keyed by `BlockOperationId` because they act on the block the handle names
- * rather than on a document-wide selection; the type rows run the table's own
- * commands, moved into the named block first (`runCommandOnBlock`).
+ * The menu is the command table's second surface for block types plus the block's
+ * own actions (#236): 上移 / 下移 / 删除, 复制块 / 拷贝文字 / 清除格式, then a
+ * hairline, then one 转换为 row (#235) where the block can become another, and
+ * the row a node type adds — 下载图片 for an image, 清空表格内容 for a table. The
+ * six actions and the two node rows are a second executor map keyed by
+ * `BlockOperationId` because they act on the block the handle names rather than on
+ * a document-wide selection; the conversion rows run the table's own commands,
+ * moved into the named block first (`runCommandOnBlock`).
  *
  * A pointer drag is the same handle: a press that moves less than 4px is a click
  * that opens the menu, and a press that moves further is a drag. During the drag
@@ -84,18 +106,34 @@ import { useViewportReposition } from "../hooks/use-viewport-reposition/use-view
  * It is a floating surface, not a fingerprint anchor: its position follows the
  * caret and the pointer, and a region that moves whenever a visitor hovers is not
  * a region a snapshot can diff (`ui-fingerprint.mjs`). The hit-area Instrument
- * still declares it by name, because it is a control the page carries on load.
+ * still declares both controls by name, because they are controls the page
+ * carries on load.
  */
 export interface BlockHandleProps {
   readonly editor: Editor;
   /**
    * The canvas card. Its measured left edge is where the inset home puts the
-   * handle, and its width is what the drop line spans; the 52px inset itself is the
+   * rail, and its width is what the drop line spans; the 52px inset itself is the
    * card's own left padding, from `core/block.ts`'s `BLOCK_HANDLE_INSET` — the same
-   * two constants this placement is made of, so the card and the handle cannot land
+   * two constants this placement is made of, so the card and the rail cannot land
    * in different homes.
    */
   readonly canvas: RefObject<HTMLDivElement | null>;
+  /**
+   * 图片's interface, which the insert menu reaches the same way the slash menu
+   * does: the file input belongs to the toolbar, so the row asks the surface that
+   * owns it.
+   */
+  readonly onImageRequest: () => void;
+  /**
+   * The answer to a clipboard write (#236).
+   *
+   * 拷贝文字's refusal has nowhere else to go: the menu is closed by the time the
+   * browser answers the write, and a toast would be a second channel for the same
+   * kind of answer. The surface owns the sentence and whether one is already
+   * showing, so this hands back the outcome rather than the words.
+   */
+  readonly onClipboardResult: (written: boolean) => void;
 }
 
 /** The 44px control's own frame: ink-coloured, on the page's surface. */
@@ -105,6 +143,8 @@ const HANDLE_CLASS =
 /** A block the menu was opened for: enough to run its rows without re-reading a moving caret. */
 interface MenuBlock {
   readonly childCount: number;
+  /** Whether the block holds words; 拷贝文字's disabled state depends on it. */
+  readonly hasText: boolean;
   readonly index: number;
   /** The ProseMirror node name, which decides whether the plan draws 转换为. */
   readonly node: string;
@@ -215,9 +255,16 @@ function blockTypeCommand(node: ProseMirrorNode): CommandId | null {
   return headingCommand(Number(node.attrs.level ?? 1));
 }
 
-export function BlockHandle({ editor, canvas }: BlockHandleProps) {
+export function BlockHandle({
+  editor,
+  canvas,
+  onImageRequest,
+  onClipboardResult,
+}: BlockHandleProps) {
   const button = useRef<HTMLButtonElement | null>(null);
+  const plusButton = useRef<HTMLButtonElement | null>(null);
   const [placement, setPlacement] = useState<BlockHandlePlacement>({
+    handleTop: 0,
     home: "gutter",
     left: 0,
     top: 0,
@@ -234,6 +281,7 @@ export function BlockHandle({ editor, canvas }: BlockHandleProps) {
   const [hovered, setHovered] = useState<number | null>(null);
 
   const [open, setOpen] = useState(false);
+  const [insertOpen, setInsertOpen] = useState(false);
   const [menuBlock, setMenuBlock] = useState<MenuBlock | null>(null);
   const [convertOpen, setConvertOpen] = useState(false);
   const [drag, setDrag] = useState<DragView | null>(null);
@@ -246,6 +294,10 @@ export function BlockHandle({ editor, canvas }: BlockHandleProps) {
   const pointerDownOpen = useRef(false);
   const outsidePress = useRef(false);
   const committed = useRef(false);
+  /** The 插入内容 menu and whether its close was a row being applied (#236). */
+  const insertMenu = useRef<SlashMenuHandle | null>(null);
+  const insertCommitted = useRef(false);
+  const insertOutsidePress = useRef(false);
   /** The 转换为 row, the submenu's trigger and the place a close-into-parent returns to. */
   const convertRow = useRef<HTMLButtonElement | null>(null);
   const convertMenu = useRef<HTMLDivElement | null>(null);
@@ -329,10 +381,14 @@ export function BlockHandle({ editor, canvas }: BlockHandleProps) {
         { bottom: block.bottom, top: block.top },
         { left: box.left },
         { height: window.innerHeight, width: window.innerWidth },
+        BLOCK_RAIL_HEIGHT,
       );
 
       setPlacement((current) =>
-        current.home === next.home && current.left === next.left && current.top === next.top
+        current.handleTop === next.handleTop &&
+        current.home === next.home &&
+        current.left === next.left &&
+        current.top === next.top
           ? current
           : next,
       );
@@ -464,6 +520,20 @@ export function BlockHandle({ editor, canvas }: BlockHandleProps) {
     setConvertOpen(false);
     if (next) setMenuBlock(snapshotMenuBlock(editor, blockPosRef.current));
     setOpen(next);
+  };
+
+  /*
+   * 在上方插入's popover (#236). Opening it snapshots the block the rail is beside,
+   * exactly as the handle's menu does; the two entries share `menuBlock` because
+   * only one of them can be open at a time, and both mean "the block the rail
+   * names".
+   */
+  const showInsert = (next: boolean) => {
+    if (next) {
+      insertCommitted.current = false;
+      setMenuBlock(snapshotMenuBlock(editor, blockPosRef.current));
+    }
+    setInsertOpen(next);
   };
 
   /*
@@ -616,8 +686,38 @@ export function BlockHandle({ editor, canvas }: BlockHandleProps) {
     if (menuBlock === null) return;
 
     committed.current = true;
-    runBlockOperation(editor, id, menuBlock.pos);
+    runBlockOperation(editor, id, menuBlock.pos, { onClipboardResult });
     showMenu(false);
+  };
+
+  /*
+   * Applying a row of 插入内容 (#236).
+   *
+   * The same `applySlashCommand` the `/` gesture runs, with one step in front of
+   * it: an empty paragraph is inserted above the block the rail names and the
+   * caret is put in it, so the construct the row produces is the block *above*
+   * rather than a change to the block itself. That step happens here, when a row
+   * is chosen, rather than when the menu opens — which is why dismissing the menu
+   * never leaves an empty paragraph or a stray `/` behind.
+   *
+   * 图片 is the one row with a second step: the picker is the toolbar's, and it
+   * inserts at the caret in that fresh paragraph. Cancelling the picker leaves
+   * the paragraph, which is the row's own insert having run rather than the menu
+   * having changed anything.
+   */
+  const applyInsertAbove = (command: CommandSpec) => {
+    if (menuBlock === null) return;
+
+    insertCommitted.current = true;
+    if (insertParagraphAbove(editor, menuBlock.pos)) {
+      applySlashCommand(editor, command, onImageRequest);
+    }
+    setInsertOpen(false);
+  };
+
+  const onInsertMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (insertMenu.current?.onKeyDown({ event: event.nativeEvent }) === true)
+      event.preventDefault();
   };
 
   const convertBlockType = (id: CommandId) => {
@@ -639,12 +739,13 @@ export function BlockHandle({ editor, canvas }: BlockHandleProps) {
       ? []
       : blockMenuRows({
           blockCount: menuBlock.childCount,
+          hasText: menuBlock.hasText,
           index: menuBlock.index,
           node: menuBlock.node,
         });
 
   const reasonOf = (id: BlockOperationId): string | null => {
-    if (id !== "move-up" && id !== "move-down") return null;
+    if (id !== "move-up" && id !== "move-down" && id !== "copy-text") return null;
 
     const disabled = plan.some((row) => row.kind === "operation" && row.id === id && row.disabled);
 
@@ -653,199 +754,273 @@ export function BlockHandle({ editor, canvas }: BlockHandleProps) {
 
   return (
     <>
-      <Popover onOpenChange={showMenu} open={open}>
+      {/*
+       * The rail (#236): the two 44px controls in one fixed column, 在上方插入
+       * above 块手柄. `core/block.ts` places the pair as one box, so the viewport's
+       * clamp moves both controls together and `gap` is the same number the
+       * placement subtracts — the CSS and the arithmetic cannot disagree about how
+       * tall the rail is.
+       */}
+      <div
+        className="fixed flex w-11 flex-col items-center"
+        style={{
+          gap: BLOCK_RAIL_GAP,
+          left: placement.left,
+          top: placement.top,
+          zIndex: FLOATING_LAYER_Z_INDEX,
+        }}
+      >
         {/*
-         * The handle is the popover's anchor rather than its trigger: the trigger's
-         * own click toggle would fight the pointer gesture (a drag whose release
-         * the browser still reports as a click would open the menu), and the
-         * anchor's `aria-haspopup`/`expanded` are ours to state. Radix still owns
-         * Escape, the outside press and the layer the menu is drawn on.
+         * 在上方插入 (#236). It is a real `<button>` in the tab order, with its own
+         * 44px box and `.touch-target` on itself, not a wrapper. It is the popover's
+         * anchor rather than its trigger for the reason the handle is: the
+         * anchor's `aria-haspopup`/`expanded` are ours to state, and Radix still
+         * owns Escape and the outside press.
          */}
-        <PopoverAnchor asChild>
-          <Button
-            aria-expanded={open}
-            aria-haspopup="menu"
-            aria-label={BLOCK_HANDLE_LABEL}
-            className={HANDLE_CLASS}
-            onClick={onClick}
-            onPointerCancel={(event) => endGesture(event, false)}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={(event) => endGesture(event, true)}
-            ref={button}
-            style={{
-              left: placement.left,
-              position: "fixed",
-              top: placement.top,
-              zIndex: FLOATING_LAYER_Z_INDEX,
+        <Popover onOpenChange={showInsert} open={insertOpen}>
+          <PopoverAnchor asChild>
+            <Button
+              aria-expanded={insertOpen}
+              aria-haspopup="menu"
+              aria-label={BLOCK_INSERT_LABEL}
+              className={HANDLE_CLASS}
+              onClick={() => showInsert(!insertOpen)}
+              ref={plusButton}
+              type="button"
+              variant="ghost"
+            >
+              <span aria-hidden className="icon icon-[ph--plus-bold]" />
+            </Button>
+          </PopoverAnchor>
+          <PopoverContent
+            align="start"
+            className="max-h-[var(--radix-popper-available-height)] w-auto overflow-y-auto overscroll-contain border-0 bg-transparent p-0 shadow-none"
+            collisionPadding={8}
+            onCloseAutoFocus={(event) => {
+              // The rail's insert menu has no Radix trigger — the button is its
+              // anchor, so Radix has no control to hand the focus back to. The
+              // three closes are the root menu's rule: a row's command focuses the
+              // editor, so a commit must not pull it back; Escape was entered from
+              // the button and returns there; a press outside leaves the focus
+              // where the visitor put it.
+              event.preventDefault();
+
+              const back = !insertCommitted.current && !insertOutsidePress.current;
+              insertCommitted.current = false;
+              insertOutsidePress.current = false;
+
+              if (back) plusButton.current?.focus();
             }}
-            type="button"
-            variant="ghost"
+            onOpenAutoFocus={(event) => {
+              // The menu is a list of rows; the first one is what a keyboard acts
+              // on. It is drawn by the same `SlashMenu` the `/` gesture uses, and
+              // its rows keep `tabIndex={-1}` so the focus Enter starts from is the
+              // row's own, not a second stop the visitor has to Tab past.
+              event.preventDefault();
+
+              const content = event.currentTarget;
+              if (content instanceof HTMLElement) {
+                content.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+              }
+            }}
+            onKeyDown={onInsertMenuKeyDown}
+            onPointerDownOutside={() => {
+              insertOutsidePress.current = true;
+            }}
+            side="right"
           >
-            <span aria-hidden className="icon icon-[ph--dots-six-vertical-bold]" />
-          </Button>
-        </PopoverAnchor>
+            <SlashMenu command={applyInsertAbove} items={slashCommands("")} ref={insertMenu} />
+          </PopoverContent>
+        </Popover>
 
-        {/*
-         * The menu grows to two columns when 转换为 opens (#235), and 536px of
-         * rows cannot always sit beside the handle: at 390×844 with the handle
-         * halfway down the page, the space below is about 410px. Radix's `size`
-         * middleware puts that space in `--radix-popper-available-height`, and
-         * the card scrolls inside itself rather than being drawn past the
-         * viewport's edge; at the gate's sizes only the last rows need the scroll.
-         */}
-        <PopoverContent
-          align="start"
-          className="max-h-[var(--radix-popper-available-height)] w-auto overflow-y-auto overscroll-contain p-1"
-          collisionPadding={8}
-          onCloseAutoFocus={(event) => {
-            // The command a row runs focuses the editor itself, so the focus must
-            // not be pulled back here; Escape and a press on the page both hand it
-            // back to the handle, which is where the visitor was. An outside press
-            // is the one close that must leave the focus where the visitor put it.
-            event.preventDefault();
+        <Popover onOpenChange={showMenu} open={open}>
+          {/*
+           * The handle is the popover's anchor rather than its trigger: the trigger's
+           * own click toggle would fight the pointer gesture (a drag whose release
+           * the browser still reports as a click would open the menu), and the
+           * anchor's `aria-haspopup`/`expanded` are ours to state. Radix still owns
+           * Escape, the outside press and the layer the menu is drawn on.
+           */}
+          <PopoverAnchor asChild>
+            <Button
+              aria-expanded={open}
+              aria-haspopup="menu"
+              aria-label={BLOCK_HANDLE_LABEL}
+              className={HANDLE_CLASS}
+              onClick={onClick}
+              onPointerCancel={(event) => endGesture(event, false)}
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={(event) => endGesture(event, true)}
+              ref={button}
+              type="button"
+              variant="ghost"
+            >
+              <span aria-hidden className="icon icon-[ph--dots-six-vertical-bold]" />
+            </Button>
+          </PopoverAnchor>
 
-            const back = !committed.current && !outsidePress.current;
-            committed.current = false;
-            outsidePress.current = false;
+          {/*
+           * The menu grows to two columns when 转换为 opens (#235), and 536px of
+           * rows cannot always sit beside the handle: at 390×844 with the handle
+           * halfway down the page, the space below is about 410px. Radix's `size`
+           * middleware puts that space in `--radix-popper-available-height`, and
+           * the card scrolls inside itself rather than being drawn past the
+           * viewport's edge; at the gate's sizes only the last rows need the scroll.
+           */}
+          <PopoverContent
+            align="start"
+            className="max-h-[var(--radix-popper-available-height)] w-auto overflow-y-auto overscroll-contain p-1"
+            collisionPadding={8}
+            onCloseAutoFocus={(event) => {
+              // The command a row runs focuses the editor itself, so the focus must
+              // not be pulled back here; Escape and a press on the page both hand it
+              // back to the handle, which is where the visitor was. An outside press
+              // is the one close that must leave the focus where the visitor put it.
+              event.preventDefault();
 
-            if (back) button.current?.focus();
-          }}
-          onEscapeKeyDown={(event) => {
-            // Escape closes the inner menu first and leaves 块操作 open (#235); the
-            // second Escape is the existing close of the root, which returns the
-            // focus to the handle. The submenu is not a second way out of the menu.
-            if (!convertOpen) return;
+              const back = !committed.current && !outsidePress.current;
+              committed.current = false;
+              outsidePress.current = false;
 
-            event.preventDefault();
-            closeConvert(true);
-          }}
-          onOpenAutoFocus={(event) => {
-            // Focus the menu's first row rather than the popover's own container:
-            // the row is what a keyboard acts on, and the container would be a
-            // nameless stop before it.
-            event.preventDefault();
+              if (back) button.current?.focus();
+            }}
+            onEscapeKeyDown={(event) => {
+              // Escape closes the inner menu first and leaves 块操作 open (#235); the
+              // second Escape is the existing close of the root, which returns the
+              // focus to the handle. The submenu is not a second way out of the menu.
+              if (!convertOpen) return;
 
-            const content = event.currentTarget;
-            if (content instanceof HTMLElement) firstEnabledRow(content);
-          }}
-          onPointerDownOutside={() => {
-            outsidePress.current = true;
-          }}
-        >
-          {menuBlock === null ? null : (
-            <div className="flex items-start">
-              <div className="flex flex-col">
-                {/*
-                 * The disabled reasons are descriptions of the two rows, kept out of
-                 * the menu's own list so the region contains nothing but its items.
-                 */}
-                <div className="sr-only">
-                  {BLOCK_OPERATIONS.map((operation) => {
-                    const reason = reasonOf(operation.id);
+              event.preventDefault();
+              closeConvert(true);
+            }}
+            onOpenAutoFocus={(event) => {
+              // Focus the menu's first row rather than the popover's own container:
+              // the row is what a keyboard acts on, and the container would be a
+              // nameless stop before it.
+              event.preventDefault();
 
-                    return reason === null ? null : (
-                      <span id={`${reasonId}-${operation.id}`} key={operation.id}>
-                        {reason}
-                      </span>
-                    );
-                  })}
-                </div>
-                <div
-                  aria-label={BLOCK_MENU_LABEL}
-                  className="flex w-44 flex-col"
-                  onKeyDown={onRootMenuKeyDown}
-                  role="menu"
-                  tabIndex={-1}
-                >
-                  {plan.map((row) => {
-                    if (row.kind === "separator") {
-                      return (
-                        <span
-                          aria-hidden
-                          className="my-1 h-px w-full shrink-0 bg-border"
-                          key="separator"
-                        />
+              const content = event.currentTarget;
+              if (content instanceof HTMLElement) firstEnabledRow(content);
+            }}
+            onPointerDownOutside={() => {
+              outsidePress.current = true;
+            }}
+          >
+            {menuBlock === null ? null : (
+              <div className="flex items-start">
+                <div className="flex flex-col">
+                  {/*
+                   * The disabled reasons are descriptions of the two rows, kept out of
+                   * the menu's own list so the region contains nothing but its items.
+                   */}
+                  <div className="sr-only">
+                    {BLOCK_OPERATIONS.map((operation) => {
+                      const reason = reasonOf(operation.id);
+
+                      return reason === null ? null : (
+                        <span id={`${reasonId}-${operation.id}`} key={operation.id}>
+                          {reason}
+                        </span>
                       );
-                    }
+                    })}
+                  </div>
+                  <div
+                    aria-label={BLOCK_MENU_LABEL}
+                    className="flex w-44 flex-col"
+                    onKeyDown={onRootMenuKeyDown}
+                    role="menu"
+                    tabIndex={-1}
+                  >
+                    {plan.map((row) => {
+                      if (row.kind === "separator") {
+                        return (
+                          <span
+                            aria-hidden
+                            className="my-1 h-px w-full shrink-0 bg-border"
+                            key="separator"
+                          />
+                        );
+                      }
 
-                    if (row.kind === "operation") {
-                      const reason = reasonOf(row.id);
-                      const describedBy = reason === null ? undefined : `${reasonId}-${row.id}`;
+                      if (row.kind === "operation") {
+                        const reason = reasonOf(row.id);
+                        const describedBy = reason === null ? undefined : `${reasonId}-${row.id}`;
 
+                        return (
+                          <Button
+                            aria-describedby={describedBy}
+                            className="touch-target h-11 w-full justify-start px-3 text-sm font-normal"
+                            disabled={row.disabled}
+                            key={row.id}
+                            onClick={() => applyBlockOperation(row.id)}
+                            role="menuitem"
+                            title={reason ?? undefined}
+                            variant="ghost"
+                          >
+                            {row.label}
+                          </Button>
+                        );
+                      }
+
+                      /*
+                       * 转换为 is a menu item that opens the second menu, not a
+                       * heading for the rows below it: the root keeps its four rows
+                       * at every width, and the twelve conversion rows live in their
+                       * own named menu so the root does not become a scroll.
+                       */
                       return (
                         <Button
-                          aria-describedby={describedBy}
+                          aria-expanded={convertOpen}
+                          aria-haspopup="menu"
                           className="touch-target h-11 w-full justify-start px-3 text-sm font-normal"
-                          disabled={row.disabled}
-                          key={row.id}
-                          onClick={() => applyBlockOperation(row.id)}
+                          key="convert"
+                          onClick={() => (convertOpen ? closeConvert(false) : setConvertOpen(true))}
+                          ref={convertRow}
                           role="menuitem"
-                          title={reason ?? undefined}
                           variant="ghost"
                         >
                           {row.label}
                         </Button>
                       );
-                    }
+                    })}
+                  </div>
+                </div>
 
-                    /*
-                     * 转换为 is a menu item that opens the second menu, not a
-                     * heading for the rows below it: the root keeps its four rows
-                     * at every width, and the twelve conversion rows live in their
-                     * own named menu so the root does not become a scroll.
-                     */
-                    return (
+                {convertOpen ? (
+                  <div
+                    aria-label={BLOCK_CONVERT_LABEL}
+                    className="ml-1 flex w-40 flex-col border-l border-border pl-1"
+                    onKeyDown={onConvertMenuKeyDown}
+                    ref={convertMenu}
+                    role="menu"
+                    tabIndex={-1}
+                  >
+                    {conversionCommands().map((command) => (
                       <Button
-                        aria-expanded={convertOpen}
-                        aria-haspopup="menu"
-                        className="touch-target h-11 w-full justify-start px-3 text-sm font-normal"
-                        key="convert"
-                        onClick={() => (convertOpen ? closeConvert(false) : setConvertOpen(true))}
-                        ref={convertRow}
+                        aria-current={menuBlock.type === command.id ? "true" : undefined}
+                        className="touch-target h-11 w-full justify-start gap-2 px-3 text-sm font-normal"
+                        key={command.id}
+                        onClick={() => convertBlockType(command.id)}
                         role="menuitem"
                         variant="ghost"
                       >
-                        {row.label}
+                        <span
+                          aria-hidden
+                          className={`icon ${command.icon} ${
+                            menuBlock.type === command.id ? "" : "invisible"
+                          }`}
+                        />
+                        {command.label}
                       </Button>
-                    );
-                  })}
-                </div>
+                    ))}
+                  </div>
+                ) : null}
               </div>
-
-              {convertOpen ? (
-                <div
-                  aria-label={BLOCK_CONVERT_LABEL}
-                  className="ml-1 flex w-40 flex-col border-l border-border pl-1"
-                  onKeyDown={onConvertMenuKeyDown}
-                  ref={convertMenu}
-                  role="menu"
-                  tabIndex={-1}
-                >
-                  {conversionCommands().map((command) => (
-                    <Button
-                      aria-current={menuBlock.type === command.id ? "true" : undefined}
-                      className="touch-target h-11 w-full justify-start gap-2 px-3 text-sm font-normal"
-                      key={command.id}
-                      onClick={() => convertBlockType(command.id)}
-                      role="menuitem"
-                      variant="ghost"
-                    >
-                      <span
-                        aria-hidden
-                        className={`icon ${command.icon} ${
-                          menuBlock.type === command.id ? "" : "invisible"
-                        }`}
-                      />
-                      {command.label}
-                    </Button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          )}
-        </PopoverContent>
-      </Popover>
+            )}
+          </PopoverContent>
+        </Popover>
+      </div>
 
       {drag === null ? null : (
         /*
@@ -879,6 +1054,7 @@ function snapshotMenuBlock(editor: Editor, pos: number): MenuBlock | null {
 
   return {
     childCount: blocks.length,
+    hasText: blockText(found.node).trim() !== "",
     index,
     node: found.node.type.name,
     pos,

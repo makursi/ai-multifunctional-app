@@ -756,9 +756,54 @@ export function blockMenu(page: Page): Locator {
   return page.getByRole("menu", { name: "块操作" });
 }
 
-/** One row of the block menu: 上移, 下移, 删除 or 转换为. */
+/** One row of the block menu: an operation, 转换为, or a node-specific row. */
 export function blockMenuItem(page: Page, name: string): Locator {
   return blockMenu(page).getByRole("menuitem", { name, exact: true });
+}
+
+/**
+ * Open 块操作 and press one row, both at their coordinates (#229, #236).
+ *
+ * The menu is transient, so the gate opens it through the page's own control each
+ * time; this helper is the one place that sequence is written, and what a row does
+ * to the document is still each case's own assertion.
+ */
+export async function pressBlockMenuItem(page: Page, name: string): Promise<void> {
+  await pressAt(page, blockHandle(page));
+  await pressAt(page, blockMenuItem(page, name));
+}
+
+/**
+ * 在上方插入: the rail's second control (#236).
+ *
+ * It is a real button like the handle, its name says where the construct lands,
+ * and the gate reaches it at its own coordinates: a second control in the same
+ * rail must be as reachable as the first.
+ */
+export function insertAbove(page: Page): Locator {
+  return page.getByRole("button", { name: "在上方插入", exact: true });
+}
+
+/**
+ * The 插入内容 menu 在上方插入 opens (#236).
+ *
+ * It is the same component — and the same accessible name — the `/` gesture
+ * draws, so the gate finds it by the slash menu's name; what differs is how it was
+ * opened. Kept as its own locator because a case about the insert button should
+ * read as a case about the insert button rather than as one about typing.
+ */
+export function insertAboveMenu(page: Page): Locator {
+  return page.getByRole("menu", { name: "插入内容" });
+}
+
+/** One row of the insert menu, by the label the command table gives it. */
+export function insertAboveItem(page: Page, name: string): Locator {
+  return insertAboveMenu(page).getByRole("menuitem", { name, exact: true });
+}
+
+/** Open 在上方插入's menu by pressing the button where it is drawn. */
+export async function openInsertAboveMenu(page: Page): Promise<void> {
+  await pressAt(page, insertAbove(page));
 }
 
 /** 转换为's own menu: the second menu 块操作 opens (#235). */

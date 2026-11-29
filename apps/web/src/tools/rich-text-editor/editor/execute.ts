@@ -8,6 +8,7 @@ import type { BlockOperationId } from "../core/block";
 import { moveBlockIndex } from "../core/block";
 import type { CommandId } from "../core/commands";
 import type { TableOperationId, TableSize } from "../core/table";
+import { downloadImageSource } from "./download";
 import { insertionPointAfterSelectedNode } from "./insertion-point";
 
 /**
@@ -267,6 +268,47 @@ export function topLevelBlocks(doc: ProseMirrorNode): readonly TopLevelBlock[] {
 function blockAt(doc: ProseMirrorNode, pos: number): TopLevelBlock | null {
   return topLevelBlocks(doc).find((block) => block.pos === pos) ?? null;
 }
+
+/**
+ * The words a block holds, as 拷贝文字 hands them to the clipboard (#236).
+ *
+ * It is the block's own text with a newline between its blocks — a list's items,
+ * a table's cells and a quote's paragraphs each keep a line of their own — and
+ * nothing for a leaf such as an image or a rule, because there are no words to
+ * copy from those. One definition, because the row's disabled state (does this
+ * block have words?) and the executor's payload have to be the same answer.
+ */
+export function blockText(node: ProseMirrorNode): string {
+  return node.textBetween(0, node.content.size, "\n", "");
+}
+
+/**
+ * Put an empty paragraph above the block at `pos` and leave the caret in it
+ * (#236).
+ *
+ * It is how 在上方插入 turns a construct chosen from the slash menu into a block
+ * *above* the named one: the menu's rows are commands that produce a block at the
+ * selection, so the selection is a fresh paragraph one place higher before the
+ * command runs. The insertion is one transaction with the selection move, so the
+ * paragraph arrives already focused.
+ *
+ * It runs only when a row is applied. The menu itself never touches the document,
+ * which is what makes dismissing it — Escape or a press outside — leave the
+ * document exactly as it was: no stray `/`, no empty paragraph.
+ */
+export function insertParagraphAbove(editor: Editor, pos: number): boolean {
+  const target = blockAt(editor.state.doc, pos);
+  if (target === null) return false;
+
+  editor
+    .chain()
+    .focus()
+    .insertContentAt(target.pos, { type: "paragraph" })
+    .setTextSelection(target.pos + 1)
+    .run();
+
+  return true;
+}
 /**
  * Run a command-table command on the block at `pos` rather than on wherever the
  * selection happens to be (#229).
@@ -400,18 +442,178 @@ function deleteBlock(editor: Editor, pos: number): void {
 }
 
 /**
+ * The answer a block action has to hand back to the menu (#236).
+ *
+ * Only 拷贝文字 needs it: every other action's outcome is visible in the document,
+ * while a clipboard write settles asynchronously and can be refused. The menu owns
+ * the sentence and this module owns the write, so the result travels through one
+ * callback rather than through a second copy of the copy layer's wording.
+ */
+export interface BlockOperationHandlers {
+  /** The clipboard write settled: `true` written, `false` refused. */
+  readonly onClipboardResult: (written: boolean) => void;
+}
+
+/**
+ * Insert a copy of the block at `pos` directly after itself, in one transaction
+ * (#236).
+ *
+ * The copy is the node's own JSON — no id, no second store — so its words, marks,
+ * type and attributes are identical by construction, and it lands immediately
+ * after the original where a visitor expects a duplicate. The history group is
+ * opened first for the reason the moves open one: a duplicate right after typing
+ * would otherwise be merged into the typing's undo step, and "one 撤销 removes the
+ * copy" is the ticket's claim about the action.
+ */
+function duplicateBlock(editor: Editor, pos: number): void {
+  const { state, view } = editor;
+  const source = blockAt(state.doc, pos);
+  if (source === null) return;
+
+  const tr = state.tr;
+  closeHistory(tr);
+  tr.insert(source.pos + source.node.nodeSize, source.node.copy(source.node.content));
+  view.dispatch(tr);
+  view.focus();
+}
+
+/**
+ * 清除格式: `clearNodes` plus `unsetAllMarks` across the named block's range
+ * (#236).
+ *
+ * The selection is moved to cover the block's content first, because the two
+ * commands act on the selection: `clearNodes` turns the block itself — a heading,
+ * a quote, a list — back into plain paragraphs, and `unsetAllMarks` strips the
+ * inline marks from the words. One chain is one transaction, so one 撤销 puts the
+ * node type and the marks back together; a mark-only reset would leave a heading
+ * behind and a node-only reset would leave bold text in a paragraph.
+ *
+ * An empty block still goes through `clearNodes`, because a block with no range
+ * to select can still be a heading with nothing in it.
+ */
+function resetBlockFormat(editor: Editor, pos: number): void {
+  const source = blockAt(editor.state.doc, pos);
+  if (source === null) return;
+
+  const from = source.pos + 1;
+  const to = source.pos + source.node.nodeSize - 1;
+
+  /*
+   * Close the previous history group before the reset, the way the moves open
+   * theirs: a reset pressed soon after a heading change touches the same block, and
+   * ProseMirror would fold the two transactions into one undo step. One 撤销 has to
+   * put the marks and the node type back *as this action changed them*, not take
+   * the preceding edit with it. The empty transaction carries only the
+   * close-history mark, so it changes no document.
+   */
+  const close = editor.state.tr;
+  closeHistory(close);
+  editor.view.dispatch(close);
+
+  const chain = editor.chain().focus();
+
+  if (from < to) chain.setTextSelection({ from, to });
+  else chain.setTextSelection(from);
+
+  chain.clearNodes().unsetAllMarks().run();
+}
+
+/**
+ * 清空表格内容: every cell of the named table emptied in one transaction (#236).
+ *
+ * The table's frame is untouched — the rows, the columns and the header row stay,
+ * and 删除表格 keeps its own meaning. Each cell's content becomes one empty
+ * paragraph, because that is what the schema requires a cell to hold, and the
+ * cells are replaced from the last to the first: a replacement can change the
+ * size of a cell's content, and earlier coordinates are the ones that stay valid
+ * when the later ones are written first.
+ *
+ * One transaction, so one 撤销 restores every cell's contents together.
+ */
+function clearTableCells(editor: Editor, pos: number): void {
+  const { state, view } = editor;
+  const source = blockAt(state.doc, pos);
+  if (source === null || source.node.type.name !== "table") return;
+
+  const paragraph = state.schema.nodes.paragraph;
+  if (paragraph === undefined) return;
+
+  const cells: { readonly node: ProseMirrorNode; readonly pos: number }[] = [];
+  source.node.descendants((node, offset) => {
+    if (node.type.name !== "tableCell" && node.type.name !== "tableHeader") return true;
+
+    cells.push({ node, pos: source.pos + 1 + offset });
+
+    // A nested table's cells are its own content, and this action empties the
+    // table the handle names rather than everything that happens to be inside it.
+    return false;
+  });
+
+  const tr = state.tr;
+  closeHistory(tr);
+
+  for (let index = cells.length - 1; index >= 0; index -= 1) {
+    const cell = cells[index];
+    if (cell === undefined || cell.node.childCount === 0) continue;
+
+    tr.replaceWith(cell.pos + 1, cell.pos + cell.node.nodeSize - 1, paragraph.create());
+  }
+
+  view.dispatch(tr);
+  view.focus();
+}
+
+/**
+ * 拷贝文字: the named block's text through the browser's clipboard (#236).
+ *
+ * The write is asynchronous and can be refused — a permission the visitor
+ * dismissed, an insecure context where the API does not exist — so the answer
+ * travels to the menu, which paints the copy layer's sentence on the line an
+ * image refusal already uses. A block with no words never reaches this function:
+ * the row is disabled and says why, because a copy that silently copies nothing
+ * is the one failure in this menu a visitor cannot see.
+ */
+function copyBlockText(editor: Editor, pos: number, handlers: BlockOperationHandlers): void {
+  const source = blockAt(editor.state.doc, pos);
+  if (source === null) return;
+
+  const text = blockText(source.node);
+  if (text.trim() === "") return;
+
+  editor.view.focus();
+
+  const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
+  if (clipboard === undefined || typeof clipboard.writeText !== "function") {
+    handlers.onClipboardResult(false);
+    return;
+  }
+
+  void clipboard.writeText(text).then(
+    () => handlers.onClipboardResult(true),
+    () => handlers.onClipboardResult(false),
+  );
+}
+
+/**
  * What each block-menu operation does, as one transaction on the block it names.
  *
  * It is a second executor map for the reason the table's seven are: these act on
  * one block rather than on the document-wide selection the command table's
  * commands act on, they are reachable from the block menu alone, and the toolbar
  * never renders them. `Record<BlockOperationId, ...>` is the exhaustiveness check
- * the menu relies on, and the two moves are one arithmetic with a direction —
- * 上移 drops the block at its own index (before the previous block) and 下移 at
- * its index plus two (after the next one), which is the same boundary the drag
- * computes with a pointer.
+ * the menu relies on: a row can never be drawn with no action behind it.
+ *
+ * The two moves are one arithmetic with a direction — 上移 drops the block at its
+ * own index (before the previous block) and 下移 at its index plus two (after the
+ * next one), which is the same boundary the drag computes with a pointer. The six
+ * actions #236 adds are block operations in the same sense: each one reads the
+ * named block's own node and changes that node or its contents, never wherever a
+ * caret happens to be.
  */
-const BLOCK_EXECUTORS: Record<BlockOperationId, (editor: Editor, pos: number) => void> = {
+const BLOCK_EXECUTORS: Record<
+  BlockOperationId,
+  (editor: Editor, pos: number, handlers: BlockOperationHandlers) => void
+> = {
   "move-up": (editor, pos) => {
     const source = blockAt(editor.state.doc, pos);
     if (source === null) return;
@@ -425,9 +627,28 @@ const BLOCK_EXECUTORS: Record<BlockOperationId, (editor: Editor, pos: number) =>
     moveBlockToBoundary(editor, pos, Math.min(source.index + 2, editor.state.doc.childCount));
   },
   delete: (editor, pos) => deleteBlock(editor, pos),
+  duplicate: (editor, pos) => duplicateBlock(editor, pos),
+  "copy-text": (editor, pos, handlers) => copyBlockText(editor, pos, handlers),
+  "reset-format": (editor, pos) => resetBlockFormat(editor, pos),
+  "download-image": (editor, pos) => {
+    const source = blockAt(editor.state.doc, pos);
+    if (source === null || source.node.type.name !== "image") return;
+
+    const alt = typeof source.node.attrs.alt === "string" ? source.node.attrs.alt : "";
+    const src = typeof source.node.attrs.src === "string" ? source.node.attrs.src : "";
+
+    downloadImageSource(alt, src);
+    editor.view.focus();
+  },
+  "clear-table": (editor, pos) => clearTableCells(editor, pos),
 };
 
 /** Run one block-menu operation on the block at `pos`. */
-export function runBlockOperation(editor: Editor, id: BlockOperationId, pos: number): void {
-  BLOCK_EXECUTORS[id](editor, pos);
+export function runBlockOperation(
+  editor: Editor,
+  id: BlockOperationId,
+  pos: number,
+  handlers: BlockOperationHandlers,
+): void {
+  BLOCK_EXECUTORS[id](editor, pos, handlers);
 }

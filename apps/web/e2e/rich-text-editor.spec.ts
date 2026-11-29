@@ -36,6 +36,9 @@ import {
   imagesInCanvas,
   importDialog,
   importFromFileMenu,
+  insertAbove,
+  insertAboveItem,
+  insertAboveMenu,
   insertImageFromToolbar,
   insertTableOfSize,
   linkField,
@@ -43,12 +46,14 @@ import {
   open,
   openAltPopover,
   openBlockConvertMenu,
+  openInsertAboveMenu,
   oversizedPng,
   paintedPlaceholder,
   pasteImage,
   pngFile,
   pointAt,
   pressAt,
+  pressBlockMenuItem,
   pressTableMenuItem,
   refusalNotice,
   replaceImage,
@@ -80,8 +85,8 @@ import {
  * the two exports (#210), the local draft with its save status (#209), the import
  * (#211), the images and tables that travel with the document (#216, #217), the
  * two formats that carry them (#219), the same two formats read back (#220), the
- * block handle and its menu (#229), and the sixth mark with block alignment
- * (#230).
+ * block handle and its menu (#229), the sixth mark with block alignment
+ * (#230), and the block's own actions with the rail's insert button (#236).
  *
  * What this holds is the document's *external* behaviour: the two sentences an
  * empty document paints, the text a visitor typed read back out of the browser,
@@ -1667,6 +1672,9 @@ test("块手柄 opens 块操作, and each end's row says which end it is", async
     "上移",
     "下移",
     "删除",
+    "复制块",
+    "拷贝文字",
+    "清除格式",
     "转换为",
   ]);
 
@@ -1899,12 +1907,22 @@ test("Tab reaches 块手柄, and Enter or Space opens the menu", async ({ page }
   // walk is bounded, and the bounded count is the assertion: a handle that is not in
   // the order never arrives.
   let steps = 0;
+  let sawInsertAbove = false;
   while (steps < 60 && !(await handle.evaluate((element) => element === document.activeElement))) {
     await page.keyboard.press("Tab");
     steps += 1;
+    if (
+      !sawInsertAbove &&
+      (await insertAbove(page).evaluate((element) => element === document.activeElement))
+    ) {
+      sawInsertAbove = true;
+    }
   }
   expect(steps, "the number of Tab presses that reached 块手柄").toBeLessThan(60);
   await expect(handle).toBeFocused();
+  // The rail's other button is the step before the handle (#236): both are real
+  // buttons in the document's own tab order, not a roving `tabindex`.
+  expect(sawInsertAbove, "在上方插入 is in the tab order before 块手柄").toBe(true);
 
   await page.keyboard.press("Enter");
   await expect(blockMenu(page)).toBeVisible();
@@ -2042,9 +2060,9 @@ test.describe("the conversion menu (#235)", () => {
     await documentBlocks(page).nth(1).hover();
 
     // A real Tab walk: the handle is in the tab order, Enter opens 块操作, and Tab
-    // walks the four root rows to 转换为. The handle names the first body block,
+    // walks the root rows to 转换为. The handle names the first body block,
     // which is neither the first nor the last block, so 下移 is enabled and the
-    // root menu has all four rows.
+    // root menu has all seven rows (#236 added the block's own three actions).
     await blockHandle(page).focus();
     await page.keyboard.press("Enter");
     await expect(blockMenu(page)).toBeVisible();
@@ -2093,7 +2111,7 @@ test.describe("the conversion menu (#235)", () => {
     // converts the body and the caret comes back to the canvas.
     await page.keyboard.press("Enter");
     await expect(blockMenuItem(page, "上移")).toBeFocused();
-    for (let index = 0; index < 3; index += 1) await page.keyboard.press("ArrowDown");
+    for (let index = 0; index < 6; index += 1) await page.keyboard.press("ArrowDown");
     await expect(blockMenuItem(page, "转换为")).toBeFocused();
     await page.keyboard.press("ArrowRight");
     for (let index = 0; index < 4; index += 1) await page.keyboard.press("ArrowDown");
@@ -2137,7 +2155,7 @@ test.describe("the conversion menu at 390px (#235)", () => {
       ...(await blockMenu(page).getByRole("menuitem").all()),
       ...(await blockConvertMenu(page).getByRole("menuitem").all()),
     ];
-    expect(rows, "both menus' rows are drawn while the submenu is open").toHaveLength(16);
+    expect(rows, "both menus' rows are drawn while the submenu is open").toHaveLength(19);
 
     /*
      * Reachable, not all visible at once: the card caps itself to the space the
@@ -2164,6 +2182,339 @@ test.describe("the conversion menu at 390px (#235)", () => {
     await expect(documentBlocks(page).nth(1)).toHaveJSProperty("tagName", "PRE");
     await expect(blockMenu(page)).toHaveCount(0);
     expect(await overflow(), "the page widened after converting").toBeLessThanOrEqual(0);
+  });
+});
+
+/**
+ * One top-level node's outline name, from the draft's JSON as `unknown`.
+ *
+ * The stored record's `document` is deliberately not given a type by the page
+ * object (an expectation derived from the code under test would agree with a
+ * renamed field), so the walk reads the two fields it needs and answers an empty
+ * name rather than throwing on a shape it does not recognise.
+ */
+function outlineOf(node: unknown): string {
+  if (typeof node !== "object" || node === null || !("type" in node)) return "";
+  if (typeof node.type !== "string") return "";
+  if (node.type !== "heading") return node.type;
+
+  const attrs =
+    "attrs" in node && typeof node.attrs === "object" && node.attrs !== null ? node.attrs : null;
+  const level = attrs !== null && "level" in attrs ? Number(attrs.level) : 1;
+
+  return `h${Number.isInteger(level) ? level : 1}`;
+}
+
+/** The saved draft's top-level outline, as `h1,h2,paragraph`. */
+async function storedOutline(page: Page): Promise<string> {
+  const record = await storedDraft(page);
+  const document = record?.document;
+  const content =
+    typeof document === "object" &&
+    document !== null &&
+    "content" in document &&
+    Array.isArray(document.content)
+      ? document.content
+      : [];
+
+  return content.map(outlineOf).join(",");
+}
+
+/**
+ * The block menu's actions and the insert button (#236).
+ *
+ * 块操作 grew the block's own actions — 复制块, 拷贝文字, 清除格式 — and the two
+ * rows a node type adds: 下载图片 on an image and 清空表格内容 on a table. 在上方
+ * 插入 is the rail's second control: it opens the command table's own 插入内容
+ * menu, and a construct chosen there lands above the block the handle names.
+ *
+ * Every press is at a coordinate, as the rest of this page's controls are, and
+ * every row acts on the block the handle names rather than on the caret's: the
+ * caret is deliberately put in another block in these cases, because that is what
+ * tells the two apart. The geometry of the pair — both controls 44×44, clear of
+ * the block's text, inside the viewport — is the hit-area Instrument's
+ * `block-handle-clearance`, not this file's.
+ */
+test.describe("the block menu's actions and 在上方插入 (#236)", () => {
+  /*
+   * 拷贝文字's success is invisible, so one case reads the clipboard back through
+   * the browser's own API. The permission is the browser's, granted per context:
+   * without it `readText` rejects and the case would prove nothing about the page.
+   */
+  test.use({ permissions: ["clipboard-read", "clipboard-write"] });
+
+  test("复制块 duplicates the named block after itself, and one 撤销 removes it", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInTitle(page, "第一块");
+    await writeInBody(page, "第二块");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("第三块");
+
+    // 第二块 gets a node type and a mark the copy has to carry too, so the
+    // duplicate is compared by what it is rather than by its words alone.
+    await bodyParagraph(page).click();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Shift+End");
+    await pressAt(page, toolbarControl(page, "加粗"));
+    await page.keyboard.press("Control+Alt+2");
+    await expect(documentBlocks(page).nth(1)).toHaveJSProperty("tagName", "H2");
+
+    // The caret is put in the title, and the pointer names 第二块: the row has to
+    // act on the named block, not on the caret's.
+    await titleBlock(page).click();
+    await documentBlocks(page).nth(1).hover();
+    await pressBlockMenuItem(page, "复制块");
+
+    await expect.poll(() => blockTexts(page)).toEqual(["第一块", "第二块", "第二块", "第三块"]);
+    for (const index of [1, 2]) {
+      await expect(documentBlocks(page).nth(index), "the copy's node type").toHaveJSProperty(
+        "tagName",
+        "H2",
+      );
+      await expect(
+        documentBlocks(page).nth(index).locator("strong"),
+        "the copy's marks",
+      ).toHaveText("第二块");
+    }
+
+    // One 撤销, and only the duplicate goes.
+    await pressAt(page, toolbarControl(page, "撤销"));
+    await expect.poll(() => blockTexts(page)).toEqual(["第一块", "第二块", "第三块"]);
+  });
+
+  test("拷贝文字 writes the named block's words, and a refusal is painted", async ({ page }) => {
+    await writeThreeBlocks(page);
+
+    await documentBlocks(page).nth(1).hover();
+    await pressBlockMenuItem(page, "拷贝文字");
+
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("第二块");
+    await expect(refusalNotice(page)).toHaveCount(0);
+
+    /*
+     * The browser refuses the write: the sentence goes on the line an image
+     * refusal already uses, and the document is untouched. `writeText` is replaced
+     * on the clipboard object the page holds, which is the same seam the refused
+     * draft write uses.
+     */
+    await page.evaluate(() => {
+      Object.defineProperty(navigator.clipboard, "writeText", {
+        configurable: true,
+        value: () => Promise.reject(new DOMException("denied", "NotAllowedError")),
+      });
+    });
+
+    await documentBlocks(page).nth(1).hover();
+    await pressBlockMenuItem(page, "拷贝文字");
+
+    await expect(refusalNotice(page)).toHaveText("浏览器拒绝了剪贴板写入，请手动选中文字复制。");
+    await expect.poll(() => blockTexts(page)).toEqual(["第一块", "第二块", "第三块"]);
+  });
+
+  test("拷贝文字 is disabled on a block with no words, and says why", async ({ page }) => {
+    await open(page);
+    await clearDocument(page);
+    await expect(bodyParagraph(page)).toHaveText("");
+
+    // The title block is empty after 清空: it is the block the handle names.
+    await titleBlock(page).hover();
+    await pressAt(page, blockHandle(page));
+
+    const row = blockMenuItem(page, "拷贝文字");
+    await expect(row).toBeDisabled();
+    await expect(row).toHaveAttribute("title", "这个块没有文字可复制。");
+
+    const describedBy = await row.getAttribute("aria-describedby");
+    expect(describedBy, "a disabled row carries the reason a screen reader reads").not.toBeNull();
+    await expect(page.locator(`[id="${describedBy}"]`)).toHaveText("这个块没有文字可复制。");
+  });
+
+  test("清除格式 turns a styled block plain, and one 撤销 restores the type and the marks", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInTitle(page, "第一块");
+    await writeInBody(page, "第二块");
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Shift+End");
+    await pressAt(page, toolbarControl(page, "加粗"));
+    await page.keyboard.press("Control+Alt+2");
+    await expect(documentBlocks(page).nth(1)).toHaveJSProperty("tagName", "H2");
+
+    await titleBlock(page).click();
+    await documentBlocks(page).nth(1).hover();
+    await pressBlockMenuItem(page, "清除格式");
+
+    const target = documentBlocks(page).nth(1);
+    await expect(target).toHaveJSProperty("tagName", "P");
+    await expect(target.locator("strong")).toHaveCount(0);
+    await expect(documentBlocks(page).nth(0)).toHaveJSProperty("tagName", "H1");
+
+    // One 撤销 restores the node type and the marks together.
+    await pressAt(page, toolbarControl(page, "撤销"));
+    await expect(target).toHaveJSProperty("tagName", "H2");
+    await expect(target.locator("strong")).toHaveText("第二块");
+  });
+
+  test("下载图片 appears only on an image and writes the document's own bytes", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInTitle(page, "图片下载");
+    await writeInBody(page, "一段正文。");
+    await insertImageFromToolbar(page, pngFile("照片.png"));
+    await expect(imagesInCanvas(page)).toHaveCount(1);
+
+    await imagesInCanvas(page).first().hover();
+    await pressAt(page, blockHandle(page));
+    await expect(blockMenuItem(page, "清空表格内容")).toHaveCount(0);
+
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      pressAt(page, blockMenuItem(page, "下载图片")),
+    ]);
+
+    const path = await download.path();
+    if (path === null) throw new Error("the image download produced no file to read");
+    const bytes = await readFile(path);
+    const src = await imagesInCanvas(page).first().getAttribute("src");
+    expect(src, "the node's own source is a data URL").toMatch(/^data:image\/png;base64,/);
+    const payload = (src ?? "").split(",")[1] ?? "";
+    expect(bytes.equals(Buffer.from(payload, "base64")), "the file is the node's bytes").toBe(true);
+    expect(download.suggestedFilename()).toBe(`照片-${todayStamp()}.png`);
+
+    // A block with no node row carries neither type-specific row.
+    await titleBlock(page).click();
+    await pressAt(page, blockHandle(page));
+    await expect(blockMenuItem(page, "下载图片")).toHaveCount(0);
+    await expect(blockMenuItem(page, "清空表格内容")).toHaveCount(0);
+  });
+
+  test("清空表格内容 empties every cell, keeps the frame, and one 撤销 restores it", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInTitle(page, "表格清空");
+    await insertTableOfSize(page, 2, 3);
+
+    const table = canvas(page).locator("table");
+    await expect(table).toHaveCount(1);
+
+    const cells = table.locator("th, td");
+    await cells.nth(0).click();
+    await page.keyboard.type("甲");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("乙");
+    await expect.poll(() => cells.nth(0).textContent()).toBe("甲");
+
+    await titleBlock(page).click();
+    await table.hover();
+    await pressAt(page, blockHandle(page));
+    // The node's own row is the one its type adds: a table has no 下载图片.
+    await expect(blockMenuItem(page, "下载图片")).toHaveCount(0);
+    await pressAt(page, blockMenuItem(page, "清空表格内容"));
+
+    await expect
+      .poll(() => cells.evaluateAll((all) => all.map((cell) => cell.textContent ?? "")))
+      .toEqual(["", "", "", "", "", ""]);
+    await expect(table.locator("tr")).toHaveCount(2);
+    await expect(table.locator("tr").first().locator("th")).toHaveCount(3);
+
+    // One 撤销 brings every cell's contents back together.
+    await pressAt(page, toolbarControl(page, "撤销"));
+    await expect
+      .poll(() => cells.evaluateAll((all) => all.map((cell) => cell.textContent ?? "")))
+      .toContain("甲");
+  });
+
+  test("在上方插入 opens 插入内容 and the chosen construct lands above the named block", async ({
+    page,
+  }) => {
+    await writeThreeBlocks(page);
+
+    const plus = insertAbove(page);
+    await expect(plus).toHaveAttribute("aria-haspopup", "menu");
+    await expect(plus).toHaveAttribute("aria-expanded", "false");
+    await expect(plus).toHaveClass(/touch-target/);
+
+    // The caret stays in 第三块; the pointer names 第二块.
+    await documentBlocks(page).nth(1).hover();
+    await openInsertAboveMenu(page);
+
+    await expect(insertAboveMenu(page)).toBeVisible();
+    await expect(insertAbove(page)).toHaveAttribute("aria-expanded", "true");
+    // The same rows `/` opens: the command table's block commands, not a second list.
+    await expect(insertAboveMenu(page).getByRole("menuitem")).toHaveCount(15);
+
+    await pressAt(page, insertAboveItem(page, "标题 2"));
+    await expect(insertAboveMenu(page)).toHaveCount(0);
+
+    await expect(documentBlocks(page)).toHaveCount(4);
+    await expect(documentBlocks(page).nth(0)).toHaveJSProperty("tagName", "H1");
+    await expect(
+      documentBlocks(page).nth(1),
+      "the construct above the named block",
+    ).toHaveJSProperty("tagName", "H2");
+    await expect(documentBlocks(page).nth(2), "the named block stays where it was").toHaveText(
+      "第二块",
+    );
+
+    // The insert is a document change, so the draft records it: the outline the
+    // store holds is h1 then the new h2, read after the debounce has closed.
+    await expect.poll(() => storedOutline(page)).toBe("h1,h2,paragraph,paragraph");
+  });
+
+  test("the insert menu answers the arrow keys and Enter, as the slash menu does", async ({
+    page,
+  }) => {
+    await writeThreeBlocks(page);
+    await documentBlocks(page).nth(1).hover();
+    await openInsertAboveMenu(page);
+    await expect(insertAboveMenu(page)).toBeVisible();
+
+    // The menu is the slash menu's own component: its first row takes the focus,
+    // the arrows move the highlight (not the focus, which stays in the list), and
+    // Enter applies the highlighted row.
+    await expect(insertAboveItem(page, "正文")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(insertAboveItem(page, "标题 2")).toHaveAttribute("aria-current", "true");
+
+    await page.keyboard.press("Enter");
+    await expect(insertAboveMenu(page)).toHaveCount(0);
+    await expect(documentBlocks(page).nth(1)).toHaveJSProperty("tagName", "H2");
+    await expect(documentBlocks(page).nth(2)).toHaveText("第二块");
+  });
+
+  test("dismissing 在上方插入 changes nothing", async ({ page }) => {
+    await writeThreeBlocks(page);
+    await documentBlocks(page).nth(1).hover();
+
+    const before = await blockTexts(page);
+    const types = await documentBlocks(page).evaluateAll((blocks) =>
+      blocks.map((block) => block.tagName),
+    );
+
+    await openInsertAboveMenu(page);
+    await expect(insertAboveMenu(page)).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(insertAboveMenu(page)).toHaveCount(0);
+
+    // The focus is the state transition: Radix hands it back to the button on the
+    // frame after the popover unmounts, and waiting for the absence would press
+    // into a different document state than the one this asserts.
+    await expect(insertAbove(page)).toBeFocused();
+
+    await expect.poll(() => blockTexts(page)).toEqual(before);
+    await expect(documentBlocks(page)).toHaveCount(3);
+    expect(
+      await documentBlocks(page).evaluateAll((blocks) => blocks.map((block) => block.tagName)),
+      "no block was inserted and none was retyped",
+    ).toEqual(types);
+    expect(await editor(page).textContent(), "no stray slash was written").not.toContain("/");
   });
 });
 

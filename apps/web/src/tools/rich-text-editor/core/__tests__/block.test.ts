@@ -5,8 +5,12 @@ import {
   BLOCK_DRAG_THRESHOLD,
   BLOCK_HANDLE_LABEL,
   BLOCK_HANDLE_SIZE,
+  BLOCK_INSERT_LABEL,
   BLOCK_MENU_LABEL,
+  BLOCK_NODE_ROWS,
   BLOCK_OPERATIONS,
+  BLOCK_RAIL_GAP,
+  BLOCK_RAIL_HEIGHT,
   blockAtPointer,
   blockHandleHome,
   blockMenuRows,
@@ -41,16 +45,27 @@ const BLOCKS = [
 const BLOCK = { bottom: 160, top: 120 };
 
 describe("the block menu's words", () => {
-  it("names the handle and the menu it opens", () => {
+  it("names the handle, the menu it opens and the insert button", () => {
     expect(BLOCK_HANDLE_LABEL).toBe("块手柄");
     expect(BLOCK_MENU_LABEL).toBe("块操作");
+    expect(BLOCK_INSERT_LABEL).toBe("在上方插入");
   });
 
-  it("offers the three operations in the order the menu draws them", () => {
+  it("offers the six operations in the order the menu draws them", () => {
     expect(BLOCK_OPERATIONS).toEqual([
       { id: "move-up", label: "上移" },
       { id: "move-down", label: "下移" },
       { id: "delete", label: "删除" },
+      { id: "duplicate", label: "复制块" },
+      { id: "copy-text", label: "拷贝文字" },
+      { id: "reset-format", label: "清除格式" },
+    ]);
+  });
+
+  it("puts the two node-specific rows on the node they belong to", () => {
+    expect(BLOCK_NODE_ROWS).toEqual([
+      { id: "download-image", label: "下载图片", node: "image" },
+      { id: "clear-table", label: "清空表格内容", node: "table" },
     ]);
   });
 
@@ -60,6 +75,11 @@ describe("the block menu's words", () => {
 
   it("is a 44px control, the size the site's controls are", () => {
     expect(BLOCK_HANDLE_SIZE).toBe(44);
+  });
+
+  it("is a rail of two 44px controls with the handle's gap between them", () => {
+    expect(BLOCK_RAIL_GAP).toBe(4);
+    expect(BLOCK_RAIL_HEIGHT).toBe(BLOCK_HANDLE_SIZE * 2 + BLOCK_RAIL_GAP);
   });
 });
 
@@ -179,84 +199,112 @@ describe("blockHandleHome", () => {
 });
 
 /**
- * The placement at the ticket's four widths.
+ * The rail's placement at the ticket's four widths (#229, #236).
  *
  * The canvas's measured left edge is the one the browser draws — 16px at 390,
- * 24 at 768, 68 at 856 and 360 at 1440 — and each case spells out where the
- * handle has to land: flush with the content column in the gutter, and flush
- * with the canvas's inner left edge in the inset.
+ * 24 at 768, 68 at 856 and 360 at 1440 — and each case spells out where the rail
+ * has to land: flush with the content column in the gutter, and flush with the
+ * canvas's inner left edge in the inset. The rail is vertical, so a second control
+ * costs height rather than width: `left` is the same number for both homes, and
+ * `top`/`handleTop` say where the pair starts and where the handle's own box is.
  */
 describe("placeBlockHandle", () => {
   const VIEWPORTS = [
-    { home: "inset", left: 16, viewport: { height: 844, width: 390 }, canvasLeft: 16 },
-    { home: "inset", left: 24, viewport: { height: 900, width: 768 }, canvasLeft: 24 },
-    { home: "gutter", left: 16, viewport: { height: 900, width: 856 }, canvasLeft: 68 },
-    { home: "gutter", left: 308, viewport: { height: 900, width: 1440 }, canvasLeft: 360 },
+    { canvasLeft: 16, home: "inset", left: 16, viewport: { height: 844, width: 390 } },
+    { canvasLeft: 24, home: "inset", left: 24, viewport: { height: 900, width: 768 } },
+    { canvasLeft: 68, home: "gutter", left: 16, viewport: { height: 900, width: 856 } },
+    { canvasLeft: 360, home: "gutter", left: 308, viewport: { height: 900, width: 1440 } },
   ] as const;
 
-  it("lands in the home the gutter width decides", () => {
+  it("lands in the home the gutter width decides, with the pair inside it", () => {
     for (const entry of VIEWPORTS) {
-      expect(placeBlockHandle(BLOCK, { left: entry.canvasLeft }, entry.viewport)).toEqual({
+      expect(
+        placeBlockHandle(BLOCK, { left: entry.canvasLeft }, entry.viewport, BLOCK_RAIL_HEIGHT),
+      ).toEqual({
+        handleTop: 120,
         home: entry.home,
         left: entry.left,
-        top: 120,
+        top: 72,
       });
     }
   });
 
   it("never reaches the text measure of the block it names, at any of the four widths", () => {
     // The text left is the canvas's inner edge plus its own padding: 20px when the
-    // gutter holds the handle (the card's `p-5`), 52px when the canvas carries the
+    // gutter holds the rail (the card's `p-5`), 52px when the canvas carries the
     // inset. Written out rather than derived from the module, so a changed
     // placement has to be a changed expectation.
     const textLefts = [68, 76, 88, 380];
 
     VIEWPORTS.forEach((entry, index) => {
-      const placement = placeBlockHandle(BLOCK, { left: entry.canvasLeft }, entry.viewport);
+      const placement = placeBlockHandle(
+        BLOCK,
+        { left: entry.canvasLeft },
+        entry.viewport,
+        BLOCK_RAIL_HEIGHT,
+      );
       const textLeft = textLefts[index];
       if (textLeft === undefined) throw new Error(`no text left for case ${index}`);
 
       expect(
         placement.left + BLOCK_HANDLE_SIZE,
-        `the handle reaches ${placement.left + BLOCK_HANDLE_SIZE} at ${entry.viewport.width}px, and the text starts at ${textLeft}`,
+        `the rail reaches ${placement.left + BLOCK_HANDLE_SIZE} at ${entry.viewport.width}px, and the text starts at ${textLeft}`,
       ).toBeLessThanOrEqual(textLeft);
       expect(placement.left).toBeGreaterThanOrEqual(0);
     });
   });
 
-  it("stays inside the viewport when the block is above or below it", () => {
+  it("clamps the pair as a pair, inside the viewport at either edge", () => {
     const viewport = { height: 900, width: 1024 };
     const canvas = { left: 152 };
+    const place = (top: number) =>
+      placeBlockHandle({ bottom: top + 40, top }, canvas, viewport, BLOCK_RAIL_HEIGHT);
 
-    expect(placeBlockHandle({ bottom: 40, top: 0 }, canvas, viewport).top).toBe(8);
-    expect(placeBlockHandle({ bottom: 960, top: 920 }, canvas, viewport).top).toBe(848);
-    expect(placeBlockHandle({ bottom: 700, top: 660 }, canvas, viewport).top).toBe(660);
+    // A block at the very top: the pair moves down together rather than the insert
+    // button being the control the viewport cuts off.
+    expect(place(0)).toMatchObject({ handleTop: 56, top: 8 });
+    // A block at the bottom: the pair moves up together.
+    expect(place(920)).toMatchObject({ handleTop: 848, top: 800 });
+    // In the middle the handle keeps the block's own top line.
+    expect(place(660)).toMatchObject({ handleTop: 660, top: 612 });
+
+    for (const top of [0, 920, 660]) {
+      const placement = place(top);
+      expect(placement.top, "the rail's top").toBeGreaterThanOrEqual(8);
+      expect(placement.top + BLOCK_RAIL_HEIGHT, "the rail's bottom").toBeLessThanOrEqual(
+        viewport.height - 8,
+      );
+      expect(placement.handleTop).toBe(placement.top + BLOCK_RAIL_HEIGHT - BLOCK_HANDLE_SIZE);
+    }
   });
 });
 
 /**
- * The menu's row plan (#235).
+ * The menu's row plan (#235, #236).
  *
- * 块操作 is no longer a fixed tail of seven block-type rows: it draws the three
- * operations, a hairline and one 转换为 row, and 转换为 opens the table's own
- * conversion commands. The plan is the pure list the component renders, so what
- * the menu offers for a given block is a value a Node test can hold — which rows
- * exist and in what order.
+ * 块操作 is no longer a fixed tail of seven block-type rows: it draws the six
+ * operations, a hairline, one 转换为 row where the block can become another, and
+ * the rows the named node adds. The plan is the pure list the component renders,
+ * so what the menu offers for a given block is a value a Node test can hold —
+ * which rows exist and in what order.
  *
  * The image and table cases are not decoration. The template this Tool was
- * written against renders Turn into only for its `CONVERTIBLE_TYPES`; a picture
- * and a table are not constructs a command replaces in place (the conversion
- * commands are block-type commands, and an image or a table has no block type to
- * replace), so their plan carries the operations and no conversion row. #236
- * adds the node-specific rows to these two plans.
+ * written against renders a node-specific row on the node it belongs to; a
+ * picture and a table are not constructs a conversion command replaces in place
+ * (the conversion commands are block-type commands, and an image or a table has
+ * no block type to replace), so their plan carries the operations, the hairline
+ * and their own row. A paragraph carries neither.
  */
 describe("blockMenuRows", () => {
-  const TARGET = { blockCount: 3, index: 1, node: "paragraph" };
+  const TARGET = { blockCount: 3, hasText: true, index: 1, node: "paragraph" };
 
   const OPERATIONS: readonly BlockMenuRow[] = [
     { disabled: false, id: "move-up", kind: "operation", label: "上移" },
     { disabled: false, id: "move-down", kind: "operation", label: "下移" },
     { disabled: false, id: "delete", kind: "operation", label: "删除" },
+    { disabled: false, id: "duplicate", kind: "operation", label: "复制块" },
+    { disabled: false, id: "copy-text", kind: "operation", label: "拷贝文字" },
+    { disabled: false, id: "reset-format", kind: "operation", label: "清除格式" },
   ];
 
   it("draws the operations, a hairline and 转换为 for a block that can become another", () => {
@@ -268,10 +316,21 @@ describe("blockMenuRows", () => {
     expect(BLOCK_CONVERT_LABEL).toBe("转换为");
   });
 
-  it("has no 转换为 for an image, a table or a rule", () => {
-    for (const node of ["image", "table", "horizontalRule"]) {
-      expect(blockMenuRows({ ...TARGET, node }), node).toEqual([...OPERATIONS]);
-    }
+  it("has no 转换为 for an image or a table, but the row its own node adds", () => {
+    expect(blockMenuRows({ ...TARGET, node: "image" })).toEqual([
+      ...OPERATIONS,
+      { kind: "separator" },
+      { disabled: false, id: "download-image", kind: "operation", label: "下载图片" },
+    ]);
+    expect(blockMenuRows({ ...TARGET, node: "table" })).toEqual([
+      ...OPERATIONS,
+      { kind: "separator" },
+      { disabled: false, id: "clear-table", kind: "operation", label: "清空表格内容" },
+    ]);
+  });
+
+  it("ends at the operations for a rule, which neither converts nor adds a row", () => {
+    expect(blockMenuRows({ ...TARGET, node: "horizontalRule" })).toEqual([...OPERATIONS]);
   });
 
   it("offers 转换为 for every construct the conversion list can produce", () => {
@@ -291,6 +350,18 @@ describe("blockMenuRows", () => {
     }
   });
 
+  it("adds neither node row to a paragraph or a heading", () => {
+    for (const node of ["paragraph", "heading"]) {
+      const ids: string[] = [];
+      for (const row of blockMenuRows({ ...TARGET, node })) {
+        if (row.kind === "operation") ids.push(row.id);
+      }
+
+      expect(ids, node).not.toContain("download-image");
+      expect(ids, node).not.toContain("clear-table");
+    }
+  });
+
   it("disables 上移 on the first block and 下移 on the last", () => {
     const first = blockMenuRows({ ...TARGET, index: 0 });
     const last = blockMenuRows({ ...TARGET, index: 2 });
@@ -300,5 +371,15 @@ describe("blockMenuRows", () => {
     expect(last[0]).toMatchObject({ disabled: false, id: "move-up" });
     expect(last[1]).toMatchObject({ disabled: true, id: "move-down" });
     expect(last[2]).toMatchObject({ disabled: false, id: "delete" });
+  });
+
+  it("disables 拷贝文字 on a block with no words, and only that row", () => {
+    const empty = blockMenuRows({ ...TARGET, hasText: false });
+
+    expect(empty[4]).toMatchObject({ disabled: true, id: "copy-text" });
+    for (const row of empty) {
+      if (row.kind !== "operation") continue;
+      if (row.id !== "copy-text") expect(row.disabled, row.id).toBe(false);
+    }
   });
 });

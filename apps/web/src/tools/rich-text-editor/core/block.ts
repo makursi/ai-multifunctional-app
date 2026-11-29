@@ -1,21 +1,29 @@
 /**
- * The block handle's rules (#229): the operations its menu offers, where the
- * control is drawn, and the arithmetic a pointer drag is decided by.
+ * The block handle's rules (#229, #236): the operations its menu offers, where
+ * the rail is drawn, and the arithmetic a pointer drag is decided by.
  *
  * It lives in the pure core for the reason `core/table.ts` and
  * `core/image-panel.ts` do: the block menu is an interface rather than a TipTap
- * chain, so what it offers is data, and the handle's two homes and the drop
+ * chain, so what it offers is data, and the rail's two homes and the drop
  * boundary are arithmetic — the two things a Node test can hold without a DOM.
  * Whether a drag really reorders the document is the browser gate's question, and
- * whether the browser draws the handle clear of the text is the hit-area
+ * whether the browser draws the rail clear of the text is the hit-area
  * Instrument's; both stand on the numbers here.
  *
  * Since #235 the menu is also a **row plan**: `blockMenuRows` returns the
- * operations, the hairline and the 转换为 row in the order the menu draws them,
- * computed from the block it names and its position in the document. The
- * conversion submenu's rows are not here: they are the command table's own
- * `convertsBlock` filter, because a construct a block can become is a command,
- * not a second list.
+ * operations, the hairline, the 转换为 row and the rows the named node adds, in
+ * the order the menu draws them, computed from the block it names and its
+ * position in the document. The conversion submenu's rows are not here: they are
+ * the command table's own `convertsBlock` filter, because a construct a block can
+ * become is a command, not a second list.
+ *
+ * #236 gave the menu the actions a block's own control needs on a phone — 复制块,
+ * 拷贝文字, 清除格式 — and the two rows that only make sense for the node the
+ * handle names: 下载图片 for an image, 清空表格内容 for a table. They are block
+ * operations rather than command-table rows for the reason the three moves are:
+ * they act on the block the handle names, not on a document-wide selection, and
+ * the toolbar never renders them. `BLOCK_NODE_ROWS` is the one place the
+ * node-specific rows are listed, so slice 4's 代码语言 is one entry.
  *
  * The block operations are deliberately **not** rows of the command table. They
  * act on the block a handle names rather than on the document-wide selection the
@@ -34,6 +42,15 @@ export const BLOCK_HANDLE_LABEL = "块手柄";
 /** The menu's accessible name, so a screen reader does not read "a menu". */
 export const BLOCK_MENU_LABEL = "块操作";
 
+/**
+ * The insert button's accessible name (#236).
+ *
+ * It says what pressing it does to the block the rail is beside: a construct
+ * chosen from the menu it opens is inserted *above* that block. The name is
+ * therefore not "插入", which would leave the visitor to guess where.
+ */
+export const BLOCK_INSERT_LABEL = "在上方插入";
+
 /** The site's control floor, and the size of the handle's own box. */
 export const BLOCK_HANDLE_SIZE = 44;
 
@@ -48,16 +65,60 @@ export const BLOCK_HANDLE_SIZE = 44;
 export const BLOCK_DRAG_THRESHOLD = 4;
 
 /**
+ * The gap between the rail's two controls: 在上方插入 above 块手柄.
+ *
+ * Four is the tightest gap that still reads as two separate 44px targets rather
+ * than one 92px block, and it keeps the rail's height at 92px — a pair that fits
+ * beside a block at every width the Tool is measured at.
+ */
+export const BLOCK_RAIL_GAP = 4;
+
+/**
+ * The rail's own height: the two controls and the gap between them.
+ *
+ * It is derived from the control floor rather than measured, because the placement
+ * function and the CSS that draws the rail have to agree about it: a measured
+ * height can be one frame stale, and this number is what keeps the pair inside the
+ * viewport.
+ */
+export const BLOCK_RAIL_HEIGHT = BLOCK_HANDLE_SIZE * 2 + BLOCK_RAIL_GAP;
+
+/**
  * The operations the menu offers before its hairline, in the order it draws them.
  *
  * The ids are the keys of `editor/execute.ts`'s block executor map, so a row
  * cannot be added without an action: `Record<BlockOperationId, ...>` fails the
- * build. 删除 is last because it ends the block's existence rather than moving it.
+ * build. 删除 is last of the moves because it ends the block's existence rather
+ * than moving it; the three #236 actions follow in the template's order —
+ * 复制块 (duplicate), 拷贝文字 (copy the words) and 清除格式 (reset the
+ * formatting) — because they are the block's own actions rather than edits to its
+ * position.
  */
-export type BlockOperationId = "move-up" | "move-down" | "delete";
+export type BlockOperationId =
+  | "move-up"
+  | "move-down"
+  | "delete"
+  | "duplicate"
+  | "copy-text"
+  | "reset-format"
+  | BlockNodeOperationId;
 
-export interface BlockOperationSpec {
-  readonly id: BlockOperationId;
+/**
+ * The per-node operations: the rows that appear only for the node the handle
+ * names (#236).
+ *
+ * `download-image` prints the bytes the document already holds and `clear-table`
+ * empties a table's cells; both are block operations like the moves, because they
+ * act on the named block. Slice 4's 代码语言 is the third entry this union and
+ * `BLOCK_NODE_ROWS` gain, and nothing else about the plan changes for it.
+ */
+export type BlockNodeOperationId = "download-image" | "clear-table";
+
+/** The six operations every block's menu offers. */
+export type BlockMenuOperationId = Exclude<BlockOperationId, BlockNodeOperationId>;
+
+export interface BlockOperationSpec<T extends BlockOperationId = BlockMenuOperationId> {
+  readonly id: T;
   readonly label: string;
 }
 
@@ -71,10 +132,43 @@ export interface BlockOperationSpec {
  */
 export type BlockEndOperationId = Extract<BlockOperationId, "move-up" | "move-down">;
 
+/**
+ * The operations the menu can disable, and therefore owes a reason sentence.
+ *
+ * 拷贝文字 joins the two ends (#236): it is the one action in the menu whose
+ * success is invisible, so a block with no words is a row that has to say why it
+ * cannot be pressed rather than a press that does nothing.
+ */
+export type BlockDisabledReasonId = BlockEndOperationId | "copy-text";
+
 export const BLOCK_OPERATIONS: readonly BlockOperationSpec[] = [
   { id: "move-up", label: "上移" },
   { id: "move-down", label: "下移" },
   { id: "delete", label: "删除" },
+  { id: "duplicate", label: "复制块" },
+  { id: "copy-text", label: "拷贝文字" },
+  { id: "reset-format", label: "清除格式" },
+];
+
+/**
+ * The rows that only appear for one node type, in the order they are drawn.
+ *
+ * One list rather than a condition inside `blockMenuRows`, so the next slice's
+ * type-specific row is one entry here: a row names its node, its executor id and
+ * its words in the same place. The rows sit *after* 转换为, because a conversion
+ * changes what the block is and a node row does something the block's own type
+ * already makes possible.
+ */
+export interface BlockNodeRowSpec {
+  readonly id: BlockNodeOperationId;
+  readonly label: string;
+  /** The ProseMirror node name the row appears for. */
+  readonly node: string;
+}
+
+export const BLOCK_NODE_ROWS: readonly BlockNodeRowSpec[] = [
+  { id: "download-image", label: "下载图片", node: "image" },
+  { id: "clear-table", label: "清空表格内容", node: "table" },
 ];
 
 /** The conversion row's words, and the accessible name of the menu it opens. */
@@ -120,21 +214,33 @@ export type BlockMenuRow =
 export interface BlockMenuTarget {
   /** How many top-level blocks the document has. */
   readonly blockCount: number;
+  /** Whether the block holds any words; 拷贝文字 is disabled when it does not. */
+  readonly hasText: boolean;
   /** This block's index among them. */
   readonly index: number;
   /** The block's ProseMirror node name, for the rows its type adds or withholds. */
   readonly node: string;
 }
 
+/** Whether a row is greyed out because of one of the plan's own facts. */
+function disabledOperation(id: BlockOperationId, target: BlockMenuTarget): boolean {
+  if (id === "move-up") return target.index === 0;
+  if (id === "move-down") return target.index === target.blockCount - 1;
+  if (id === "copy-text") return !target.hasText;
+
+  return false;
+}
+
 /**
- * The rows 块操作 draws for one block, in order (#235).
+ * The rows 块操作 draws for one block, in order (#235, #236).
  *
- * The three operations come first, each disabled at its own end; then, when the
- * named block is a construct a conversion command can replace, a hairline and the
- * single 转换为 row. An image, a table or a rule gets no conversion row, and no
- * trailing hairline either: this slice adds no node-specific row below it yet
- * (#236 does), and a separator with nothing after it is a line drawn for no
- * reason.
+ * The six operations come first, each disabled by its own fact; then, when the
+ * named block has a tail at all — a conversion it can become or a row its node
+ * type adds — a hairline; then 转换为 when a command replaces its construct; then
+ * the node's own rows (下载图片 on an image, 清空表格内容 on a table). The
+ * hairline is drawn only when something follows it, because a line with nothing
+ * after it is a line drawn for no reason: a horizontal rule, which can neither be
+ * converted nor has a row of its own, ends the menu at the six operations.
  *
  * The conversion submenu's twelve rows are `conversionCommands()`, not this
  * function's business: the plan says *that* there is a submenu, the command table
@@ -142,17 +248,26 @@ export interface BlockMenuTarget {
  */
 export function blockMenuRows(target: BlockMenuTarget): readonly BlockMenuRow[] {
   const rows: BlockMenuRow[] = BLOCK_OPERATIONS.map((operation) => ({
-    disabled:
-      (operation.id === "move-up" && target.index === 0) ||
-      (operation.id === "move-down" && target.index === target.blockCount - 1),
+    disabled: disabledOperation(operation.id, target),
     id: operation.id,
     kind: "operation",
     label: operation.label,
   }));
+  const nodeRows: BlockMenuRow[] = BLOCK_NODE_ROWS.filter((row) => row.node === target.node).map(
+    (row) => ({
+      disabled: false,
+      id: row.id,
+      kind: "operation",
+      label: row.label,
+    }),
+  );
 
-  if (!convertible(target.node)) return rows;
+  if (!convertible(target.node) && nodeRows.length === 0) return rows;
 
-  return [...rows, { kind: "separator" }, { kind: "convert", label: BLOCK_CONVERT_LABEL }];
+  rows.push({ kind: "separator" });
+  if (convertible(target.node)) rows.push({ kind: "convert", label: BLOCK_CONVERT_LABEL });
+
+  return [...rows, ...nodeRows];
 }
 
 /** A block's vertical band in viewport coordinates, as the DOM gives it. */
@@ -185,10 +300,24 @@ export interface Viewport {
 /** Which of the handle's two homes placed it. */
 export type BlockHandleHome = "gutter" | "inset";
 
-/** Where the handle goes, in viewport coordinates, and which home it took. */
+/** Where the rail goes, in viewport coordinates, and which home it took. */
 export interface BlockHandlePlacement {
   readonly home: BlockHandleHome;
+  /**
+   * 块手柄's top edge.
+   *
+   * It is the block's own top whenever the pair fits inside the viewport; only the
+   * clamping at either edge moves it off that line, and then the whole rail moved
+   * rather than one of the two controls.
+   */
+  readonly handleTop: number;
   readonly left: number;
+  /**
+   * The rail's top edge, where 在上方插入 starts.
+   *
+   * The component draws one fixed box at `left`/`top`; the handle is its second
+   * child, which is why `handleTop` is derived rather than written on the control.
+   */
   readonly top: number;
 }
 
@@ -255,25 +384,41 @@ export function blockHandleHome(viewport: Viewport): BlockHandleHome {
 }
 
 /**
- * Where the handle sits beside a block.
+ * Where the rail sits beside a block.
  *
- * Vertically it lines up with the block's top — the first line of the block, the
- * way every editor's handle does — and is clamped inside the viewport so a block
- * half off the screen still has a reachable control. Horizontally the two homes
- * are the whole rule: in the gutter the handle ends 8px left of the canvas, and
- * in the inset it starts at the canvas's own left edge, where the card's 52px of
- * padding leaves 44px for the control and 8px before the text.
+ * Horizontally the two homes are the whole rule and the rail's height does not
+ * move them: in the gutter the rail ends 8px left of the canvas, and in the inset
+ * it starts at the canvas's own left edge, where the card's 52px of padding
+ * leaves 44px for the controls and 8px before the text. The rail is vertical, so
+ * "two controls" costs height, not width.
+ *
+ * Vertically the handle lines up with the block's top — the first line of the
+ * block, the way every editor's handle does — and 在上方插入 sits directly above
+ * it. The pair is clamped *as a pair*: `railHeight` is how tall the two controls
+ * and their gap are, so a block near the top of the viewport moves both down
+ * together rather than leaving the insert button off screen, and a block near the
+ * bottom moves both up. Without this the second control would be the first one
+ * the viewport ever cut off.
+ *
+ * `railHeight` is an input rather than a constant read here so the caller owns
+ * the measurement; `BLOCK_RAIL_HEIGHT` is the number the component and the tests
+ * pass, derived from the same two controls the CSS draws.
  */
 export function placeBlockHandle(
   block: BlockBand,
   canvas: CanvasBox,
   viewport: Viewport,
+  railHeight: number,
 ): BlockHandlePlacement {
   const home = blockHandleHome(viewport);
   const left = home === "gutter" ? canvas.left - BLOCK_HANDLE_SIZE - CLEARANCE : canvas.left;
-  const top = clamp(block.top, EDGE, viewport.height - BLOCK_HANDLE_SIZE - EDGE);
+  const top = clamp(
+    block.top - (railHeight - BLOCK_HANDLE_SIZE),
+    EDGE,
+    viewport.height - railHeight - EDGE,
+  );
 
-  return { home, left, top };
+  return { handleTop: top + railHeight - BLOCK_HANDLE_SIZE, home, left, top };
 }
 
 /**

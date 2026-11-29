@@ -30,6 +30,7 @@ import { IMPORT_ACCEPT, importFormatOf, type ImportFormat } from "../core/import
 import { markdownFromDocument } from "../core/markdown";
 import { importMarkdown } from "../core/markdown-import";
 import { exportFileName, type ExportFormat } from "../core/naming";
+import { downloadBlob } from "../editor/download";
 
 /**
  * The file menu at the toolbar's right end: 导入, the two exports and 清空.
@@ -164,27 +165,16 @@ export function FileMenu({ editor, onClear, onImageRefusal }: FileMenuProps) {
   /**
    * Download the document in one format.
    *
-   * The bytes are the pure writer's and the name is the naming rule's; this
-   * function only turns them into a download. The blob URL is revoked on the
-   * next task rather than immediately, because the browser has to have taken the
-   * bytes before the URL goes away, and an empty file is the one failure a
-   * download cannot retry.
+   * The bytes are the pure writer's and the name is the naming rule's; the blob
+   * and the anchor are `editor/download.ts`'s, the one path 下载图片 uses too
+   * (#236), so the two cannot drift apart on when the URL is revoked.
    */
   const download = (format: ExportFormat) => {
     const json = editor.getJSON();
     const contents = format === "markdown" ? markdownFromDocument(json) : htmlFromDocument(json);
     const type = format === "markdown" ? "text/markdown;charset=utf-8" : "text/html;charset=utf-8";
-    const url = URL.createObjectURL(new Blob([contents], { type }));
-    const link = document.createElement("a");
 
-    link.download = exportFileName(json, format, new Date());
-    link.href = url;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => {
-      URL.revokeObjectURL(url);
-    }, 0);
+    downloadBlob(exportFileName(json, format, new Date()), new Blob([contents], { type }));
   };
 
   return (

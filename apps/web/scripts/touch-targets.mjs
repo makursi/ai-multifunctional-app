@@ -375,10 +375,17 @@ const PAGES = [
      *
      * #229's 块手柄 is an always-visible control, so it is declared by name like the
      * toolbar's buttons, and `block` names the card it is measured against and the
-     * control itself so `block-handle-clearance` can read the handle's box and the
-     * box of the block it names. That claim needs no state of its own: the handle is
-     * on the page from the moment the editor is, and the caret starts in the first
-     * block.
+     * rail's two controls so `block-handle-clearance` can read their boxes and the
+     * box of the block they name. That claim needs no state of its own: the handle
+     * is on the page from the moment the editor is, and the caret starts in the
+     * first block.
+     *
+     * #236 adds 在上方插入, the rail's second control. It is always visible beside
+     * the handle and carries `.touch-target` on its own button, so it joins the
+     * list and the `block` hook; the claim then reads the whole rail — both
+     * buttons — against the block and the viewport. The 插入内容 menu it opens is a
+     * transient surface like the block menu's rows, so the gate presses it rather
+     * than this Instrument declaring it.
      *
      * #230 adds two always-visible controls, so both are declared here: 高亮 is the
      * mark group's sixth toggle, and 对齐 is one popover trigger whose name carries
@@ -408,6 +415,7 @@ const PAGES = [
       "链接",
       "插入图片",
       "表格",
+      "在上方插入",
       "块手柄",
       "文件",
     ],
@@ -417,6 +425,7 @@ const PAGES = [
     block: {
       canvas: '[data-slot="rich-text-canvas"]',
       handle: '[aria-label="块手柄"]',
+      plus: '[aria-label="在上方插入"]',
     },
     image: {
       input: '[aria-label="插入图片"] + input[type=file]',
@@ -843,21 +852,26 @@ const IMAGE_PANEL = (image) => `(() => {
 assertNoDanglingInterpolation("IMAGE_PANEL", IMAGE_PANEL({ panel: "", picture: "" }));
 
 /**
- * The block handle's box, the box of the block it names, and the viewport (#229).
+ * The rail's boxes, the box of the block it names, and the viewport (#229, #236).
  *
- * The block is found by its top: the handle is drawn at the named block's top and
- * clamped inside the viewport, so the block whose top is nearest the handle's is the
- * one the control currently acts on. Its own box — not a text range — is what the
- * clearance is measured against, because the box contains the text and, unlike a
- * range, still exists for an image, a table or a rule the handle can name. The
- * claim's predicate only decides; this reading does not.
+ * The block is found by its top: the handle is drawn at the named block's top
+ * (and the pair is clamped inside the viewport), so the block whose top is nearest
+ * the handle's is the one the rail currently acts on. Its own box — not a text
+ * range — is what the clearance is measured against, because the box contains the
+ * text and, unlike a range, still exists for an image, a table or a rule the
+ * handle can name. Both of the rail's controls are read: a second control must not
+ * be the one that starts covering text, and the claim is about the pair.
+ *
+ * The claim's predicate only decides; this reading does not.
  *
  * No backticks in here: the expression is itself a template literal (#108).
  */
 const BLOCK_HANDLE = (block) => `(() => {
   const handle = document.querySelector(${JSON.stringify(block.handle)});
+  const plus = document.querySelector(${JSON.stringify(block.plus)});
   const canvas = document.querySelector(${JSON.stringify(block.canvas)});
   if (handle === null) return JSON.stringify({ missing: "handle" });
+  if (plus === null) return JSON.stringify({ missing: "plus" });
   if (canvas === null) return JSON.stringify({ missing: "canvas" });
   const editable = canvas.querySelector('[contenteditable="true"]');
   if (editable === null) return JSON.stringify({ missing: "editor" });
@@ -872,6 +886,7 @@ const BLOCK_HANDLE = (block) => `(() => {
     width: Math.round(rect.width),
   });
   const handleBox = box(handle.getBoundingClientRect());
+  const plusBox = box(plus.getBoundingClientRect());
   let active = blocks[0];
   let distance = Infinity;
   for (const candidate of blocks) {
@@ -884,11 +899,12 @@ const BLOCK_HANDLE = (block) => `(() => {
   return JSON.stringify({
     block: box(active.getBoundingClientRect()),
     handle: handleBox,
+    plus: plusBox,
     viewport: { height: window.innerHeight, width: window.innerWidth },
   });
 })()`;
 
-assertNoDanglingInterpolation("BLOCK_HANDLE", BLOCK_HANDLE({ canvas: "", handle: "" }));
+assertNoDanglingInterpolation("BLOCK_HANDLE", BLOCK_HANDLE({ canvas: "", handle: "", plus: "" }));
 
 /**
  * The toolbar's scrolling region and the control outside it, before and after the
@@ -1821,18 +1837,19 @@ const CLAIMS = [
   {
     name: "block-handle-clearance",
     about:
-      "块手柄 sits beside the block it names, clear of that block's text, and inside the viewport",
+      "在上方插入 and 块手柄 sit beside the block they name, clear of that block's text, and inside the viewport",
     falsification: {
       source:
-        "use `canvas.left` for the gutter home too, instead of only for the inset — one line in core/block.ts (placeBlockHandle). The handle then sits on the text measure where the gutter should keep it clear, and the position is React's inline style, so an injected rule cannot move it; this is the image panel's route for the same reason",
+        "use `canvas.left` for the gutter home too, instead of only for the inset — one line in core/block.ts (placeBlockHandle). The rail then sits on the text measure where the gutter should keep it clear, and the position is React's inline style, so an injected rule cannot move it; this is the image panel's route for the same reason",
     },
     per: "page",
     only: (ctx) => ctx.page.block !== undefined,
     prepare: async (ctx) => {
       ctx.reset();
       await waitForElement(ctx.client, ctx.page.block.handle);
+      await waitForElement(ctx.client, ctx.page.block.plus);
       // The page is scrolled by the hit-area walk before this claim runs; the
-      // handle is `position: fixed` and follows the caret's block, so a reading
+      // rail is `position: fixed` and follows the caret's block, so a reading
       // taken mid-scroll would name a block that is no longer on screen.
       await ctx.client.evaluate("window.scrollTo(0, 0)");
       await new Promise((resolve) => setTimeout(resolve, 300));
@@ -1843,24 +1860,30 @@ const CLAIMS = [
         return [
           {
             ok: false,
-            line: `  FAIL  the block handle's claim has no ${reading.missing} to read — the page never drew the handle beside a block`,
+            line: `  FAIL  the block rail's claim has no ${reading.missing} to read — the page never drew the rail beside a block`,
           },
         ];
       }
-      const { block, handle, viewport } = reading;
-      const clear = handle.right <= block.left || handle.left >= block.right;
-      const inside =
-        handle.left >= 0 &&
-        handle.top >= 0 &&
-        handle.right <= viewport.width &&
-        handle.bottom <= viewport.height &&
-        handle.width > 0 &&
-        handle.height > 0;
+      const { block, handle, plus, viewport } = reading;
+      const boxes = [
+        { box: plus, name: "在上方插入" },
+        { box: handle, name: "块手柄" },
+      ];
+      const clear = boxes.every(({ box }) => box.right <= block.left || box.left >= block.right);
+      const inside = boxes.every(
+        ({ box }) =>
+          box.left >= 0 &&
+          box.top >= 0 &&
+          box.right <= viewport.width &&
+          box.bottom <= viewport.height &&
+          box.width > 0 &&
+          box.height > 0,
+      );
       const ok = clear && inside;
       return [
         {
           ok,
-          line: `  ${ok ? "PASS" : "FAIL"}  the handle is ${clear ? "clear of" : "across"} the block it names and ${inside ? "inside" : "outside"} the viewport — handle ${handle.top}..${handle.bottom} x ${handle.left}..${handle.right}, block ${block.top}..${block.bottom} x ${block.left}..${block.right}, viewport ${viewport.width}x${viewport.height}`,
+          line: `  ${ok ? "PASS" : "FAIL"}  the rail is ${clear ? "clear of" : "across"} the block it names and ${inside ? "inside" : "outside"} the viewport — 在上方插入 ${plus.top}..${plus.bottom} x ${plus.left}..${plus.right}, 块手柄 ${handle.top}..${handle.bottom} x ${handle.left}..${handle.right}, block ${block.top}..${block.bottom} x ${block.left}..${block.right}, viewport ${viewport.width}x${viewport.height}`,
         },
       ];
     },
