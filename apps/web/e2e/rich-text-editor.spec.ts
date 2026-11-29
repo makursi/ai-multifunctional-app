@@ -1915,6 +1915,14 @@ test("Tab reaches 块手柄, and Enter or Space opens the menu", async ({ page }
   await page.keyboard.press("Escape");
   await expect(blockMenu(page)).toHaveCount(0);
 
+  // The menu's absence is not the state this step needs: Radix hands the focus back
+  // to the handle one frame after the popover unmounts, so pressing Space right after
+  // "the menu is gone" can land on `<body>` and do nothing (measured on #235: `<body>`
+  // at +0ms, the handle at +16ms). Waiting for the focus is the state transition; the
+  // absence was the wrong signal, and this is the site's own "wait for a transition,
+  // not for an absence" rule.
+  await expect(handle).toBeFocused();
+
   // Space is the other key user story 11 promises. A `<button>` reports Space as a
   // click on release, which is why this proves the menu's own toggle rather than a
   // key the component listens for.
