@@ -239,8 +239,10 @@ link-control/link-control.tsx            the link action's trigger, field, 应�
 image-insert/image-insert.tsx            插入图片: the button, the hidden file input it opens, and the block a menu's file belongs above
 image-panel/image-panel.tsx              the panel an image gets while selected: 替换, 替代文本, 删除, and the four width presets
 table-control/table-control.tsx          the 表格 button: the grid picker outside a table, the contextual row/column menu inside one
-block-handle/block-handle.tsx            the rail: 在上方插入 and 块手柄, the 块操作 menu with its actions, 转换为 submenu and 代码语言 form, the insert menu, the handle's placement and hover, and the drop line's div
-align-control/align-control.tsx          对齐: the one trigger, the three rows, and the value in force
+block-handle/block-handle.tsx            the rail: 在上方插入 and 块手柄, the 块操作 menu with its actions, its 转换为 column and 代码语言's form, the insert menu, the handle's placement and hover, and the drop line's div
+align-control/align-control.tsx          对齐: the align group's three rows as a "current value" menu, and the value in force
+value-menu/value-menu.tsx                the "current value" menu: the trigger that names the value in force, the rows with `aria-current`, the arrow-key walk and the one close rule — 块类型, 对齐, and the list 转换为 draws beside 块操作
+value-menu/menu-focus.ts                 the one walk through a menu's enabled rows, shared by the three value menus and the block rail's own two
 editor/execute.ts                        what each command does: one executor for all four surfaces, the table's seven, and the block's eight transactional operations plus 代码语言's setBlockLanguage
 editor/download.ts                       the one blob-and-anchor download: the two exports and 下载图片's own bytes
 editor/align-extension.ts                TextAlign configured for the two node types and three values, with its four key bindings removed

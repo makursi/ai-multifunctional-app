@@ -336,26 +336,100 @@ test("the block menu names the block and turns a paragraph into headings 1-6 and
    * the first three, so a level that names its block but does not convert it — or
    * converts it and leaves the trigger saying 正文 — has to be red here rather than
    * in the surface that draws it.
+   *
+   * The rows are `menuitem`s rather than plain buttons since #238: 块类型 is a
+   * "current value" menu like 对齐 and 转换为, and all three draw the same row
+   * (`value-menu/value-menu.tsx`).
    */
   for (const level of [1, 2, 3, 4, 5, 6] as const) {
     await bodyParagraph(page).click();
     await pressAt(page, blockTrigger(page));
-    await pressAt(page, page.getByRole("button", { name: `标题 ${level}`, exact: true }));
+    await pressAt(page, page.getByRole("menuitem", { name: `标题 ${level}`, exact: true }));
 
     await expect(canvas(page).locator(`h${level}`).filter({ hasText: "块测试。" })).toBeVisible();
     await expect(blockTrigger(page)).toHaveAttribute("aria-label", `块类型：标题 ${level}`);
 
     await pressAt(page, blockTrigger(page));
-    await pressAt(page, page.getByRole("button", { name: "正文", exact: true }));
+    await pressAt(page, page.getByRole("menuitem", { name: "正文", exact: true }));
 
     await expect(canvas(page).locator("p").filter({ hasText: "块测试。" })).toBeVisible();
     await expect(blockTrigger(page)).toHaveAttribute("aria-label", "块类型：正文");
   }
 });
 
+/**
+ * The toolbar's two "current value" menus — 块类型 and 对齐 — through the one
+ * component that draws them (#238).
+ *
+ * They used to close differently from 转换为, and that is the behaviour this case
+ * moves rather than preserves: both were Radix popovers that handed the focus back
+ * to their trigger on *every* close, so choosing a row pulled the caret out of the
+ * document and into the toolbar, while 转换为 already followed `rules.md`'s rule. Now
+ * all three share it — **a commit leaves the focus where the command put it, an
+ * outside press leaves it where the visitor put it, and Escape returns it to the
+ * trigger** — and they share the keys and the marker that came with being one
+ * surface: the first row takes the focus on open, the arrows walk the enabled rows,
+ * and `aria-current` marks the row in force and only that row.
+ *
+ * The rows are pressed at their coordinates like every other control in this file,
+ * because a menu row that is right and dead to the pointer is the failure this idiom
+ * exists to catch.
+ */
+test("the toolbar's current-value menus name their value, walk with the arrows and close by one rule", async ({
+  page,
+}) => {
+  await open(page);
+  await writeInBody(page, "当前值菜单。");
+
+  const surfaces = [
+    { first: "正文", label: "块类型", trigger: blockTrigger, walked: "标题 1" },
+    { first: "左", label: "对齐", trigger: alignTrigger, walked: "居中" },
+  ] as const;
+
+  for (const surface of surfaces) {
+    const trigger = surface.trigger(page);
+    const row = (label: string) => page.getByRole("menuitem", { name: label, exact: true });
+
+    await expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+    await expect(trigger).toHaveAttribute("aria-label", `${surface.label}：${surface.first}`);
+
+    // Escape: the first row takes the focus on open, the arrows walk the rows, and
+    // Escape is the one close that returns the focus to the trigger.
+    await pressAt(page, trigger);
+    await expect(row(surface.first)).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(row(surface.walked)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+
+    // An outside press is the visitor placing the focus themselves, so it is left
+    // where they put it: here, in the block they pressed.
+    await pressAt(page, trigger);
+    await expect(row(surface.first)).toBeFocused();
+    await pressAt(page, documentBlocks(page).nth(1));
+    await expect(row(surface.first)).toHaveCount(0);
+    await expect(editor(page)).toBeFocused();
+
+    // A commit is the command's: it focuses the editor, so the menu must not pull
+    // the focus back to the toolbar on the way out.
+    await pressAt(page, trigger);
+    await pressAt(page, row(surface.walked));
+    await expect(row(surface.walked)).toHaveCount(0);
+    await expect(editor(page)).toBeFocused();
+    await expect(trigger).toHaveAttribute("aria-label", `${surface.label}：${surface.walked}`);
+
+    // The row in force is the one the trigger now names, and it is the only one:
+    // the same contract 转换为's rows carry.
+    await pressAt(page, trigger);
+    await expect(row(surface.walked)).toHaveAttribute("aria-current", "true");
+    await expect(row(surface.first)).not.toHaveAttribute("aria-current", "true");
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+  }
+});
+
 test("a bulleted list nests, and a task item can be checked", async ({ page }) => {
   await open(page);
-
   await bodyParagraph(page).click();
   await pressAt(page, toolbarControl(page, "项目符号列表"));
   await page.keyboard.type("第一项");
@@ -3225,7 +3299,7 @@ test.describe("highlight and alignment (#230)", () => {
       expect(await block.getAttribute("style"), `heading ${level} starts from 左`).toBeNull();
 
       await pressAt(page, blockTrigger(page));
-      await pressAt(page, page.getByRole("button", { name: `标题 ${level}`, exact: true }));
+      await pressAt(page, page.getByRole("menuitem", { name: `标题 ${level}`, exact: true }));
       await expect(block).toHaveJSProperty("tagName", `H${level}`);
 
       await pressAt(page, trigger);
@@ -3251,7 +3325,7 @@ test.describe("highlight and alignment (#230)", () => {
     await open(page);
 
     await pressAt(page, blockTrigger(page));
-    await expect(page.locator('[data-slot="popover-content"]').getByRole("button")).toHaveText([
+    await expect(page.locator('[data-slot="popover-content"]').getByRole("menuitem")).toHaveText([
       "正文",
       "标题 1",
       "标题 2",
@@ -3368,15 +3442,15 @@ test.describe("headings 4-6 (#234)", () => {
 
     // `aria-current` on the level in force, and on nothing else: the trigger's
     // name alone would pass on a menu whose rows marked none of them.
-    await expect(page.getByRole("button", { name: "标题 4", exact: true })).toHaveAttribute(
+    await expect(page.getByRole("menuitem", { name: "标题 4", exact: true })).toHaveAttribute(
       "aria-current",
       "true",
     );
-    await expect(page.getByRole("button", { name: "正文", exact: true })).not.toHaveAttribute(
+    await expect(page.getByRole("menuitem", { name: "正文", exact: true })).not.toHaveAttribute(
       "aria-current",
       "true",
     );
-    await expect(page.getByRole("button", { name: "标题 3", exact: true })).not.toHaveAttribute(
+    await expect(page.getByRole("menuitem", { name: "标题 3", exact: true })).not.toHaveAttribute(
       "aria-current",
       "true",
     );

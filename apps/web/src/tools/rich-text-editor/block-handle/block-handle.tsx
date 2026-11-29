@@ -63,6 +63,8 @@ import { useBlockDrag } from "../hooks/use-block-drag/use-block-drag";
 import { useViewportReposition } from "../hooks/use-viewport-reposition/use-viewport-reposition";
 import { applySlashCommand } from "../slash-menu/apply-slash-command";
 import { SlashMenu, type SlashMenuHandle } from "../slash-menu/slash-menu";
+import { firstEnabledRow, stepMenuFocus } from "../value-menu/menu-focus";
+import { ValueMenuList } from "../value-menu/value-menu";
 
 /**
  * 块手柄 and 在上方插入: the two controls beside the block a visitor is acting on
@@ -112,6 +114,16 @@ import { SlashMenu, type SlashMenuHandle } from "../slash-menu/slash-menu";
  * map's: pressing it opens an interface, so there is no transaction to run until
  * 应用. The conversion rows run the table's own commands, moved into the named
  * block first (`runCommandOnBlock`).
+ *
+ * 转换为's twelve rows are the shared "current value" list (#238), not a fourth
+ * rendering of a menu: `value-menu/value-menu.tsx` draws the rows, marks the one in
+ * force with `aria-current` and walks them with the arrow keys, the way 块类型 and
+ * 对齐 do in their popovers. What stays here is what makes it a *submenu*: its
+ * trigger is this menu's 转换为 row, its column is this card's second column, and
+ * ArrowLeft (or Escape) closes it back into the parent rather than out of the menu.
+ * The focus rule is the popovers' rule — a commit leaves the focus where the command
+ * put it, an outside press leaves it where the visitor put it, and Escape returns it
+ * to the trigger, which here is the 转换为 row.
  *
  * A pointer drag is the same handle: a press that moves less than 4px is a click
  * that opens the menu, and a press that moves further is a drag. During the drag
@@ -278,7 +290,6 @@ export function BlockHandle({
   const insertOutsidePress = useRef(false);
   /** The 转换为 row, the submenu's trigger and the place a close-into-parent returns to. */
   const convertRow = useRef<HTMLButtonElement | null>(null);
-  const convertMenu = useRef<HTMLDivElement | null>(null);
   /** Whether the next submenu close is a close *into* the parent menu. */
   const convertReturn = useRef(false);
   /** The 代码语言 form's open state and its field (#237). */
@@ -438,19 +449,15 @@ export function BlockHandle({
   };
 
   /*
-   * The submenu's focus has one departure and one arrival (#235): opening it puts
-   * the keyboard in its first row, and closing it **into** the parent puts the
-   * keyboard back on 转换为. A close that is not into the parent — applying a row,
-   * pressing outside, or the root closing under it — leaves the focus where the
-   * operation or the visitor put it. That is the fourth path the three-way root
-   * rule did not have; `rules.md` records the answer.
+   * The submenu's focus has one departure and one arrival (#235). The arrival is the
+   * list's own (`value-menu/value-menu.tsx` focuses its first enabled row when it
+   * mounts, the same event the popover's content mounts on); the departure that comes
+   * back here is a close **into** the parent, which puts the keyboard back on
+   * 转换为. A close that is not into the parent — applying a row, pressing outside, or
+   * the root closing under it — leaves the focus where the operation or the visitor
+   * put it. That is the fourth path the three-way root rule did not have; `rules.md`
+   * records the answer.
    */
-  useEffect(() => {
-    if (!convertOpen) return;
-
-    if (convertMenu.current !== null) firstEnabledRow(convertMenu.current);
-  }, [convertOpen]);
-
   useEffect(() => {
     if (convertOpen || !convertReturn.current) return;
 
@@ -471,23 +478,11 @@ export function BlockHandle({
     }
 
     // Right opens the submenu from 转换为; on any other row it does nothing, so a
-    // visitor cannot fall out of the root menu by pressing it.
+    // visitor cannot fall out of the root menu by pressing it. The submenu's own
+    // keys — the arrows and ArrowLeft, the way back into this menu — are the list's.
     if (event.key === "ArrowRight" && document.activeElement === convertRow.current) {
       event.preventDefault();
       setConvertOpen(true);
-    }
-  };
-
-  const onConvertMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      stepMenuFocus(event.currentTarget, event.key === "ArrowDown" ? 1 : -1);
-      return;
-    }
-
-    if (event.key === "ArrowLeft") {
-      event.preventDefault();
-      closeConvert(true);
     }
   };
 
@@ -924,32 +919,29 @@ export function BlockHandle({
                 </div>
 
                 {convertOpen ? (
-                  <div
-                    aria-label={BLOCK_CONVERT_LABEL}
-                    className="ml-1 flex w-40 flex-col border-l border-border pl-1"
-                    onKeyDown={onConvertMenuKeyDown}
-                    ref={convertMenu}
-                    role="menu"
-                    tabIndex={-1}
-                  >
-                    {conversionCommands().map((command) => (
-                      <Button
-                        aria-current={menuBlock.type === command.id ? "true" : undefined}
-                        className="touch-target h-11 w-full justify-start gap-2 px-3 text-sm font-normal"
-                        key={command.id}
-                        onClick={() => convertBlockType(command.id)}
-                        role="menuitem"
-                        variant="ghost"
-                      >
-                        <span
-                          aria-hidden
-                          className={`icon ${command.icon} ${
-                            menuBlock.type === command.id ? "" : "invisible"
-                          }`}
-                        />
-                        {command.label}
-                      </Button>
-                    ))}
+                  /*
+                   * The twelve rows are the shared "current value" list
+                   * (`value-menu/value-menu.tsx`, #238), drawn as this card's second
+                   * column: a submenu's trigger is a row of 块操作 and its list is a
+                   * column of 块操作's own card, so the placement and the layer stay
+                   * here while the rows, the `aria-current` marker and the arrow walk
+                   * are the same ones 块类型 and 对齐 use. ArrowLeft is the one key the
+                   * popovers do not have — it closes this list back into the parent
+                   * menu, the submenu's single departure (#235).
+                   */
+                  <div className="ml-1 w-40 border-l border-border pl-1">
+                    <ValueMenuList
+                      label={BLOCK_CONVERT_LABEL}
+                      onExit={() => closeConvert(true)}
+                      onSelect={convertBlockType}
+                      rows={conversionCommands().map((command) => ({
+                        active: menuBlock.type === command.id,
+                        icon: command.icon,
+                        id: command.id,
+                        label: command.label,
+                        reason: null,
+                      }))}
+                    />
                   </div>
                 ) : null}
               </div>
@@ -997,39 +989,4 @@ function snapshotMenuBlock(editor: Editor, pos: number): MenuBlock | null {
     pos,
     type: blockTypeCommand(found.node),
   };
-}
-
-/** Focus the menu's first row that can be pressed, for the keyboard that opened it. */
-function firstEnabledRow(content: HTMLElement): void {
-  content.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
-}
-
-/** The enabled rows of one menu, in the order they are drawn. */
-function enabledMenuItems(menu: HTMLElement): HTMLElement[] {
-  return [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')];
-}
-
-/**
- * Move the focus one row through a menu, wrapping at the ends.
- *
- * The two menus in 块操作 keep no Tab trap (every row is a real button), so the
- * arrows are the pointerless way through the list; the wrap is the slash menu's
- * own behaviour, so the two menus move the same way. A row that is disabled is
- * not in the list at all, which is what makes the skips right at the two ends of
- * the document.
- */
-function stepMenuFocus(menu: HTMLElement, direction: 1 | -1): void {
-  const items = enabledMenuItems(menu);
-  if (items.length === 0) return;
-
-  const active = document.activeElement;
-  const index = active instanceof HTMLElement ? items.indexOf(active) : -1;
-  const next =
-    index < 0
-      ? direction === 1
-        ? 0
-        : items.length - 1
-      : (index + direction + items.length) % items.length;
-
-  items[next]?.focus();
 }

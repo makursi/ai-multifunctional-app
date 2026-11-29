@@ -215,12 +215,15 @@ export function alignTrigger(page: Page): Locator {
  *
  * Scoped to the popover's own content because 左 / 居中 / 右 are short names that a
  * document's words could otherwise satisfy: the row is a control of that popover,
- * and the claim is about the row rather than about any button on the page.
+ * and the claim is about the row rather than about any button on the page. It is a
+ * `menuitem` rather than a `button` because 对齐 is a "current value" menu like
+ * 块类型 and 转换为 (`value-menu/value-menu.tsx`, #238), and every row of the three
+ * is a menu item.
  */
 export function alignRow(page: Page, label: string): Locator {
   return page
     .locator('[data-slot="popover-content"]')
-    .getByRole("button", { name: label, exact: true });
+    .getByRole("menuitem", { name: label, exact: true });
 }
 
 /**
