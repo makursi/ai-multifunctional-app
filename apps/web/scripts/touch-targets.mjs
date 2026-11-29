@@ -399,6 +399,32 @@ const PAGES = [
      * the value in force (`对齐：<当前>`, the stable prefix is declared for the same
      * reason `块类型` is). The alignment rows themselves live in that popover, so
      * they are transient like the block menu's rows and the gate presses them.
+     *
+     * #238 row 3 is the file menu: its four rows are transient too, and they were
+     * the one cluster of controls this Instrument could not see at all — every other
+     * transient surface has a gate that presses it, and nothing pressed these. They
+     * still are not declared: `controls` is the page as it loads, and a name that
+     * cannot be found there is a failure. `files` is the hook that reaches them —
+     * press 文件, wait for the menu the trigger reports, read the four rows by name,
+     * close it — and the reading is part of `hit-areas`, so every pass at every width
+     * measures them like the controls they are (#238 row 3).
+     *
+     * #238 row 4 is the reading measure: the number 720px in the product document
+     * had never been read against the site's 960px column. `reading` names the
+     * column, the canvas card and the editable area inside it, and `reading-measure`
+     * reads all three boxes at every width so the report prints where the text
+     * really sits (the card's own `p-5` inset and 1px hairline, plus the block-handle
+     * rail's 52px left inset below 856px, are part of the reading rather than noise).
+     * It needs no state of its own: the card is on the page from the editor's first
+     * paint.
+     *
+     * #238 row 1's review is the value menus' shared width: 对齐's popover grew from
+     * 144px to 176px to match 块类型's, and `values` names the two popover triggers
+     * and their menus so `value-menu-width` can open both, read their widths and the
+     * rows' widths, and read the widest row of all three (转换为, the third menu, is
+     * reached through `block`). The 3-, 7- and 12-row menus that gained a `max-h`
+     * that could never scroll are the same review: the two popovers have none now,
+     * and the twelve rows still scroll inside 块操作's own card.
      */
     controls: [
       "切换到",
@@ -437,10 +463,26 @@ const PAGES = [
       plus: '[aria-label="在上方插入"]',
       submenu: '[role="menu"][aria-label="转换为"]',
     },
+    files: {
+      // The four rows, in the order the menu draws them. A popover button carries no
+      // `role="menuitem"`, so a row is selected by this name and nothing else.
+      rows: ["导入", "导出 Markdown", "导出 HTML", "清空"],
+      trigger: '[aria-label="文件"]',
+    },
     image: {
       input: '[aria-label="插入图片"] + input[type=file]',
       panel: '[aria-label="图片操作"]',
       picture: '[data-slot="rich-text-canvas"] img',
+    },
+    reading: {
+      // The site's own content column, the canvas card inside it, and the editable
+      // area inside the card (#238 row 4). The editable area is named by the
+      // editor's own accessible name (`EDITOR_LABEL`), not by ProseMirror's class:
+      // the class belongs to the editor library, and this Instrument reads the
+      // site's declarations (see the `reading-measure` claim).
+      card: '[data-slot="rich-text-canvas"]',
+      column: '[data-slot="tool-page"]',
+      editable: '[aria-label="文档内容"]',
     },
     scrolling: {
       end: '[aria-label="文件"]',
@@ -449,6 +491,21 @@ const PAGES = [
     selection: {
       block: '[data-slot="rich-text-canvas"] h1',
       toolbar: '[aria-label="选中文本的格式"]',
+    },
+    values: {
+      // #238 row 1's shared width: the two popover value menus — 块类型 (seven rows)
+      // and 对齐 (three). The selectors are the triggers' stable name prefixes and
+      // the menus' own names. 转换为 is the third value menu and is read through the
+      // `block` hook instead: it is a column of 块操作's card rather than a popover,
+      // so its width belongs to that card's geometry, not to the popover's.
+      align: {
+        menu: '[role="menu"][aria-label="对齐"]',
+        trigger: '[aria-label^="对齐："]',
+      },
+      blockType: {
+        menu: '[role="menu"][aria-label="块类型"]',
+        trigger: '[aria-label^="块类型："]',
+      },
     },
   },
 ];
@@ -472,8 +529,22 @@ const FIXTURE = fileURLToPath(
  */
 const LABEL = `(el) => (el.getAttribute('aria-label') || el.innerText || '').replace(/\\s+/g, ' ').trim()`;
 
-const MEASURE = `(() => {
-  const label = ${LABEL};
+/**
+ * How one control is read: does this pixel answer for it, how far does its own
+ * answer reach from its centre, and what does it draw and declare.
+ *
+ * Shared as source because two expressions want the same reading — the page's own
+ * sweep (`MEASURE`) and the file menu's rows (`FILE_MENU`, #238 row 3), which are
+ * controls the sweep cannot reach because they only exist while the menu is open.
+ * A second copy of this arithmetic is the drift this file exists to prevent, so
+ * the walk lives here once and both expressions are built from it.
+ *
+ * It reads nothing about how the control arrived: the caller decides that. `MEASURE`
+ * lands each control on whole pixels first (see its comment); the file menu's rows
+ * cannot be landed one by one because the popover is fixed under the viewport, so
+ * its hook lands the *trigger* before it opens the menu (see `FILE_MENU`).
+ */
+const WALK = `
   const hits = (el, x, y) => {
     const hit = document.elementFromPoint(x, y);
     return Boolean(hit) && (hit === el || el.contains(hit));
@@ -499,23 +570,14 @@ const MEASURE = `(() => {
     }
     return 2 * offset + 1;
   };
-  const controls = [...document.querySelectorAll('.touch-target')].map((el) => {
-    el.scrollIntoView({ block: 'center' });
-    // Land the control on whole pixels before measuring it. Where a row's top falls
-    // is a fraction — an aspect-ratio pane above it decides that height, and the
-    // scroll offset adds its own — while the walk answers in whole pixels. Without
-    // this, the same 44px control measures differently from one visit to the next:
-    // the cover generator's tab row read 43 on one pass and 41 on the next, with
-    // nothing on the page different but the scroll position (#91).
-    const before = el.getBoundingClientRect();
-    window.scrollBy(0, before.top - Math.round(before.top));
+  const read = (el) => {
     const rect = el.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     const after = getComputedStyle(el, '::after');
     const name = label(el);
     // A disabled control is not hit-testable *by construction* in the incoming layer
-    // (its disabled variant sets pointer-events to none), so the walk below would read
+    // (its disabled variant sets pointer-events to none), so the walk would read
     // 1x1 off a box that is 44px tall and report a control nobody can reach as a
     // control that is too small. It is reported rather than walked, and the claim says
     // so out loud instead of leaving it out of the list (#130, first seen on the font
@@ -531,12 +593,109 @@ const MEASURE = `(() => {
       x: disabled ? 0 : span(el, cx, cy, 'x'),
       y: disabled ? 0 : span(el, cx, cy, 'y'),
     };
+  };
+`;
+
+const MEASURE = `(() => {
+  const label = ${LABEL};
+${WALK}
+  const controls = [...document.querySelectorAll('.touch-target')].map((el) => {
+    el.scrollIntoView({ block: 'center' });
+    // Land the control on whole pixels before measuring it. Where a row's top falls
+    // is a fraction — an aspect-ratio pane above it decides that height, and the
+    // scroll offset adds its own — while the walk answers in whole pixels. Without
+    // this, the same 44px control measures differently from one visit to the next:
+    // the cover generator's tab row read 43 on one pass and 41 on the next, with
+    // nothing on the page different but the scroll position (#91).
+    const before = el.getBoundingClientRect();
+    window.scrollBy(0, before.top - Math.round(before.top));
+    return read(el);
   });
   return JSON.stringify({
     controls,
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   });
 })()`;
+
+/**
+ * The file menu's four rows, read while the menu is open (#238 row 3).
+ *
+ * They exist only while the menu is open, so nothing that runs on the page as it
+ * loads can see them — which is why they are not in the page's `controls` list (that
+ * list is the page as it loads, and a declared name that cannot be found in the
+ * state the page is driven to is a failure). The hook beside this expression reaches
+ * the state the way a visitor does — press 文件, wait for the menu, read, close —
+ * and this is the reading taken in it.
+ *
+ * The menu is found through the page's own wiring rather than through a class or a
+ * guessed id: the trigger says whether it is open (`aria-expanded`) and names the
+ * content it controls (`aria-controls`). A row is selected by name, because a
+ * popover button is a plain button — it carries no `role="menuitem"` to select by —
+ * and the names live in the page declaration, where every other required name is.
+ *
+ * The whole-pixel landing `MEASURE` does cannot happen on a row: a popover is fixed
+ * to the viewport, so scrolling the page under it moves everything except the rows.
+ * It happens on the trigger instead, before the menu exists (`measureFileMenu`), and
+ * then the rows are laid out from whole pixels like every other control this
+ * Instrument walks.
+ */
+const FILE_MENU = (files) => {
+  const expression = `(() => {
+  const label = ${LABEL};
+${WALK}
+  const trigger = document.querySelector(${JSON.stringify(files.trigger)});
+  if (trigger === null) return JSON.stringify({ missing: '文件' });
+  if (trigger.getAttribute('aria-expanded') !== 'true') return JSON.stringify({ open: false });
+  const id = trigger.getAttribute('aria-controls');
+  const menu = id === null ? null : document.getElementById(id);
+  if (menu === null) return JSON.stringify({ open: false });
+  return JSON.stringify({
+    controls: [...menu.querySelectorAll('.touch-target')].map(read),
+    open: true,
+  });
+})()`;
+  assertNoDanglingInterpolation("FILE_MENU", expression);
+  return expression;
+};
+
+/**
+ * One value menu's width, its rows' widths, and whether any row's label is cut
+ * (#238 row 1 review).
+ *
+ * The three value menus — 块类型's seven rows, 对齐's three and 转换为's twelve — are
+ * one component (`value-menu/value-menu.tsx`), so their rows are `w-full` and one
+ * width inside each menu. Two of them are popovers (块类型 and 对齐) and share one
+ * menu width; the third is 块操作's second column, whose width comes from that card's
+ * own geometry. This reads the width of the `role="menu"` list and each row's width,
+ * and the label's own scroll width, because `truncate` is what would hide a row too
+ * long for its column: a clipped label is a row the width no longer holds.
+ *
+ * No backticks in here: the expression is itself a template literal (#108).
+ */
+const VALUE_MENU = (menu) => {
+  const expression = `(() => {
+  const el = document.querySelector(${JSON.stringify(menu)});
+  if (el === null) return JSON.stringify({ missing: ${JSON.stringify(menu)} });
+  const round = (value) => Math.round(value * 100) / 100;
+  const popover = el.closest('[data-slot="popover-content"]');
+  const rows = [...el.querySelectorAll('[role="menuitem"]')].map((row) => {
+    const label = row.querySelector('span.truncate');
+    return {
+      clipped: label !== null && label.scrollWidth > label.clientWidth + 1,
+      label: (row.innerText || '').replace(/\\s+/g, ' ').trim(),
+      labelWidth: label === null ? null : round(label.scrollWidth),
+      width: round(row.getBoundingClientRect().width),
+    };
+  });
+  return JSON.stringify({
+    popover: popover === null ? null : round(popover.getBoundingClientRect().width),
+    rows,
+    width: round(el.getBoundingClientRect().width),
+  });
+})()`;
+  assertNoDanglingInterpolation("VALUE_MENU", expression);
+  return expression;
+};
 
 /**
  * What the page's declared selectors match, and whether each match carries the
@@ -610,12 +769,12 @@ const readPresence = (presence) => {
  * A guard over an emitter, so the mistake that shipped once cannot ship twice: after
  * interpolation, the page-side source must contain no `${` at all.
  *
- * Called by the two emitters that interpolate — `readCarriers` and `readPresence` —
- * at the moment they build their expression, which is when the mistake would be made.
- * That is *not* "at load": `MEASURE`, `LAYOUT` and `STICKY` interpolate only
- * `LABEL`, which is itself a literal, so they cannot carry a dangling one and are not
- * wired to this. The cost is that a mistyped emitter is caught when a claim first
- * reads it, not before the browser is asked for.
+ * Called by the emitters that interpolate — `readCarriers`, `readPresence` and
+ * `FILE_MENU` — at the moment they build their expression, which is when the mistake
+ * would be made. That is *not* "at load": `MEASURE`, `LAYOUT` and `STICKY`
+ * interpolate only `LABEL`, which is itself a literal, so they cannot carry a
+ * dangling one and are not wired to this. The cost is that a mistyped emitter is
+ * caught when a claim first reads it, not before the browser is asked for.
  */
 function assertNoDanglingInterpolation(name, source) {
   if (source.includes("${")) {
@@ -980,6 +1139,65 @@ const TOOLBAR_SCROLL = (scrolling) => `(() => {
 })()`;
 
 assertNoDanglingInterpolation("TOOLBAR_SCROLL", TOOLBAR_SCROLL({ end: "", region: "" }));
+
+/**
+ * The canvas's reading measure, the card that carries it, and the site column it
+ * is set in (#238 row 4).
+ *
+ * The product document's number is 720px and the canvas is the card that carries
+ * `max-w-[720px]`. What the words are set in is the card's *content* box, which is
+ * narrower than that number by the card's own `p-5` inset and 1px hairline (42px:
+ * 20 + 20 + 1 + 1), and by the block-handle rail's 52px left inset where the rail
+ * lives inside the card instead of the page gutter (74px in the inset home: 52 +
+ * 20 + 1 + 1). This reads the three boxes the comparison needs — the column's
+ * content box, the card's border box and its content box, and the editable area —
+ * and reads the insets rather than assuming them, so the printed line says where
+ * the difference between 720 and the text comes from.
+ *
+ * `contentWidth` is the box width minus padding and border on the same expression's
+ * own arithmetic, so the column and the card are measured the same way: a box
+ * `rect.width` minus its insets. `layout` is the document's layout width, the width
+ * the column can be at most (`documentElement.clientWidth`), which is what makes
+ * the column's own 960 a read number rather than an assumed one — a viewport narrower
+ * than the column, or a scrollbar the platform keeps, is part of the reading.
+ *
+ * No backticks in here: the expression is itself a template literal (#108).
+ */
+const READING_MEASURE = (reading) => {
+  const expression = `(() => {
+  const box = (el) => {
+    const rect = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    const insetLeft = parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
+    const insetRight = parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth);
+    const round = (value) => Math.round(value * 100) / 100;
+    return {
+      contentLeft: round(rect.left + insetLeft),
+      contentWidth: round(rect.width - insetLeft - insetRight),
+      hairlineLeft: parseFloat(style.borderLeftWidth),
+      hairlineRight: parseFloat(style.borderRightWidth),
+      insetLeft: parseFloat(style.paddingLeft),
+      insetRight: parseFloat(style.paddingRight),
+      left: round(rect.left),
+      width: round(rect.width),
+    };
+  };
+  const column = document.querySelector(${JSON.stringify(reading.column)});
+  if (column === null) return JSON.stringify({ missing: "the content column" });
+  const card = document.querySelector(${JSON.stringify(reading.card)});
+  if (card === null) return JSON.stringify({ missing: "the canvas card" });
+  const editable = card.querySelector(${JSON.stringify(reading.editable)});
+  if (editable === null) return JSON.stringify({ missing: "the editable area" });
+  return JSON.stringify({
+    card: box(card),
+    column: box(column),
+    editable: { width: Math.round(editable.getBoundingClientRect().width * 100) / 100 },
+    layout: document.documentElement.clientWidth,
+  });
+})()`;
+  assertNoDanglingInterpolation("READING_MEASURE", expression);
+  return expression;
+};
 
 /** A check's whole output is its result, which is the one place a console is right. */
 function report(line) {
@@ -1399,6 +1617,172 @@ async function measureBlockMenuOverflow(client, block) {
 }
 
 /**
+ * Open the file menu, read its four rows, and close it again (#238 row 3).
+ *
+ * The rows exist only while the menu is open, so the state is reached the way a
+ * visitor reaches it: the page's own 文件 trigger is pressed, the menu is waited for
+ * by the state the trigger reports (`FILE_MENU`'s `aria-expanded` and the content it
+ * names — a state, not a timeout), the rows are read with the same walk every other
+ * control is read with, and the trigger is pressed again.
+ *
+ * The page is scrolled to the top first and put back afterwards. The toolbar sits at
+ * the top of the page and the popover is anchored to it, while the hit-area walk that
+ * ran before this hook left the page scrolled to the last control it measured;
+ * putting the scroll back is part of closing it, because a hook that left the page
+ * somewhere else would move every reading taken after it.
+ *
+ * The trigger is landed on whole pixels before the press — the landing `MEASURE`
+ * gives every control it walks (#91), done here because on the rows themselves it
+ * is impossible: the popover is fixed to the viewport, so scrolling the page under
+ * it moves everything except the rows. A row laid out from a fractional popover top
+ * reads 42 for a 44px row, and the fix for that is not a lower floor but a whole
+ * anchor (the review of #238's row 3).
+ *
+ * `missing` is what did not arrive: a declaration that cannot reach its own state is
+ * a failure, not silence. Whatever the press did leave open is closed again before
+ * either answer is returned — the close is the press that opened it, not a class or a
+ * sleep.
+ */
+async function measureFileMenu(client, files) {
+  const scroll = await client.evaluate("window.scrollY");
+  await client.evaluate("window.scrollTo(0, 0)");
+
+  const opened = await client.evaluate(`(() => {
+    const trigger = document.querySelector(${JSON.stringify(files.trigger)});
+    if (trigger === null) return false;
+    // The whole-pixel landing: the popover's top is this box's bottom plus its own
+    // offset, so an anchor on whole pixels is a menu whose rows are on whole pixels.
+    const top = trigger.getBoundingClientRect().top;
+    window.scrollBy(0, top - Math.round(top));
+    trigger.click();
+    return true;
+  })()`);
+
+  if (opened !== true) {
+    await client.evaluate(`window.scrollTo(0, ${scroll})`);
+    return { missing: "文件" };
+  }
+
+  // The menu arrives with the layer's entrance animation, and a width or a box read
+  // while it is still scaling is not the box the visitor ends up with: the same
+  // "a reading is taken after the page stops changing" every navigation gets
+  // (`docs/design/instruments.md`), applied to the state this hook creates.
+  await client.settle();
+
+  let read = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    read = JSON.parse(await client.evaluate(FILE_MENU(files)));
+    if (read.missing !== undefined || read.open === true) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+
+  // The menu's own content leaving the DOM is the close, and the second press is
+  // what closes it. A press that opened nothing leaves nothing to close, so the
+  // press is only made when a popover really is up — which also puts back a menu
+  // this reading could not name but the page did open.
+  const open = `document.querySelectorAll('[data-slot="popover-content"]').length > 0`;
+  if ((await client.evaluate(open)) === true) {
+    await clickOnce(client, files.trigger);
+    for (let attempt = 0; attempt < 20; attempt++) {
+      if ((await client.evaluate(open)) !== true) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+
+  await client.evaluate(`window.scrollTo(0, ${scroll})`);
+  return read.open === true ? read : { missing: read.missing ?? "文件菜单" };
+}
+
+/**
+ * The three value menus' widths, read by opening each one (#238 row 1 review).
+ *
+ * The two popovers are pressed by their own triggers and their `role="menu"` lists
+ * are read; 转换为 is reached the way a visitor reaches it — the handle, then the
+ * menu's 转换为 row — because it lives in that menu's card. Each state is waited for
+ * by the element it names and settled before it is measured, and each menu is closed
+ * again by the press that opened it, so the claim after this one reads the page it
+ * expects.
+ *
+ * `missing` names what did not arrive: a declaration that cannot reach its own state
+ * is a failure, not silence.
+ */
+async function measureValueMenus(client, page) {
+  const menus = [];
+
+  for (const surface of [page.values.blockType, page.values.align]) {
+    if ((await clickOnce(client, surface.trigger)) !== true) return { missing: surface.trigger };
+    await waitForElement(client, surface.menu);
+
+    const open =
+      (await client.evaluate(
+        `document.querySelector(${JSON.stringify(surface.menu)}) !== null`,
+      )) === true;
+    if (!open) return { missing: surface.menu };
+
+    await client.settle();
+    menus.push(JSON.parse(await client.evaluate(VALUE_MENU(surface.menu))));
+
+    await clickOnce(client, surface.trigger);
+    await waitForGone(client, surface.menu);
+  }
+
+  const block = page.block;
+  if (block === undefined) return { missing: "块操作" };
+
+  if ((await clickOnce(client, block.handle)) !== true) return { missing: "块手柄" };
+  await waitForElement(client, block.menu);
+
+  if ((await clickOnce(client, block.convert)) !== true) {
+    await clickOnce(client, block.handle);
+    return { missing: "转换为" };
+  }
+  await waitForElement(client, block.submenu);
+
+  const submenu = await client.evaluate(
+    `document.querySelector(${JSON.stringify(block.submenu)}) !== null`,
+  );
+  if (submenu !== true) {
+    await clickOnce(client, block.handle);
+    return { missing: "转换为" };
+  }
+
+  await client.settle();
+  menus.push(JSON.parse(await client.evaluate(VALUE_MENU(block.submenu))));
+
+  await clickOnce(client, block.handle);
+  await waitForGone(client, block.menu);
+
+  return { align: menus[1], blockType: menus[0], convert: menus[2] };
+}
+
+/**
+ * One control's line, which is the whole of what `hit-areas` says about it: the box
+ * it draws, the overlay it declares, and the area a pointer really answers on.
+ *
+ * Shared by the page's own controls and the file menu's rows (#238 row 3), because a
+ * row is reported as the control it is — the same line, the same floor, the same
+ * reading.
+ */
+function hitAreaLine(control) {
+  // A disabled control is left in the report by name rather than measured: the
+  // incoming layer gives it `pointer-events: none`, so no pointer can reach it
+  // and there is no hit area to require. The class is still required of it by
+  // the carriers above, so this is a recorded exception rather than a control
+  // outside the Instrument's sight (#130).
+  if (control.disabled === true) {
+    return {
+      ok: true,
+      line: `  SKIP  ${control.control} — disabled, so no pointer can reach it; drawn ${control.drawn}`,
+    };
+  }
+  const ok = control.x >= MIN && control.y >= MIN;
+  return {
+    ok,
+    line: `  ${ok ? "PASS" : "FAIL"}  ${control.control} — drawn ${control.drawn}, declared ::after ${control.declared}, hit-testable ${control.x}x${control.y}`,
+  };
+}
+
+/**
  * The claims, in the order the report reads them.
  *
  * Each one is a named unit: `read` takes its reading off the page, `judge` is the
@@ -1600,30 +1984,190 @@ const CLAIMS = [
     },
   },
   {
+    name: "reading-measure",
+    about:
+      "the canvas's text is set in a measure no wider than the declared 720px, inside the site's 960px column",
+    falsification: { injection: true },
+    per: "page",
+    // Read as the page loads: the card and the column are there from the editor's
+    // first paint, so this claim needs no state of its own (#238 row 4).
+    only: (ctx) => ctx.page.reading !== undefined,
+    read: (ctx) => ctx.read("reading", READING_MEASURE(ctx.page.reading)),
+    judge: (reading) => {
+      if (reading.missing !== undefined) {
+        return [
+          {
+            ok: false,
+            line: `  FAIL  the reading measure has no ${reading.missing} to read — the page never drew the canvas this claim is about`,
+          },
+        ];
+      }
+      const { card, column, editable, layout } = reading;
+      // The product document's number, and the site column's own. Both are read
+      // against the page rather than taken as given: 720 is the card's declared
+      // ceiling, 960 the column's, and the text sits inside the card's inset.
+      const declared = 720;
+      const columnDeclared = 960;
+      const textInside = editable.width <= declared + 1;
+      const cardInside = card.width <= declared + 1;
+      // The editable area is exactly the card's content box, so the difference
+      // between the two numbers is the card's inset and hairline — the p-5 is part
+      // of the answer, not noise (#238 row 4).
+      const contentBox = Math.abs(editable.width - card.contentWidth) <= 1;
+      // The column is the shell's 960px column (`apps/web/docs/design/layout.md`),
+      // capped by the layout width on a narrow viewport: a column that is not that
+      // number is a shell change this claim is the one to notice.
+      const columnWell = Math.abs(column.width - Math.min(columnDeclared, layout)) <= 1;
+      const inside =
+        card.left >= column.contentLeft - 1 &&
+        card.left + card.width <= column.contentLeft + column.contentWidth + 1;
+      // The gap on either side of the card inside the column's content box: `mx-auto`
+      // is what keeps the measure in the middle of the column at every width.
+      const gapLeft = card.left - column.contentLeft;
+      const gapRight = column.contentLeft + column.contentWidth - card.left - card.width;
+      const centred = Math.abs(gapLeft - gapRight) <= 1;
+      const problems = [
+        textInside ? null : `the text measure is past the declared ${declared}px`,
+        cardInside ? null : `the card is past the declared ${declared}px`,
+        contentBox ? null : "the editable area is not the card's content box",
+        columnWell ? null : `the column is not min(${columnDeclared}, ${layout})`,
+        inside ? null : "the card is outside the column's content box",
+        centred ? null : "the card is not centred in the column",
+      ].filter((problem) => problem !== null);
+      const ok = problems.length === 0;
+      return [
+        {
+          ok,
+          line: `  ${ok ? "PASS" : "FAIL"}  the canvas's text is set in ${editable.width}px of a ${card.width}px card inside the column's ${column.contentWidth}px content box — card inset ${card.insetLeft}+${card.insetRight}, hairline ${card.hairlineLeft}+${card.hairlineRight}; the declared measure is ${declared} and the column ${columnDeclared} with px-4${
+            ok ? "" : ` — ${problems.join("; ")}`
+          }`,
+        },
+      ];
+    },
+  },
+  {
+    name: "value-menu-width",
+    about:
+      "the three value menus draw one row width, the two popovers one menu width, and the widest row of the three is drawn whole",
+    falsification: { injection: true },
+    per: "page",
+    // 块类型 and 对齐 are popovers (their triggers are always on the toolbar); 转换为
+    // is 块操作's second column, so this claim reaches it through the same page
+    // declaration `block-handle-clearance` uses (#238 row 1 review). The caret is put
+    // in the first block first, because the handle names the caret's block and only a
+    // convertible block has 转换为: the claims that ran before this one may have left
+    // an image selected.
+    only: (ctx) => ctx.page.values !== undefined,
+    prepare: async (ctx) => {
+      await caretInFirstBlock(ctx.client, ctx.page.block);
+    },
+    read: async (ctx) => {
+      const scroll = await ctx.client.evaluate("window.scrollY");
+      await ctx.client.evaluate("window.scrollTo(0, 0)");
+      const reading = await measureValueMenus(ctx.client, ctx.page);
+      await ctx.client.evaluate(`window.scrollTo(0, ${scroll})`);
+      return reading;
+    },
+    judge: (reading) => {
+      if (reading.missing !== undefined) {
+        return [
+          {
+            ok: false,
+            line: `  FAIL  the value menus have no ${reading.missing} to read — the page never opened the menu this claim is about`,
+          },
+        ];
+      }
+
+      const { align, blockType, convert } = reading;
+      const menus = [blockType, align, convert];
+      // The two popovers are the same surface with the same width; row 1 of #238
+      // made 对齐's 144px popover 176px to match 块类型's.
+      const shared =
+        Math.abs((blockType.popover ?? 0) - (align.popover ?? 0)) <= 1 &&
+        blockType.popover !== null &&
+        align.popover !== null;
+      // A row is `w-full`, so every row of a menu is that menu's width. One row that
+      // lost it is a ragged menu, which the component exists to prevent.
+      const ragged = menus.flatMap((menu) =>
+        menu.rows
+          .filter((row) => Math.abs(row.width - menu.width) > 1)
+          .map((row) => `${row.label} ${row.width}/${menu.width}`),
+      );
+      // `truncate` is the only way a row hides its words: a label whose scroll width
+      // is past its box is a row the shared width no longer holds.
+      const cut = menus.flatMap((menu) =>
+        menu.rows.filter((row) => row.clipped).map((row) => row.label),
+      );
+      const widest = menus
+        .flatMap((menu) => menu.rows)
+        .reduce((a, b) => ((b.labelWidth ?? 0) > (a.labelWidth ?? 0) ? b : a));
+      const holds = menus.every((menu) => menu.width >= (widest.labelWidth ?? 0) - 1);
+
+      const problems = [
+        shared
+          ? null
+          : `the two popover menus are not one width — 块类型 ${blockType.popover}px, 对齐 ${align.popover}px`,
+        ragged.length === 0 ? null : `rows that do not fill their menu: ${ragged.join(", ")}`,
+        cut.length === 0 ? null : `rows whose label is cut: ${cut.join(", ")}`,
+        holds
+          ? null
+          : `the widest row needs ${widest.labelWidth}px and one of the menus is narrower`,
+      ].filter((problem) => problem !== null);
+      const ok = problems.length === 0;
+
+      return [
+        {
+          ok,
+          line: `  ${ok ? "PASS" : "FAIL"}  the two popover value menus are one width — 块类型 ${blockType.popover}px, 对齐 ${align.popover}px, each list ${blockType.width}px and ${align.width}px — every row fills its own menu, and the widest of the three (${widest.label}, ${widest.labelWidth}px) is drawn whole in all of them; 转换为's column is ${convert.width}px by 块操作's card geometry${
+            ok ? "" : ` — ${problems.join("; ")}`
+          }`,
+        },
+      ];
+    },
+  },
+  {
     name: "hit-areas",
     about: `every .touch-target control answers at ${MIN}+ on both axes`,
     falsification: { injection: true },
     per: "section",
-    read: (ctx) => ctx.read("measure", MEASURE),
-    judge: (measured) =>
-      measured.controls.map((control) => {
-        // A disabled control is left in the report by name rather than measured: the
-        // incoming layer gives it `pointer-events: none`, so no pointer can reach it
-        // and there is no hit area to require. The class is still required of it by
-        // the carriers above, so this is a recorded exception rather than a control
-        // outside the Instrument's sight (#130).
-        if (control.disabled === true) {
-          return {
-            ok: true,
-            line: `  SKIP  ${control.control} — disabled, so no pointer can reach it; drawn ${control.drawn}`,
-          };
-        }
-        const ok = control.x >= MIN && control.y >= MIN;
-        return {
-          ok,
-          line: `  ${ok ? "PASS" : "FAIL"}  ${control.control} — drawn ${control.drawn}, declared ::after ${control.declared}, hit-testable ${control.x}x${control.y}`,
-        };
-      }),
+    // The page's own list is the reading. A page that declares a file menu is read
+    // once more with that menu open, because its four rows are `.touch-target`
+    // controls the page as it loads cannot show (#238 row 3) — and the rows are read
+    // after the list, never instead of it: opening the menu changes the page, and the
+    // list is a reading of the page this claim was handed.
+    read: async (ctx) => {
+      const measured = await ctx.read("measure", MEASURE);
+      if (ctx.page.files === undefined) return measured;
+
+      return { ...measured, fileMenu: await measureFileMenu(ctx.client, ctx.page.files) };
+    },
+    judge: (measured, ctx) => {
+      const lines = measured.controls.map(hitAreaLine);
+      if (measured.fileMenu === undefined) return lines;
+
+      const menu = measured.fileMenu;
+      if (menu.missing !== undefined) {
+        return [
+          ...lines,
+          {
+            ok: false,
+            line: `  FAIL  the file menu's four rows could not be read — ${
+              menu.missing === "文件" ? "文件 is not on the page" : "文件 did not open it"
+            }`,
+          },
+        ];
+      }
+
+      return [
+        ...lines,
+        ...ctx.page.files.rows.map((name) => {
+          const row = menu.controls.find((control) => control.label === name);
+          return row === undefined
+            ? { ok: false, line: `  FAIL  button "${name}" — no such row in the open file menu` }
+            : hitAreaLine(row);
+        }),
+      ];
+    },
   },
   {
     name: "drop-zone-pointer",
@@ -2353,6 +2897,69 @@ const FALSIFY = [
     value: "visible",
   },
   {
+    case: { height: 900, width: 390 },
+    claim: "hit-areas",
+    note: "the file menu's rows, which exist only while the menu is open — and this reading opens it, so an unlayered rule lands on the rows while they are there. Each row is 44px tall and its overlay is 44px, and the two export rows sit against each other with no hairline between them: at 40px the row above 导出 HTML loses its lower reach to the row below's overlay and measures 35 instead of 43, while the other three stay at 43 — the walk is what moved, not the box",
+    page: "rich-text-editor",
+    property: "height",
+    selector: '[data-slot="popover-content"] .touch-target',
+    value: "40px",
+  },
+  {
+    case: { height: 900, width: 1024 },
+    claim: "reading-measure",
+    note: "the canvas card's 720px ceiling: at 1024 the column's content box is 928px, so a 900px card still fits and the text measure grows to 858 — the declared number is the half this reads",
+    page: "rich-text-editor",
+    property: "max-width",
+    selector: '[data-slot="rich-text-canvas"]',
+    value: "900px",
+  },
+  {
+    case: { height: 900, width: 1024 },
+    claim: "reading-measure",
+    note: "the column's own 960px: a 700px shell still fits the card and keeps it centred, so the only thing that moves is the column itself — the half a canvas-only injection cannot prove",
+    page: "rich-text-editor",
+    property: "max-width",
+    selector: '[data-slot="tool-page"]',
+    value: "700px",
+  },
+  {
+    case: { height: 900, width: 1024 },
+    claim: "reading-measure",
+    note: "the editable area's own width against the card's content box: 90% of the content box is still inside the card and still centred, so the only line that moves is `the editable area is not the card's content box` — the predicate that had never been seen red",
+    page: "rich-text-editor",
+    property: "width",
+    selector: '[aria-label="文档内容"]',
+    value: "90%",
+  },
+  {
+    case: { height: 900, width: 1024 },
+    claim: "reading-measure",
+    note: "the card's centring: with its left margin set to 0 the card sits on the column's left edge, still inside the column and still 720px wide, so only `the card is not centred in the column` moves — the second predicate that had never been seen red",
+    page: "rich-text-editor",
+    property: "margin-left",
+    selector: '[data-slot="rich-text-canvas"]',
+    value: "0",
+  },
+  {
+    case: { height: 900, width: 1024 },
+    claim: "reading-measure",
+    note: "the card's inside-ness: a 300px shift right keeps the card's width, its content box and its column untouched, but takes the card's right edge past the column's content box — `the card is outside the column's content box` moves, and so does the centre (a card that fits and is off its column cannot be centred), which is why this predicate is proved by the line rather than alone",
+    page: "rich-text-editor",
+    property: "transform",
+    selector: '[data-slot="rich-text-canvas"]',
+    value: "translateX(300px)",
+  },
+  {
+    case: { height: 900, width: 1024 },
+    claim: "value-menu-width",
+    note: "the two popovers' shared width (#238 row 1): 对齐's popover is narrowed from 176px to 120px and its rows follow it, so every row still fills its own menu, the widest row still fits and nothing is cut — the only line that moves is the one-width half, which is the half row 1 changed",
+    page: "rich-text-editor",
+    property: "width",
+    selector: '[data-slot="popover-content"]:has([role="menu"][aria-label="对齐"])',
+    value: "120px",
+  },
+  {
     case: { height: 667, width: 375 },
     claim: "drop-zone-pointer",
     note: "the touch half of the rule, which only the phone pass can see: with a finger there is nothing to drag with, so a dashed box put back is exactly what must not be there — and the injected rule is unlayered, so it wins over the media query that removes it",
@@ -2395,8 +3002,9 @@ const FALSIFY = [
  * (`src/tools/cover-generator/rules.md`); the other pages have hit-area claims too,
  * and #161 is the day one of them was worth a falsification run — the 404's way
  * home, which is an entry of its own because a claim is proved on the page the
- * sweep measures it on. #200's pinned action row is the second: its selector is
- * the Image to PDF page's result row, so that entry names its page too.
+ * sweep measures it on. #200's pinned action row and the rich-text-editor entries
+ * (the toolbar's scrolling and, since #238 row 3, the file menu's rows) name theirs
+ * for the same reason.
  *
  * Two of the entries were written from the mechanism rather than from a run (#109):
  * `order: 2` on the canvas column puts it after the editor whatever the narrow rule

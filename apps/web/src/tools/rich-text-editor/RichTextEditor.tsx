@@ -16,6 +16,7 @@ import { BLOCK_HANDLE_INSET, blockHandleHome } from "./core/block";
 import { CLIPBOARD_REFUSAL_TEXT, IMAGE_REFUSAL_TEXT } from "./core/copy";
 import { EMPTY_DOCUMENT } from "./core/document";
 import { sanitizeHtml } from "./core/html-import";
+import type { ImageDestination } from "./core/image";
 import type { SaveStatus } from "./core/save";
 import { Alignment } from "./editor/align-extension";
 import { ImageNode } from "./editor/image-extension";
@@ -26,6 +27,7 @@ import {
   type ImageReplacement,
 } from "./editor/insert-image";
 import { useDraft } from "./hooks/use-draft/use-draft";
+import type { ImageOpenRequest } from "./image-insert/image-insert";
 import { ImagePanel } from "./image-panel/image-panel";
 import { SelectionToolbar } from "./selection-toolbar/selection-toolbar";
 import { SlashMenuExtension } from "./slash-menu/slash-menu-extension";
@@ -242,13 +244,18 @@ function EditorSurface({
   const [linkRequest, setLinkRequest] = useState(0);
 
   /*
-   * 插入图片 (#216).
+   * 插入图片 (#216, #242).
    *
    * Three paths reach one insert: the toolbar's button and its file input, a drop
    * on the canvas, and a paste carrying image files. The picker is the toolbar's,
-   * so the slash menu's 图片 row cannot open it itself — it runs no chain, and it
-   * asks for the picker through `imageRequest`, a counter for the same reason the
-   * link's `Mod-K` request is one: the second application must open it again.
+   * so the two menus' 图片 rows cannot open it themselves — they run no chain, and
+   * they ask for the picker through `imageRequest`, a counter for the same reason
+   * the link's `Mod-K` request is one: the second application must open it again.
+   *
+   * The request also carries the destination 在上方插入 named (#242), because that
+   * row's image is the block's new *predecessor* rather than an insert at the caret.
+   * Nothing is written when the row is pressed: the file is what lands, and a
+   * picker the visitor dismisses therefore leaves the document exactly as it was.
    *
    * `notice` is the sentence a refused action shows, and `null` means the last
    * attempt was kept. It is state rather than a callback because the sentence
@@ -259,7 +266,10 @@ function EditorSurface({
    * joins them: a clipboard the browser refused is the same kind of answer, so it
    * is painted on the same line rather than in a toast of its own.
    */
-  const [imageRequest, setImageRequest] = useState(0);
+  const [imageRequest, setImageRequest] = useState<ImageOpenRequest>({
+    count: 0,
+    destination: { kind: "caret" },
+  });
   const [notice, setNotice] = useState<string | null>(null);
 
   /*
@@ -308,7 +318,18 @@ function EditorSurface({
    */
   const insertImageRef = useRef<(file: File) => Promise<void>>(async () => {});
 
-  const requestImagePicker = useCallback(() => setImageRequest((count) => count + 1), []);
+  /*
+   * The picker's request, and the one thing the two menus add to it: where the file
+   * it returns belongs (#242). 在上方插入 names a block, so its row asks for the
+   * picker with that block's own position as the destination; the slash menu's 图片
+   * row inserts at the caret the `/` was typed in, and asks for the caret. The
+   * counter is what makes the second ask a second open.
+   */
+  const requestImagePicker = useCallback(
+    (destination: ImageDestination = { kind: "caret" }) =>
+      setImageRequest((request) => ({ count: request.count + 1, destination })),
+    [],
+  );
 
   /*
    * The one shape all three image paths share (#216): a drop on the editable, a
@@ -500,18 +521,24 @@ function EditorSurface({
   });
 
   /*
-   * The one insert the three image paths share (#216).
+   * The one insert the three image paths share (#216), plus 在上方插入's (#242).
    *
    * The rules and the command are `editor/insert-image.ts`'s; what this callback
    * owns is the answer: a kept file clears any sentence left by the last one, and a
    * refused one paints the sentence that says which rule it broke.
+   *
+   * `destination` is the named block's position when the picker was opened for
+   * 在上方插入 and the caret for the three paths that insert at the visitor's
+   * selection. It comes from the request rather than from the selection: the picker
+   * is what the visitor answers after the dialog, and a position read then would be
+   * a second answer to a question the press already answered.
    *
    * It returns a promise because its callers have to be able to wait for the node
    * to land: a drop of several files admits the second one against a document the
    * first one has already changed (see the drop and paste handlers above).
    */
   const insertImage = useCallback(
-    async (file: File) => {
+    async (file: File, destination: ImageDestination = { kind: "caret" }) => {
       if (editor === null) return;
 
       /*
@@ -519,7 +546,7 @@ function EditorSurface({
        * it is not one of the four rules and has nothing the visitor could act on, so
        * the canvas stays as it was and the previous sentence is cleared.
        */
-      const refusal = await insertImageFile(editor, file).catch(() => null);
+      const refusal = await insertImageFile(editor, file, destination).catch(() => null);
 
       setNotice(refusal === null ? null : IMAGE_REFUSAL_TEXT[refusal]);
     },

@@ -12,7 +12,6 @@ import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
 
@@ -23,7 +22,6 @@ import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/compon
 
 import {
   BLOCK_CONVERT_LABEL,
-  BLOCK_DRAG_THRESHOLD,
   BLOCK_HANDLE_LABEL,
   BLOCK_INSERT_LABEL,
   BLOCK_MENU_LABEL,
@@ -32,8 +30,6 @@ import {
   BLOCK_RAIL_HEIGHT,
   blockAtPointer,
   blockMenuRows,
-  dropBoundary,
-  dropIndicatorTop,
   placeBlockHandle,
   type BlockBand,
   type BlockHandlePlacement,
@@ -54,20 +50,22 @@ import {
   type CommandSpec,
 } from "../core/commands";
 import { BLOCK_DISABLED_REASON } from "../core/copy";
+import type { ImageDestination } from "../core/image";
 import { FLOATING_LAYER_Z_INDEX } from "../core/layers";
-import { blockDragKey, blockDragPlugin, setBlockDragging } from "../editor/block-drag";
 import {
   blockText,
   insertParagraphAbove,
-  moveBlockToBoundary,
   runBlockOperation,
   runCommandOnBlock,
   setBlockLanguage,
   topLevelBlocks,
 } from "../editor/execute";
+import { useBlockDrag } from "../hooks/use-block-drag/use-block-drag";
 import { useViewportReposition } from "../hooks/use-viewport-reposition/use-viewport-reposition";
 import { applySlashCommand } from "../slash-menu/apply-slash-command";
 import { SlashMenu, type SlashMenuHandle } from "../slash-menu/slash-menu";
+import { firstEnabledRow, stepMenuFocus } from "../value-menu/menu-focus";
+import { ValueMenuList } from "../value-menu/value-menu";
 
 /**
  * 块手柄 and 在上方插入: the two controls beside the block a visitor is acting on
@@ -89,6 +87,15 @@ import { SlashMenu, type SlashMenuHandle } from "../slash-menu/slash-menu";
  * changes nothing. There is no stray `/` and no empty paragraph left behind,
  * because neither is written until a row is chosen.
  *
+ * 图片 is the one row that writes nothing even then (#242). Its construct arrives in
+ * two parts — the row, then a file from the picker — and a block-level image can be
+ * inserted at a document position directly, so the paragraph was never needed: the
+ * row hands the named block's position to the picker, and the file's arrival is what
+ * puts the image above that block. Nothing written is nothing to take back, so a
+ * picker the visitor dismisses keeps the promise every other row's dismissal keeps.
+ * 表格 keeps the paragraph: a table is inserted at the selection and replaces the
+ * empty block it lands in.
+ *
  * Both homes come from `core/block.ts` — the page gutter when it is at least the
  * control plus 8px of clearance, the canvas's own 52px left inset below that —
  * and the headline promise is the one both homes keep: the rail never covers a
@@ -109,6 +116,16 @@ import { SlashMenu, type SlashMenuHandle } from "../slash-menu/slash-menu";
  * 应用. The conversion rows run the table's own commands, moved into the named
  * block first (`runCommandOnBlock`).
  *
+ * 转换为's twelve rows are the shared "current value" list (#238), not a fourth
+ * rendering of a menu: `value-menu/value-menu.tsx` draws the rows, marks the one in
+ * force with `aria-current` and walks them with the arrow keys, the way 块类型 and
+ * 对齐 do in their popovers. What stays here is what makes it a *submenu*: its
+ * trigger is this menu's 转换为 row, its column is this card's second column, and
+ * ArrowLeft (or Escape) closes it back into the parent rather than out of the menu.
+ * The focus rule is the popovers' rule — a commit leaves the focus where the command
+ * put it, an outside press leaves it where the visitor put it, and Escape returns it
+ * to the trigger, which here is the 转换为 row.
+ *
  * A pointer drag is the same handle: a press that moves less than 4px is a click
  * that opens the menu, and a press that moves further is a drag. During the drag
  * the source block is dimmed and a 2px ink line marks the drop boundary; the move
@@ -117,6 +134,13 @@ import { SlashMenu, type SlashMenuHandle } from "../slash-menu/slash-menu";
  * no ghost following the pointer and no auto-scroll, which is why the spec rejects
  * `@tiptap/extension-drag-handle` and its collaboration peers: this is a rectangle
  * and arithmetic the Tool already owns.
+ *
+ * That gesture is `hooks/use-block-drag/use-block-drag.ts` (#238): the press, the
+ * 4px threshold, pointer capture, the move / up / cancel handlers, the Escape
+ * listener, the dimmed source's decoration transaction and the drop line's state
+ * live there. This file keeps the surface it is gestured on — placement, hover, the
+ * menu and its popovers, and the one `div` the line is drawn with — so the pointer
+ * half and the menu half can be read and changed one at a time.
  *
  * It is a floating surface, not a fingerprint anchor: its position follows the
  * caret and the pointer, and a region that moves whenever a visitor hovers is not
@@ -137,9 +161,10 @@ export interface BlockHandleProps {
   /**
    * 图片's interface, which the insert menu reaches the same way the slash menu
    * does: the file input belongs to the toolbar, so the row asks the surface that
-   * owns it.
+   * owns it. The argument is `core/image.ts`'s destination — 在上方插入 names the
+   * block its image goes above, so the picker's at-the-caret shape is not it (#242).
    */
-  readonly onImageRequest: () => void;
+  readonly onImageRequest: (destination: ImageDestination) => void;
   /**
    * The answer to a clipboard write (#236).
    *
@@ -169,52 +194,6 @@ interface MenuBlock {
   readonly pos: number;
   /** The command id of the block's own type, when it is one of the block type rows. */
   readonly type: CommandId | null;
-}
-
-/** What the drag draws, and what it will do on release. */
-interface DragView {
-  readonly boundary: number;
-  readonly canvasLeft: number;
-  readonly canvasWidth: number;
-  readonly lineTop: number;
-  readonly pos: number;
-}
-
-/**
- * The pointer's own state during a drag: where it last was, and which block the
- * gesture is moving.
- *
- * The line's `lineTop` is *not* kept here, because it is a coordinate in a page the
- * pointer can move underneath: a wheel or PageDown mid-drag scrolls the document
- * while the pointer stays still, and a stored top would leave the 2px line at the
- * screen coordinate it was drawn at — over the wrong gap (user story 27). The
- * pointer's client y is the stable fact, so it is what the drag keeps; the line is
- * re-derived from it on the same `useViewportReposition` signal the handle's own
- * placement uses.
- */
-interface DragPointer {
-  readonly pointerY: number;
-  readonly pos: number;
-}
-
-/** Whether two drag views draw the same thing, so a re-measure can settle. */
-function sameDragView(one: DragView, other: DragView): boolean {
-  return (
-    one.boundary === other.boundary &&
-    one.canvasLeft === other.canvasLeft &&
-    one.canvasWidth === other.canvasWidth &&
-    one.lineTop === other.lineTop &&
-    one.pos === other.pos
-  );
-}
-
-/** The press in progress, before and after it becomes a drag. */
-interface Gesture {
-  cancelled: boolean;
-  dragging: boolean;
-  readonly pointerId: number;
-  readonly startX: number;
-  readonly startY: number;
 }
 
 /** The top-level block a document position belongs to: the last block at or before it. */
@@ -303,14 +282,9 @@ export function BlockHandle({
   const [insertOpen, setInsertOpen] = useState(false);
   const [menuBlock, setMenuBlock] = useState<MenuBlock | null>(null);
   const [convertOpen, setConvertOpen] = useState(false);
-  const [drag, setDrag] = useState<DragView | null>(null);
-  const dragRef = useRef<DragView | null>(null);
-  const dragPointer = useRef<DragPointer | null>(null);
-  const gesture = useRef<Gesture | null>(null);
-  const gestureSource = useRef(0);
-  const suppressClick = useRef(false);
   const openRef = useRef(false);
-  const pointerDownOpen = useRef(false);
+  /** Whether 块操作 was open when the press began: a dismissal, not a toggle. */
+  const openAtPress = useRef(false);
   const outsidePress = useRef(false);
   const committed = useRef(false);
   /** The 插入内容 menu and whether its close was a row being applied (#236). */
@@ -319,7 +293,6 @@ export function BlockHandle({
   const insertOutsidePress = useRef(false);
   /** The 转换为 row, the submenu's trigger and the place a close-into-parent returns to. */
   const convertRow = useRef<HTMLButtonElement | null>(null);
-  const convertMenu = useRef<HTMLDivElement | null>(null);
   /** Whether the next submenu close is a close *into* the parent menu. */
   const convertReturn = useRef(false);
   /** The 代码语言 form's open state and its field (#237). */
@@ -348,33 +321,32 @@ export function BlockHandle({
    * A fixed surface placed from the document's own coordinates has to be recomputed
    * when the page scrolls or the window resizes; `hooks/use-viewport-reposition`
    * is the one-per-frame, non-animating signal the other two floating rows use.
+   * The drag's own layout pass rides the same commit: its line is a viewport
+   * coordinate too, and `hooks/use-block-drag` re-derives it whenever this signal
+   * re-renders the component, even though the pointer has not moved.
    */
   useViewportReposition(true);
 
   /*
-   * The drag's view at a pointer position: the gap the block would land in, and
-   * where the 2px line is drawn for it.
-   *
-   * It measures on every call rather than caching a rectangle, because both sides
-   * move: a scroll changes every block's viewport band while the pointer's client
-   * y stays exactly where it was. That is the whole of user story 27 — the line
-   * follows the document, not the screen — so the pointer's y is the only thing a
-   * drag keeps and this function turns it into a line again on the pointer's own
-   * moves and on the layout pass that follows a scroll.
+   * The pointer gesture (#238): the press, the 4px threshold, pointer capture, the
+   * Escape cancel, the dimmed source and the drop line's view. The component owns
+   * the surface around it — this is where the one button the gesture is attached to
+   * is drawn, and the line's div at the end of the page.
    */
-  const dragViewFor = (pointerY: number, pos: number): DragView | null => {
-    const card = canvas.current;
-    if (card === null) return null;
+  const drag = useBlockDrag({
+    canvas,
+    editor,
+    measureBlocks: () => measuredBlocks(editor),
+    source: blockPosRef,
+  });
 
-    const bands = measuredBlocks(editor);
-    const boundary = dropBoundary(bands, pointerY);
-    const lineTop = dropIndicatorTop(bands, boundary);
-    if (lineTop === null) return null;
-
-    const box = card.getBoundingClientRect();
-
-    return { boundary, canvasLeft: box.left, canvasWidth: box.width, lineTop, pos };
-  };
+  /*
+   * The hover stays this component's, but the press it must not move the rail under
+   * is the gesture's. These are the two stable questions the hook answers from its
+   * own refs (`useCallback`ed there), so the listener below can subscribe once
+   * instead of being torn down and rebuilt on every hover.
+   */
+  const { isDragging, isPressing } = drag;
 
   /*
    * Two passes: draw at the last placement, then measure the block and the canvas
@@ -384,11 +356,6 @@ export function BlockHandle({
    * refusal sentence above the canvas, a heading that grew — which is the image
    * panel's reasoning, and `setPlacement` compares before storing so the extra pass
    * settles instead of looping.
-   *
-   * The drag's line is re-derived in the same pass for the same reason: this is the
-   * commit a scroll produces (`useViewportReposition`), and the line's y is a
-   * viewport coordinate that has to be measured again whenever the page moves under
-   * the pointer. It is a no-op unless a drag is in progress.
    */
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- no list on purpose: the block moves without these values changing (see above), and the equality guard is what ends the chain
   useLayoutEffect(() => {
@@ -416,15 +383,6 @@ export function BlockHandle({
           : next,
       );
     }
-
-    const pointer = dragPointer.current;
-    if (pointer === null) return;
-
-    const view = dragViewFor(pointer.pointerY, pointer.pos);
-    if (view === null) return;
-
-    dragRef.current = view;
-    setDrag((current) => (current !== null && sameDragView(current, view) ? current : view));
   });
 
   /*
@@ -446,7 +404,7 @@ export function BlockHandle({
     const column = canvas.current?.parentElement ?? null;
 
     const onPointerMove = (event: PointerEvent) => {
-      if (gesture.current?.dragging === true || openRef.current) return;
+      if (isDragging() || openRef.current) return;
 
       const bands = measuredBlocks(editor);
       const index = blockAtPointer(bands, event.clientY);
@@ -456,7 +414,7 @@ export function BlockHandle({
     };
 
     const onPointerLeave = () => {
-      if (gesture.current !== null || openRef.current) return;
+      if (isPressing() || openRef.current) return;
 
       setHovered(null);
     };
@@ -468,74 +426,7 @@ export function BlockHandle({
       dom.removeEventListener("pointermove", onPointerMove);
       column?.removeEventListener("pointerleave", onPointerLeave);
     };
-  }, [canvas, editor]);
-
-  /*
-   * The drag's two transient marks on the page: the source block dimmed by a
-   * decoration (the `block-dragging` class, painted by the canvas's own typography)
-   * and a `user-select: none` on the document, because a press that crosses text
-   * would otherwise extend a text selection into the document the drag is about to
-   * reorder. For an attribute on the block's element instead of a decoration, see
-   * `editor/block-drag.ts`: ProseMirror discards foreign attributes, which the gate
-   * caught. Both marks are restored in the cleanup, so an unmount mid-drag leaves
-   * nothing behind.
-   */
-  const draggingPos = drag?.pos ?? null;
-
-  useEffect(() => {
-    editor.registerPlugin(blockDragPlugin);
-
-    return () => {
-      if (!editor.isDestroyed) editor.unregisterPlugin(blockDragKey);
-    };
-  }, [editor]);
-
-  useEffect(() => {
-    if (draggingPos === null) return undefined;
-
-    const node = editor.state.doc.nodeAt(draggingPos);
-    if (node === null) return undefined;
-
-    const previous = document.body.style.userSelect;
-
-    setBlockDragging(editor.view, { from: draggingPos, to: draggingPos + node.nodeSize });
-    document.body.style.userSelect = "none";
-
-    return () => {
-      if (!editor.isDestroyed) setBlockDragging(editor.view, null);
-      document.body.style.userSelect = previous;
-    };
-  }, [draggingPos, editor]);
-
-  /*
-   * Escape cancels the drag. The listener is on the document rather than on the
-   * handle because the pointer has capture and the visitor's hand is elsewhere;
-   * the gesture is marked cancelled so the release that follows changes nothing,
-   * and the click the browser reports after it is suppressed like a completed
-   * drag's.
-   */
-  const dragging = drag !== null;
-
-  useEffect(() => {
-    if (!dragging) return undefined;
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-
-      event.preventDefault();
-      if (gesture.current !== null) {
-        gesture.current.cancelled = true;
-        suppressClick.current = true;
-      }
-      dragPointer.current = null;
-      dragRef.current = null;
-      setDrag(null);
-    };
-
-    document.addEventListener("keydown", onKeyDown);
-
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [dragging]);
+  }, [canvas, editor, isDragging, isPressing]);
 
   const showMenu = (next: boolean) => {
     openRef.current = next;
@@ -561,19 +452,15 @@ export function BlockHandle({
   };
 
   /*
-   * The submenu's focus has one departure and one arrival (#235): opening it puts
-   * the keyboard in its first row, and closing it **into** the parent puts the
-   * keyboard back on 转换为. A close that is not into the parent — applying a row,
-   * pressing outside, or the root closing under it — leaves the focus where the
-   * operation or the visitor put it. That is the fourth path the three-way root
-   * rule did not have; `rules.md` records the answer.
+   * The submenu's focus has one departure and one arrival (#235). The arrival is the
+   * list's own (`value-menu/value-menu.tsx` focuses its first enabled row when it
+   * mounts, the same event the popover's content mounts on); the departure that comes
+   * back here is a close **into** the parent, which puts the keyboard back on
+   * 转换为. A close that is not into the parent — applying a row, pressing outside, or
+   * the root closing under it — leaves the focus where the operation or the visitor
+   * put it. That is the fourth path the three-way root rule did not have; `rules.md`
+   * records the answer.
    */
-  useEffect(() => {
-    if (!convertOpen) return;
-
-    if (convertMenu.current !== null) firstEnabledRow(convertMenu.current);
-  }, [convertOpen]);
-
   useEffect(() => {
     if (convertOpen || !convertReturn.current) return;
 
@@ -594,106 +481,34 @@ export function BlockHandle({
     }
 
     // Right opens the submenu from 转换为; on any other row it does nothing, so a
-    // visitor cannot fall out of the root menu by pressing it.
+    // visitor cannot fall out of the root menu by pressing it. The submenu's own
+    // keys — the arrows and ArrowLeft, the way back into this menu — are the list's.
     if (event.key === "ArrowRight" && document.activeElement === convertRow.current) {
       event.preventDefault();
       setConvertOpen(true);
     }
   };
 
-  const onConvertMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      stepMenuFocus(event.currentTarget, event.key === "ArrowDown" ? 1 : -1);
-      return;
-    }
-
-    if (event.key === "ArrowLeft") {
-      event.preventDefault();
-      closeConvert(true);
-    }
-  };
-
   /*
    * A press that moved is not a click, and the browser reports one anyway after a
-   * pointerup; `suppressClick` is what keeps a drag from also opening the menu.
-   * A keyboard's click has no pointerdown before it (`detail` is 0), so it toggles
-   * like a button should; a pointer's press opens the menu only when the menu was
-   * closed when the press began, because a press on an open menu is how Radix's
-   * layer dismisses it and must not immediately reopen it.
+   * pointerup; the gesture answers that one question — whether this click is a
+   * drag's release — and keeps the answer until it is asked. A keyboard's click has
+   * no pointerdown before it (`detail` is 0), so it toggles like a button should; a
+   * pointer's press opens the menu only when the menu was closed when the press
+   * began, because a press on an open menu is how Radix's layer dismisses it and
+   * must not immediately reopen it. That press-time fact is this component's,
+   * recorded from `openRef` in the same handler that starts the gesture: the hook
+   * has no copy of the menu's state.
    */
   const onClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
-    if (suppressClick.current) {
-      suppressClick.current = false;
-      return;
-    }
+    if (drag.takeClick()) return;
 
     if (event.detail === 0) {
       showMenu(!openRef.current);
       return;
     }
 
-    if (!pointerDownOpen.current) showMenu(true);
-  };
-
-  const onPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0) return;
-
-    pointerDownOpen.current = openRef.current;
-    gestureSource.current = blockPosRef.current;
-    gesture.current = {
-      cancelled: false,
-      dragging: false,
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-    };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-
-  const onPointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    const current = gesture.current;
-    if (current === null || current.cancelled) return;
-
-    if (!current.dragging) {
-      const travelled = Math.hypot(event.clientX - current.startX, event.clientY - current.startY);
-      if (travelled < BLOCK_DRAG_THRESHOLD) return;
-
-      current.dragging = true;
-    }
-
-    const view = dragViewFor(event.clientY, gestureSource.current);
-    if (view === null) return;
-
-    dragPointer.current = { pointerY: event.clientY, pos: gestureSource.current };
-    dragRef.current = view;
-    setDrag(view);
-  };
-
-  const endGesture = (event: ReactPointerEvent<HTMLButtonElement>, commit: boolean) => {
-    const current = gesture.current;
-    gesture.current = null;
-
-    if (current === null) return;
-
-    if (event.currentTarget.hasPointerCapture(current.pointerId)) {
-      event.currentTarget.releasePointerCapture(current.pointerId);
-    }
-
-    dragPointer.current = null;
-    const view = dragRef.current;
-    dragRef.current = null;
-    setDrag(null);
-
-    if (!current.dragging) return;
-
-    // A drag's click has to be swallowed: without this the menu would open on the
-    // release of every reorder.
-    suppressClick.current = true;
-
-    if (commit && !current.cancelled && view !== null) {
-      moveBlockToBoundary(editor, view.pos, view.boundary);
-    }
+    if (!openAtPress.current) showMenu(true);
   };
 
   /*
@@ -753,17 +568,35 @@ export function BlockHandle({
    * is chosen, rather than when the menu opens — which is why dismissing the menu
    * never leaves an empty paragraph or a stray `/` behind.
    *
-   * 图片 is the one row with a second step: the picker is the toolbar's, and it
-   * inserts at the caret in that fresh paragraph. Cancelling the picker leaves
-   * the paragraph, which is the row's own insert having run rather than the menu
-   * having changed anything.
+   * 图片 is the row that does not take that step (#242). Its construct arrives in
+   * two parts — the press, then a file from the picker — and a block-level image
+   * can be inserted at a document position without a paragraph to land in, so the
+   * row names the block to the picker and writes nothing. Nothing written is
+   * nothing to take back, so a picker the visitor dismisses leaves the document
+   * exactly as it was, which is the rule every other row's dismissal keeps.
+   * 表格 keeps the paragraph: its table replaces the empty block it is inserted
+   * into, so that block is the table's landing point rather than a leftover.
    */
   const applyInsertAbove = (command: CommandSpec) => {
     if (menuBlock === null) return;
 
     insertCommitted.current = true;
+
+    if (command.id === "image") {
+      onImageRequest({ kind: "above", pos: menuBlock.pos });
+      /*
+       * The row's answer arrives in the canvas, so the canvas is where the focus
+       * goes: the press is a commit — Radix must not hand the focus back to the
+       * button — and the row that was pressed unmounts with the menu. Nothing here
+       * changes the document, and the picker's own close does not move the caret.
+       */
+      editor.commands.focus();
+      setInsertOpen(false);
+      return;
+    }
+
     if (insertParagraphAbove(editor, menuBlock.pos)) {
-      applySlashCommand(editor, command, onImageRequest);
+      applySlashCommand(editor, command);
     }
     setInsertOpen(false);
   };
@@ -900,10 +733,13 @@ export function BlockHandle({
               aria-label={BLOCK_HANDLE_LABEL}
               className={HANDLE_CLASS}
               onClick={onClick}
-              onPointerCancel={(event) => endGesture(event, false)}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={(event) => endGesture(event, true)}
+              onPointerCancel={drag.onPointerCancel}
+              onPointerDown={(event) => {
+                openAtPress.current = openRef.current;
+                drag.onPointerDown(event);
+              }}
+              onPointerMove={drag.onPointerMove}
+              onPointerUp={drag.onPointerUp}
               ref={button}
               type="button"
               variant="ghost"
@@ -1089,32 +925,28 @@ export function BlockHandle({
                 </div>
 
                 {convertOpen ? (
-                  <div
-                    aria-label={BLOCK_CONVERT_LABEL}
-                    className="ml-1 flex w-40 flex-col border-l border-border pl-1"
-                    onKeyDown={onConvertMenuKeyDown}
-                    ref={convertMenu}
-                    role="menu"
-                    tabIndex={-1}
-                  >
-                    {conversionCommands().map((command) => (
-                      <Button
-                        aria-current={menuBlock.type === command.id ? "true" : undefined}
-                        className="touch-target h-11 w-full justify-start gap-2 px-3 text-sm font-normal"
-                        key={command.id}
-                        onClick={() => convertBlockType(command.id)}
-                        role="menuitem"
-                        variant="ghost"
-                      >
-                        <span
-                          aria-hidden
-                          className={`icon ${command.icon} ${
-                            menuBlock.type === command.id ? "" : "invisible"
-                          }`}
-                        />
-                        {command.label}
-                      </Button>
-                    ))}
+                  /*
+                   * The twelve rows are the shared "current value" list
+                   * (`value-menu/value-menu.tsx`, #238), drawn as this card's second
+                   * column: a submenu's trigger is a row of 块操作 and its list is a
+                   * column of 块操作's own card, so the placement and the layer stay
+                   * here while the rows, the `aria-current` marker and the arrow walk
+                   * are the same ones 块类型 and 对齐 use. ArrowLeft is the one key the
+                   * popovers do not have — it closes this list back into the parent
+                   * menu, the submenu's single departure (#235).
+                   */
+                  <div className="ml-1 w-40 border-l border-border pl-1">
+                    <ValueMenuList
+                      label={BLOCK_CONVERT_LABEL}
+                      onExit={() => closeConvert(true)}
+                      onSelect={convertBlockType}
+                      rows={conversionCommands().map((command) => ({
+                        active: menuBlock.type === command.id,
+                        icon: command.icon,
+                        id: command.id,
+                        label: command.label,
+                      }))}
+                    />
                   </div>
                 ) : null}
               </div>
@@ -1123,7 +955,7 @@ export function BlockHandle({
         </Popover>
       </div>
 
-      {drag === null ? null : (
+      {drag.view === null ? null : (
         /*
          * The drop boundary: a 2px ink line across the canvas at the gap the block
          * will land in. It is the whole of the drag's feedback besides the dimmed
@@ -1135,9 +967,9 @@ export function BlockHandle({
           className="pointer-events-none fixed h-0.5 bg-foreground"
           data-slot="block-drop-line"
           style={{
-            left: drag.canvasLeft,
-            top: drag.lineTop,
-            width: drag.canvasWidth,
+            left: drag.view.canvasLeft,
+            top: drag.view.lineTop,
+            width: drag.view.canvasWidth,
             zIndex: FLOATING_LAYER_Z_INDEX,
           }}
         />
@@ -1162,39 +994,4 @@ function snapshotMenuBlock(editor: Editor, pos: number): MenuBlock | null {
     pos,
     type: blockTypeCommand(found.node),
   };
-}
-
-/** Focus the menu's first row that can be pressed, for the keyboard that opened it. */
-function firstEnabledRow(content: HTMLElement): void {
-  content.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
-}
-
-/** The enabled rows of one menu, in the order they are drawn. */
-function enabledMenuItems(menu: HTMLElement): HTMLElement[] {
-  return [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')];
-}
-
-/**
- * Move the focus one row through a menu, wrapping at the ends.
- *
- * The two menus in 块操作 keep no Tab trap (every row is a real button), so the
- * arrows are the pointerless way through the list; the wrap is the slash menu's
- * own behaviour, so the two menus move the same way. A row that is disabled is
- * not in the list at all, which is what makes the skips right at the two ends of
- * the document.
- */
-function stepMenuFocus(menu: HTMLElement, direction: 1 | -1): void {
-  const items = enabledMenuItems(menu);
-  if (items.length === 0) return;
-
-  const active = document.activeElement;
-  const index = active instanceof HTMLElement ? items.indexOf(active) : -1;
-  const next =
-    index < 0
-      ? direction === 1
-        ? 0
-        : items.length - 1
-      : (index + direction + items.length) % items.length;
-
-  items[next]?.focus();
 }

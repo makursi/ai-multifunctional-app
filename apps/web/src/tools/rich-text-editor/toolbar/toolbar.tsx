@@ -1,23 +1,24 @@
 "use client";
 
 import type { Editor } from "@tiptap/react";
-import { Fragment, useId, useState } from "react";
+import { Fragment, useId } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 import { AlignControl } from "../align-control/align-control";
 import { CommandToggle } from "../command-toggle/command-toggle";
 import type { ImageRefusal } from "../core/admission";
 import { commandById, commandsInGroup, type CommandId, type CommandSpec } from "../core/commands";
 import { HISTORY_DISABLED_REASON, SAVE_RETRY_LABEL, SAVE_STATUS_TEXT } from "../core/copy";
+import type { ImageDestination } from "../core/image";
 import type { SaveStatus } from "../core/save";
 import { runCommand } from "../editor/execute";
 import { FileMenu } from "../file-menu/file-menu";
 import { useEditorCommandState } from "../hooks/use-editor-command-state/use-editor-command-state";
-import { ImageInsert } from "../image-insert/image-insert";
+import { ImageInsert, type ImageOpenRequest } from "../image-insert/image-insert";
 import { LinkControl } from "../link-control/link-control";
 import { TableControl } from "../table-control/table-control";
+import { ValueMenu } from "../value-menu/value-menu";
 
 /**
  * The toolbar above the canvas: every command the table names, grouped the way
@@ -54,14 +55,14 @@ export interface EditorToolbarProps {
   /** 清空, which the writing surface routes through the draft store. */
   readonly onClear: () => void;
   /**
-   * 插入图片: the file the picker returned, handed to the surface's one admission
-   * and one insert (#216). The button and its input live in `ImageInsert`; the
-   * sentence a refusal shows lives beside the canvas, where the drop and paste
-   * paths reach it too.
+   * 插入图片: the file the picker returned, and where it belongs — above a named
+   * block for 在上方插入, at the visitor's caret for this toolbar's button (#216,
+   * #242). The button and its input live in `ImageInsert`; the sentence a refusal
+   * shows lives beside the canvas, where the drop and paste paths reach it too.
    */
-  readonly onInsertImage: (file: File) => void;
-  /** Bumped when the slash menu applies 图片, so the picker opens (#216). */
-  readonly imageRequest: number;
+  readonly onInsertImage: (file: File, destination: ImageDestination) => void;
+  /** Bumped when a menu applies 图片, so the picker opens (#216), and that row's destination (#242). */
+  readonly imageRequest: ImageOpenRequest;
   /**
    * An imported file's refused images (#220): the surface paints the first rule's
    * sentence in the same line a refused insert uses, because it is the same rule
@@ -100,7 +101,6 @@ export function EditorToolbar({
   imageRequest,
   onImportRefusal,
 }: EditorToolbarProps) {
-  const [blockOpen, setBlockOpen] = useState(false);
   const state = useEditorCommandState(editor);
   const historyReasonId = useId();
 
@@ -193,42 +193,25 @@ export function EditorToolbar({
 
         <Separator />
 
-        <Popover onOpenChange={setBlockOpen} open={blockOpen}>
-          <PopoverTrigger asChild>
-            <Button
-              aria-label={`块类型：${blockLabel}`}
-              className="touch-target h-11 gap-1.5 px-3 text-sm font-normal"
-              variant="ghost"
-            >
-              <span>{blockLabel}</span>
-              <span aria-hidden className="icon icon-[ph--caret-down-bold] text-[12px]" />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-44 p-1">
-            <div className="flex flex-col">
-              {commandsInGroup("block").map((command) => (
-                <Button
-                  aria-current={state.block === command.id ? "true" : undefined}
-                  className="touch-target h-11 w-full justify-start gap-2 px-3 text-sm font-normal"
-                  key={command.id}
-                  onClick={() => {
-                    run(command);
-                    setBlockOpen(false);
-                  }}
-                  variant="ghost"
-                >
-                  <span
-                    aria-hidden
-                    className={`icon ${command.icon} ${
-                      state.block === command.id ? "" : "invisible"
-                    }`}
-                  />
-                  {command.label}
-                </Button>
-              ))}
-            </div>
-          </PopoverContent>
-        </Popover>
+        {/*
+         * 块类型 is the toolbar's first "current value" trigger (#238). The shape is
+         * `value-menu/value-menu.tsx`, so this is only what the block group supplies
+         * to it: the command table's seven rows (正文 and 标题 1–6), `state.block` as
+         * the value in force, and `runCommand` as the select. The trigger's name is
+         * `块类型：<当前块>` and the row in force carries `aria-current`, so the
+         * state is readable without opening the menu.
+         */}
+        <ValueMenu
+          label="块类型"
+          onSelect={(id) => runCommand(editor, id)}
+          rows={commandsInGroup("block").map((command) => ({
+            active: state.block === command.id,
+            icon: command.icon,
+            id: command.id,
+            label: command.label,
+          }))}
+          value={blockLabel}
+        />
 
         <Separator />
 

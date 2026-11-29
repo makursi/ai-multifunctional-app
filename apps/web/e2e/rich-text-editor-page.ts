@@ -1,4 +1,4 @@
-import { expect, type Download, type Locator, type Page } from "@playwright/test";
+import { expect, type Download, type FileChooser, type Locator, type Page } from "@playwright/test";
 
 /**
  * How the gate drives the Rich Text Editor.
@@ -215,12 +215,15 @@ export function alignTrigger(page: Page): Locator {
  *
  * Scoped to the popover's own content because 左 / 居中 / 右 are short names that a
  * document's words could otherwise satisfy: the row is a control of that popover,
- * and the claim is about the row rather than about any button on the page.
+ * and the claim is about the row rather than about any button on the page. It is a
+ * `menuitem` rather than a `button` because 对齐 is a "current value" menu like
+ * 块类型 and 转换为 (`value-menu/value-menu.tsx`, #238), and every row of the three
+ * is a menu item.
  */
 export function alignRow(page: Page, label: string): Locator {
   return page
     .locator('[data-slot="popover-content"]')
-    .getByRole("button", { name: label, exact: true });
+    .getByRole("menuitem", { name: label, exact: true });
 }
 
 /**
@@ -837,6 +840,37 @@ export async function openInsertAboveMenu(page: Page): Promise<void> {
   await pressAt(page, insertAbove(page));
 }
 
+/**
+ * 图片 from 在上方插入's menu, stopped at the moment the file picker opens (#242).
+ *
+ * The row is pressed at its coordinates like every other row, and the chooser is
+ * handed back unanswered: one case dismisses it and one hands it a file, and the
+ * difference between those two is the whole of the ticket.
+ */
+export async function requestImageFromInsertAbove(page: Page): Promise<FileChooser> {
+  await openInsertAboveMenu(page);
+
+  const chooser = page.waitForEvent("filechooser");
+  await pressAt(page, insertAboveItem(page, "图片"));
+
+  return await chooser;
+}
+
+/**
+ * Dismiss that picker the way a browser does (#242).
+ *
+ * Playwright cannot close the native dialog, and what a dismissed dialog produces is
+ * a `cancel` event on the input the picker opened — never a `change`. So this is the
+ * signal a real dismissal fires, dispatched on the same input: a product that writes
+ * the construct only once a file arrives has nothing else to hear, and the case that
+ * calls this then reads the document and the draft back.
+ */
+export async function dismissImagePicker(chooser: FileChooser): Promise<void> {
+  const input = chooser.element();
+
+  await input.evaluate((element) => element.dispatchEvent(new Event("cancel")));
+}
+
 /** 转换为's own menu: the second menu 块操作 opens (#235). */
 export function blockConvertMenu(page: Page): Locator {
   return page.getByRole("menu", { name: "转换为" });
@@ -865,6 +899,15 @@ export function blockDropLine(page: Page): Locator {
 }
 
 /**
+ * The editing surface: the element whose children are the document's blocks.
+ *
+ * One string because two readings share it — `documentBlocks` lists the children,
+ * and `caretBlock` walks a selection up to one of them — and a selector written
+ * twice is a selector that can be updated once.
+ */
+const EDITABLE = `${CANVAS} [contenteditable="true"]`;
+
+/**
  * The document's top-level blocks, in document order.
  *
  * The editor's own children, not `canvas p`: the gate needs the title heading and
@@ -872,7 +915,7 @@ export function blockDropLine(page: Page): Locator {
  * names paragraphs cannot say which block the heading is.
  */
 export function documentBlocks(page: Page): Locator {
-  return page.locator('[data-slot="rich-text-canvas"] [contenteditable="true"] > *');
+  return page.locator(`${EDITABLE} > *`);
 }
 
 /** The text of each top-level block, in document order. */
@@ -880,6 +923,53 @@ export async function blockTexts(page: Page): Promise<string[]> {
   return documentBlocks(page).evaluateAll((blocks) =>
     blocks.map((block) => (block.textContent ?? "").trim()),
   );
+}
+
+/** The top-level block the browser's selection is in, as it is placed right now. */
+export interface CaretBlock {
+  /** The block's element name — `H1` for the title, `P` for a paragraph. */
+  readonly tag: string;
+  /** Its index in `documentBlocks`, so a failure names which block received it. */
+  readonly index: number;
+  /** The words it holds, empty for an empty block. */
+  readonly text: string;
+}
+
+/**
+ * Which block holds the caret, read off the browser's own selection.
+ *
+ * The index is `documentBlocks`': this reading and the document's read-back are
+ * about the same list, so a failure can say "the caret was in the title" in the
+ * terms the rest of the case uses. It goes through `document.getSelection()` rather
+ * than through TipTap's state because the claim it serves is that a *press* moved
+ * the caret: a reading derived from the editor would agree with the editor whether
+ * or not the pointer ever reached the canvas.
+ *
+ * `null` is the honest answer when no block holds the selection — a caret on
+ * `<body>` after a closing layer's focus restore is exactly the reading a failure
+ * should name, so it is reported as no block rather than as the nearest one.
+ */
+export async function caretBlock(page: Page): Promise<CaretBlock | null> {
+  return page.evaluate((selector) => {
+    const editable = document.querySelector(selector);
+    const selection = document.getSelection();
+    const anchor = selection?.anchorNode ?? null;
+
+    if (editable === null || anchor === null) return null;
+
+    let block: Element | null = anchor instanceof Element ? anchor : anchor.parentElement;
+    while (block !== null && block.parentElement !== editable) block = block.parentElement;
+
+    // A selection at the editable's own boundary names no block: it sits between
+    // the blocks, which is not the same as being held by one.
+    if (block === null || block === editable) return null;
+
+    return {
+      index: Array.from(editable.children).indexOf(block),
+      tag: block.tagName,
+      text: (block.textContent ?? "").trim(),
+    };
+  }, EDITABLE);
 }
 
 /**

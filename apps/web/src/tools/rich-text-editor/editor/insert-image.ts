@@ -9,7 +9,7 @@ import {
   type ImageRefusal,
 } from "../core/admission";
 import { IMAGE_ALT_FALLBACK } from "../core/copy";
-import { DEFAULT_IMAGE_WIDTH } from "../core/image";
+import { DEFAULT_IMAGE_WIDTH, type ImageDestination } from "../core/image";
 import { insertionPointAfterSelectedNode } from "./insertion-point";
 
 /**
@@ -143,14 +143,27 @@ async function readAndAdmit(file: File, usage: () => AdmissionState): Promise<Re
 }
 
 /**
- * Insert one file at the selection, or answer which rule refused it.
+ * Insert one file at the selection — or, when the destination names a block,
+ * directly above that block — or answer which rule refused it (#242).
  *
  * `null` means inserted. The re-check after the bytes are read is not paranoia: two
  * files dropped together are admitted one after the other, but a visitor can also
  * paste while the first file is still being encoded, and a document may only ever
  * hold what the second look says it can.
+ *
+ * `destination` is `core/image.ts`'s `ImageDestination`: 在上方插入's row names the
+ * block the image goes over, and the file arrives later, from the picker. Inserting
+ * a *block* node at a top-level position is `insertContentAt`'s ordinary business,
+ * which is why the row needs no paragraph of its own first — and therefore has
+ * nothing to take back when the visitor dismisses the picker. `caret` is the three
+ * paths that insert at the visitor's selection (the toolbar's button, a drop, a
+ * paste).
  */
-export async function insertImageFile(editor: Editor, file: File): Promise<ImageRefusal | null> {
+export async function insertImageFile(
+  editor: Editor,
+  file: File,
+  destination: ImageDestination = { kind: "caret" },
+): Promise<ImageRefusal | null> {
   const result = await readAndAdmit(file, () => imageUsage(editor.getJSON()));
 
   if (result.kind === "refused") return result.refusal;
@@ -166,13 +179,15 @@ export async function insertImageFile(editor: Editor, file: File): Promise<Image
    * own one-node insert, and the selection is where the visitor wants the picture.
    * The reasoning, and the two defects it comes from, is that module's.
    *
-   * Both expressions are inside this one function so the toolbar, a drop, a paste and
-   * #218's replacement keep sharing one admission and one insert; a second insert path
-   * is where this distinction would get lost. #218's 替换 is the other side of the
-   * same distinction: it deliberately rewrites the selected node instead of appending
-   * after it, because replacing the picture the visitor is standing on is its point.
+   * Both expressions are inside this one function so the toolbar, a drop, a paste,
+   * #218's replacement and #242's insert-above keep sharing one admission and one
+   * insert; a second insert path is where this distinction would get lost. #218's
+   * 替换 is the other side of the same distinction: it deliberately rewrites the
+   * selected node instead of appending after it, because replacing the picture the
+   * visitor is standing on is its point.
    */
-  const insertionPoint = insertionPointAfterSelectedNode(editor);
+  const insertionPoint =
+    destination.kind === "above" ? destination.pos : insertionPointAfterSelectedNode(editor);
   const insert =
     insertionPoint === null
       ? editor.chain().focus().setImage(attrs)

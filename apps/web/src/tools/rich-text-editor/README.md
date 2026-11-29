@@ -108,10 +108,13 @@ caret's. 在上方插入 is a second 44×44 button directly above the handle in 
 gutter rail: it opens the same 插入内容 menu `/` opens — the same component, the same
 fifteen rows, the same arrow keys and Enter — and a chosen construct lands above the
 named block. That menu is opened by the page rather than by the suggestion plugin, so
-dismissing it writes nothing at all: no stray `/`, no empty paragraph. The placement
-function takes the rail's height as an input and clamps the pair inside the viewport;
-the 856px crossing and the canvas's 52px inset do not move, because the rail is
-vertical.
+dismissing it writes nothing at all: no stray `/`, no empty paragraph. 图片 is the one
+row whose construct arrives in two steps — the row, then a file — so it writes
+nothing either: it hands the named block's position to the picker and the image is
+inserted there when the file arrives, which is why dismissing that picker changes
+nothing at all (#242). The placement function takes the rail's height as an input and
+clamps the pair inside the viewport; the 856px crossing and the canvas's 52px inset do
+not move, because the rail is vertical.
 
 This slice (#237) gives a code block's language an entry in the interface. The
 document has carried `language` since the exports landed, and both readers and both
@@ -233,17 +236,20 @@ slash-menu/apply-slash-command.ts        what applying one 插入内容 row does
 selection-toolbar/selection-toolbar.tsx  the row that follows a selection: the marks and the link, placed clear of the words
 command-toggle/command-toggle.tsx        one command as a toggle, the pressed state's one appearance and hit area
 link-control/link-control.tsx            the link action's trigger, field, 应用 and 移除
-image-insert/image-insert.tsx            插入图片: the button and the hidden file input it opens
+image-insert/image-insert.tsx            插入图片: the button, the hidden file input it opens, and where a menu's file belongs (above a named block, or at the caret)
 image-panel/image-panel.tsx              the panel an image gets while selected: 替换, 替代文本, 删除, and the four width presets
 table-control/table-control.tsx          the 表格 button: the grid picker outside a table, the contextual row/column menu inside one
-block-handle/block-handle.tsx            the rail: 在上方插入 and 块手柄, the 块操作 menu with its actions, 转换为 submenu and 代码语言 form, the insert menu, the pointer drag, the drop line
-align-control/align-control.tsx          对齐: the one trigger, the three rows, and the value in force
+block-handle/block-handle.tsx            the rail: 在上方插入 and 块手柄, the 块操作 menu with its actions, its 转换为 column and 代码语言's form, the insert menu, the handle's placement and hover, and the drop line's div
+align-control/align-control.tsx          对齐: the align group's three rows as a "current value" menu, and the value in force
+value-menu/value-menu.tsx                the "current value" menu: the trigger that names the value in force, the rows with `aria-current`, the arrow-key walk and the one close rule — 块类型, 对齐, and the list 转换为 draws beside 块操作
+value-menu/menu-focus.ts                 the enabled-row walk and the first-enabled-row open focus: the three value menus and 块操作 take both, 插入内容 only the open focus because its arrows index a filtered list
 editor/execute.ts                        what each command does: one executor for all four surfaces, the table's seven, and the block's eight transactional operations plus 代码语言's setBlockLanguage
 editor/download.ts                       the one blob-and-anchor download: the two exports and 下载图片's own bytes
 editor/align-extension.ts                TextAlign configured for the two node types and three values, with its four key bindings removed
 editor/block-drag.ts                     the decoration that dims the block a drag is moving
 editor/image-extension.ts                the image node: base64 allowed, width as a percentage, clamped to the measure
-editor/insert-image.ts                   the one insert the toolbar, a drop and a paste share, and the one replacement 替换 uses
+editor/insert-image.ts                   the one insert the toolbar, a drop, a paste and 在上方插入's row share, and the one replacement 替换 uses
+hooks/use-block-drag/use-block-drag.ts   the drag gesture on 块手柄: the press, the 4px threshold, pointer capture, Escape, the dimmed source and the drop line's view
 hooks/use-editor-command-state/…         the state at the cursor, read through TipTap's selector
 hooks/use-selected-image/…               the image the selection is on, as the panel needs it
 hooks/use-viewport-reposition/…          the one-per-frame redraw a fixed-position row needs on scroll and resize
@@ -371,11 +377,15 @@ one.
    and leaves the caret in the canvas. 在上方插入 opens the same 插入内容 menu `/`
    does, and a chosen construct lands above the block the rail names; dismissing it
    changes nothing, because the page opens that menu itself and writes the paragraph
-   above only when a row is applied. A press on the handle that moves
-   less than 4px is still a press; crossing that distance starts a drag, which dims
-   the block, draws a 2px ink line at the drop boundary, and on release reorders the
-   document in one transaction — one 撤销 puts it back, and Escape mid-drag changes
-   nothing. There is no auto-scroll and no ghost following the pointer.
+   above only when a row is applied. 图片 is the row that writes nothing even then:
+   the image is inserted at the named block's own position once the picker returns a
+   file, so dismissing that picker leaves the document and the draft exactly as they
+   were, and the position it remembered is spent by the dismissal too. A press on the
+   handle that moves less than 4px is still a press; crossing that distance starts a
+   drag, which dims the block, draws a 2px ink line at the drop boundary, and on
+   release reorders the document in one transaction — one 撤销 puts it back, and
+   Escape mid-drag changes nothing. There is no auto-scroll and no ghost following the
+   pointer.
 8. **Write without the mouse.** Typing `/` where a paragraph starts opens the slash
    menu at the caret; what follows filters it (`标题` leaves the six headings), the
    arrow keys move the highlight, Enter deletes the typed `/query` and applies the
@@ -474,6 +484,9 @@ browser and covers the items marked **▣**:
   (`data-checked` flips, the input is checked).
 - ▣ 引用, 代码块 and 分隔线 insert their block, and the file menu's 清空 empties the
   document and brings the body placeholder back.
+- ▣ After 清空, a press at the empty body paragraph's own coordinates leaves the caret
+  in the body (its block is read before the key), and one character typed there lands
+  in the body while the title stays empty.
 - ▣ The link action sets a link on selected text, reopens with its address prefilled,
   edits it, and removes it.
 - ▣ `/` opens the slash menu with the fifteen block commands in the table's order, `标题`
@@ -517,7 +530,19 @@ browser and covers the items marked **▣**:
   paragraph). The arrow keys move the highlight and Enter applies it, as they do in
   the slash menu. Escape closes it, the focus returns to the button, and the
   document's blocks, types and words are exactly what they were — no `/`, no empty
-  paragraph.
+  paragraph. Its 图片 row opens the picker and writes nothing, so dismissing that
+  picker leaves the blocks, their types, their words and the stored record exactly as
+  they were (the draft's own timestamp included, so the claim is "not written" rather
+  than "not written yet"), with the focus back in the canvas; a file chosen there
+  puts the image above the named block (the draft's outline reads h1, image,
+  paragraph, paragraph) with the node's own `src` and width. After a dismissal the
+  next image from 插入图片 lands at the caret, but that half proves the button's own
+  reset rather than the dismissal: `image-insert.tsx` clears the destination when the
+  toolbar's own button is pressed. The case that proves the dismissal spent the
+  position is the input reopened on its own — a keyboard activates the hidden input
+  directly, no request of ours runs, and the image still lands at the caret; take the
+  `cancel` listener away and that case reddens with the picture above the block the
+  dismissed row named.
 - ▣ 代码语言 appears only when the handle names a code block: the row reads the
   node's own attribute (代码语言：无 when there is none, 代码语言：ts after the field),
   opens one label, one input prefilled from that value and one 应用, and the
@@ -550,6 +575,15 @@ browser and covers the items marked **▣**:
 - ▣ 对齐's trigger names the value in force, its three rows carry `aria-current` on
   the one in force, and each value sets the paragraph's computed alignment; choosing
   左 leaves no style, and headings 1–6 take the attribute too.
+- ▣ The toolbar's two current-value menus carry the row counts their rule claims —
+  seven in 块类型 and three in 对齐 (转换为's twelve are counted where that submenu
+  opens) — the first enabled row takes the focus on open, the arrows walk the rows,
+  and each of the three closes puts the focus where the rule says: a commit in the
+  canvas, an outside press where the visitor pressed, Escape on the trigger.
+- ▣ The two popover value menus are one width, every row fills its own menu, and the
+  widest row of the three (项目符号列表) is drawn whole in all of them; the third
+  surface, 转换为, is 块操作's own second column. That is the hit-area instrument's
+  `value-menu-width`.
 - ▣ A heading typed as `####` is named 标题 4 by the 块类型 trigger, and its row is
   the one carrying `aria-current`.
 - ▣ An aligned H4, H5 and H6 export as `<h4 style="text-align: center">` and their
@@ -727,6 +761,9 @@ here re-runs it.
 - [ ] **▣** 项目符号列表 nests a second item with Tab, and 任务列表's checkbox checks
       the item.
 - [ ] **▣** 引用, 代码块 and 分隔线 insert their block; 清空 empties the document.
+- [ ] **▣** After 清空, a press at the empty body paragraph's own coordinates leaves
+      the caret in the body — the block is read before the key — and one character
+      typed there lands in the body while the title stays empty.
 - [ ] **▣** A fresh page has no stored record and reports 已保存到本机; typing and
       pausing writes one record with schema version 1, a numeric timestamp and the
       typed document, and the status says 已保存到本机.
@@ -783,7 +820,12 @@ here re-runs it.
       the highlight and Enter applies it, 标题 2 lands an H2 above the block the
       handle names and the draft records h1, h2, paragraph, paragraph, and Escape
       closes it with the focus back on the button and the document unchanged — no
-      `/`, no empty paragraph.
+      `/`, no empty paragraph. Choosing its 图片 row opens the file picker and leaves
+      the document alone until a file is chosen: dismissing the dialog keeps the
+      blocks, their types, their words and the stored draft as they were (nothing is
+      saved at all), and choosing a file lands the image above the named block with
+      the draft keeping it. The next image after a dismissal — from 插入图片 or from
+      the input itself — still lands at the caret.
 - [ ] **▣** 代码语言 appears only on a code block: the row reads 代码语言：无 before
       the field and 代码语言：ts after it, the field opens prefilled from the node,
       and 应用 writes the trimmed value to the draft and both exports — the
@@ -905,7 +947,14 @@ here re-runs it.
       body text. The measured pair is `highlight` / `highlightInk` in `src/lib/tokens.ts`.
 - [ ] The 对齐 popover in both schemes: the trigger's icon, the three rows, the
       `aria-current` row's treatment and the card's hairline read as one surface, and
-      the trigger is the same height as 块类型 beside it.
+      the trigger is the same height as 块类型 beside it. The two popovers are also one
+      width, every row of the three value menus carries its own glyph, and no label is
+      cut with an ellipsis at the narrowest window — the numbers are
+      `value-menu-width`'s, the look is a person's.
+- [ ] The 块类型 and 对齐 popovers in both schemes at 360px: their rows are not
+      squeezed, no scrollbar appears inside a three- or seven-row menu, and opening
+      转换为 beside 块操作 at that width still shows both columns without the card
+      running off the viewport (its own scroll, not a page scroll).
 - [ ] The import confirmation in both schemes: the overlay dims the page rather than
       washing it out, the title and the description read as one question, focus lands
       on 取消, Escape cancels, Tab reaches both buttons, and both are 44px tall.
@@ -958,6 +1007,12 @@ here re-runs it.
       on the handle reorders rather than scrolling the page. The gate's drag is a
       mouse; the browser's own touch gesture arbitration is not something it can
       simulate, so this is the pointer half a person owns.
+- [ ] A real file dialog, opened from 在上方插入's 图片 row: dismissing it (Esc or the
+      dialog's own cancel) changes nothing — the blocks, their types, their words and
+      the saved draft are the ones the page had, and nothing is saved — while choosing
+      a real picture puts it above the named block. The gate cannot close the
+      operating system's dialog; it dispatches the `cancel` event a real dismissal
+      fires, so the browser's own dialog is the half a person owns.
 - [ ] The 块操作 menu in both colour schemes: its card, the hairline, the disabled
       rows' dimming and the focused row read as one surface, and the 转换为 column
       reads as a second menu rather than a wider row of the first — including at a
@@ -1007,7 +1062,10 @@ here re-runs it.
       inline HTML (and as `<u>` where it does not, which is the one construct GFM
       has no form for).
 - [ ] A long title is cut at 40 characters in the filename, and an empty one falls back
-      to 文档. At 390px the file menu's own rows are still all there; that its right
-      edge stays inside the viewport is the instrument's `toolbar-scroll-end`.
+      to 文档. The file menu's four rows, their names and their 44px are the hit-area
+      instrument's `hit-areas` reading, which opens the menu itself and prints every
+      row, and that the menu's right edge stays inside the viewport is
+      `toolbar-scroll-end`; a person reads those numbers rather than opening the menu
+      to measure it.
 - [ ] A long code line scrolls inside its block instead of widening the canvas, and
       a checked task item's line-through and dimmed text are legible in both schemes.

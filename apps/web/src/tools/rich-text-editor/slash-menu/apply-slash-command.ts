@@ -18,6 +18,12 @@ import { insertTable, runCommand } from "../editor/execute";
  * the named block and calls this with the caret in it. That division is what keeps
  * the row list and the keyboard behaviour one implementation across the two
  * entries while their positions differ.
+ *
+ * 在上方插入's 图片 row does not come here (#242): its image is inserted above the
+ * block the row names rather than at a caret in a paragraph of its own, so that row
+ * hands the picker the named position and writes nothing. `onImageRequest` is
+ * therefore the slash menu's seam, where the `/图片` range has just been deleted and
+ * the caret *is* where the visitor wants the picture.
  */
 export function applySlashCommand(
   editor: Editor,

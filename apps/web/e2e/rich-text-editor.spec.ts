@@ -21,10 +21,12 @@ import {
   blockTrigger,
   bodyParagraph,
   canvas,
+  caretBlock,
   clearDocument,
   codeLanguageField,
   codeLanguageRow,
   deleteImage,
+  dismissImagePicker,
   documentBlocks,
   downloadFromFileMenu,
   dragBlockHandle,
@@ -61,6 +63,7 @@ import {
   refusalNotice,
   replaceImage,
   replacementPng,
+  requestImageFromInsertAbove,
   retrySave,
   saveStatus,
   selectBodyText,
@@ -90,8 +93,9 @@ import {
  * two formats that carry them (#219), the same two formats read back (#220), the
  * block handle and its menu (#229), the sixth mark with block alignment
  * (#230), the block's own actions with the rail's insert button (#236), a code
- * block's language (#237), and what the handle names inside a table, a code block
- * and a nested list (#239).
+ * block's language (#237), what the handle names inside a table, a code block
+ * and a nested list (#239), and the body paragraph a press at its coordinates after
+ * 清空 must leave the caret in (#241).
  *
  * What this holds is the document's *external* behaviour: the two sentences an
  * empty document paints, the text a visitor typed read back out of the browser,
@@ -332,26 +336,112 @@ test("the block menu names the block and turns a paragraph into headings 1-6 and
    * the first three, so a level that names its block but does not convert it — or
    * converts it and leaves the trigger saying 正文 — has to be red here rather than
    * in the surface that draws it.
+   *
+   * The rows are `menuitem`s rather than plain buttons since #238: 块类型 is a
+   * "current value" menu like 对齐 and 转换为, and all three draw the same row
+   * (`value-menu/value-menu.tsx`).
    */
   for (const level of [1, 2, 3, 4, 5, 6] as const) {
     await bodyParagraph(page).click();
     await pressAt(page, blockTrigger(page));
-    await pressAt(page, page.getByRole("button", { name: `标题 ${level}`, exact: true }));
+    await pressAt(page, page.getByRole("menuitem", { name: `标题 ${level}`, exact: true }));
 
     await expect(canvas(page).locator(`h${level}`).filter({ hasText: "块测试。" })).toBeVisible();
     await expect(blockTrigger(page)).toHaveAttribute("aria-label", `块类型：标题 ${level}`);
 
     await pressAt(page, blockTrigger(page));
-    await pressAt(page, page.getByRole("button", { name: "正文", exact: true }));
+    await pressAt(page, page.getByRole("menuitem", { name: "正文", exact: true }));
 
     await expect(canvas(page).locator("p").filter({ hasText: "块测试。" })).toBeVisible();
     await expect(blockTrigger(page)).toHaveAttribute("aria-label", "块类型：正文");
   }
 });
 
+/**
+ * The toolbar's two "current value" menus — 块类型 and 对齐 — through the one
+ * component that draws them (#238).
+ *
+ * They used to close differently from 转换为, and that is the behaviour this case
+ * moves rather than preserves: both were Radix popovers that handed the focus back
+ * to their trigger on *every* close, so choosing a row pulled the caret out of the
+ * document and into the toolbar, while 转换为 already followed `rules.md`'s rule. Now
+ * all three share it — **a commit leaves the focus where the command put it, an
+ * outside press leaves it where the visitor put it, and Escape returns it to the
+ * trigger** — and they share the keys and the marker that came with being one
+ * surface: the first row takes the focus on open, the arrows walk the enabled rows,
+ * and `aria-current` marks the row in force and only that row.
+ *
+ * The rows are pressed at their coordinates like every other control in this file,
+ * because a menu row that is right and dead to the pointer is the failure this idiom
+ * exists to catch.
+ */
+test("the toolbar's current-value menus name their value, walk with the arrows and close by one rule", async ({
+  page,
+}) => {
+  await open(page);
+  await writeInBody(page, "当前值菜单。");
+
+  const surfaces = [
+    { count: 7, first: "正文", label: "块类型", trigger: blockTrigger, walked: "标题 1" },
+    { count: 3, first: "左", label: "对齐", trigger: alignTrigger, walked: "居中" },
+  ] as const;
+
+  for (const surface of surfaces) {
+    const trigger = surface.trigger(page);
+    const row = (label: string) => page.getByRole("menuitem", { name: label, exact: true });
+
+    await expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+    await expect(trigger).toHaveAttribute("aria-label", `${surface.label}：${surface.first}`);
+
+    // The row count, not only the rows this case presses: `rules.md` says the three
+    // surfaces carry seven, three and twelve rows, and a number in a rule with no
+    // reading is the thing this repo refuses. 转换为's twelve are counted where that
+    // submenu is opened; these are the seven and the three.
+    await pressAt(page, trigger);
+    await expect(page.locator('[data-slot="popover-content"]').getByRole("menuitem")).toHaveCount(
+      surface.count,
+    );
+    await expect(row(surface.first)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+
+    // Escape: the first row takes the focus on open, the arrows walk the rows, and
+    // Escape is the one close that returns the focus to the trigger.
+    await pressAt(page, trigger);
+    await expect(row(surface.first)).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(row(surface.walked)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+
+    // An outside press is the visitor placing the focus themselves, so it is left
+    // where they put it: here, in the block they pressed.
+    await pressAt(page, trigger);
+    await expect(row(surface.first)).toBeFocused();
+    await pressAt(page, documentBlocks(page).nth(1));
+    await expect(row(surface.first)).toHaveCount(0);
+    await expect(editor(page)).toBeFocused();
+
+    // A commit is the command's: it focuses the editor, so the menu must not pull
+    // the focus back to the toolbar on the way out.
+    await pressAt(page, trigger);
+    await pressAt(page, row(surface.walked));
+    await expect(row(surface.walked)).toHaveCount(0);
+    await expect(editor(page)).toBeFocused();
+    await expect(trigger).toHaveAttribute("aria-label", `${surface.label}：${surface.walked}`);
+
+    // The row in force is the one the trigger now names, and it is the only one:
+    // the same contract 转换为's rows carry.
+    await pressAt(page, trigger);
+    await expect(row(surface.walked)).toHaveAttribute("aria-current", "true");
+    await expect(row(surface.first)).not.toHaveAttribute("aria-current", "true");
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+  }
+});
+
 test("a bulleted list nests, and a task item can be checked", async ({ page }) => {
   await open(page);
-
   await bodyParagraph(page).click();
   await pressAt(page, toolbarControl(page, "项目符号列表"));
   await page.keyboard.type("第一项");
@@ -408,6 +498,47 @@ test("quote, code block and rule insert their block, and the file menu clears th
   await bodyParagraph(page).click();
   await pressAt(page, toolbarControl(page, "分隔线"));
   await expect(canvas(page).locator("hr")).toHaveCount(1);
+});
+
+/**
+ * The press half of the clear path (#241).
+ *
+ * The case above proves a keystroke typed after 清空 reaches the body, and that is
+ * the real proof: the character can only land where the press put the caret. What
+ * the press itself has to show is that the editing surface took the focus, and that
+ * is the assertion below — 清空 already leaves the document's selection in the body,
+ * so `caretBlock` alone returns the body for a press that never reached the page. The
+ * #241 probe records the same two states: after 清空 `document.activeElement` is the
+ * 文件 button, and after a press at the paragraph's coordinates it is the editable.
+ *
+ * The press goes through the gate's own coordinate idiom — the point `boundingBox()`
+ * gives, not `locator.click()` — because the reported defect was a mouse press that
+ * left the caret in the title while the keyboard path worked.
+ */
+test("a press on the empty body paragraph after 清空 focuses the editor, and the character lands there", async ({
+  page,
+}) => {
+  await open(page);
+  await writeInTitle(page, "清空前的标题");
+  await writeInBody(page, "清空前的正文。");
+
+  await clearDocument(page);
+
+  // 清空's own end state, waited for as a transition rather than as the menu's
+  // absence: Radix returns the focus to the trigger after the popover unmounts, and
+  // a press issued while that is still in flight can land on `<body>`.
+  await expect(fileTrigger(page)).toBeFocused();
+
+  await pressAt(page, bodyParagraph(page));
+
+  // The press is what moves the focus into the editing surface; 清空 leaves it on the
+  // 文件 button. Asserted before the key, so a failure names the press rather than
+  // only the block the character happened to reach.
+  await expect(editor(page)).toBeFocused();
+
+  await page.keyboard.type("甲");
+
+  expect(await blockTexts(page)).toEqual(["", "甲"]);
 });
 
 test("the link action sets, edits and removes a link on selected text", async ({ page }) => {
@@ -2013,9 +2144,9 @@ test.describe("the conversion menu (#235)", () => {
       await clearDocument(page);
 
       // Wait for the clear to be the document the next keystroke lands in, then
-      // reach the body with the keyboard: a press into an empty paragraph right
-      // after 清空 leaves the caret in the title, which is the clear path's own
-      // timing rather than this menu's. The body's own text is the signal — the
+      // reach the body with the keyboard rather than with a press: this case is
+      // about the conversion rows, and the press into an empty paragraph after 清空
+      // is held by its own case (#241). The body's own text is the signal — the
       // old one still has the previous row's words in it.
       await expect(bodyParagraph(page)).toHaveText("");
       await titleBlock(page).click();
@@ -2517,6 +2648,172 @@ test.describe("the block menu's actions and 在上方插入 (#236)", () => {
       "no block was inserted and none was retyped",
     ).toEqual(types);
     expect(await editor(page).textContent(), "no stray slash was written").not.toContain("/");
+  });
+
+  /*
+   * 图片 is the one row of 插入内容 whose construct arrives in two steps: the row
+   * opens the picker, and the file is what lands (#242). So the row itself must
+   * write nothing — a dismissal is a dismissal, as it is for every other row — and
+   * the document the visitor had before the press is the document left after it.
+   *
+   * The draft is read as well as the blocks: a case that counted blocks would pass
+   * while a save had already written the paragraph that was taken back. The record
+   * is settled before the press (`已保存到本机`), so the same record afterwards is
+   * the proof that the row produced no change at all.
+   */
+  test("dismissing the picker 在上方插入's 图片 opens changes nothing", async ({ page }) => {
+    await writeThreeBlocks(page);
+    await expect(saveStatus(page)).toHaveText("未保存");
+    await expect(saveStatus(page)).toHaveText("已保存到本机");
+    const stored = await storedDraft(page);
+    expect(stored, "the three blocks were written before the press").not.toBeNull();
+
+    const texts = await blockTexts(page);
+    const types = await documentBlocks(page).evaluateAll((blocks) =>
+      blocks.map((block) => block.tagName),
+    );
+
+    // The caret stays in 第三块 and the pointer names 第二块, so the row has a named
+    // block it could have written above.
+    await documentBlocks(page).nth(1).hover();
+    await dismissImagePicker(await requestImageFromInsertAbove(page));
+
+    /*
+     * The state that follows the dismissal is the *canvas* holding the focus, read
+     * after the layer is gone: the row leaves the caret where the visitor had it
+     * instead of dropping the focus onto `<body>` with the row that unmounted.
+     */
+    await expect(insertAboveMenu(page)).toHaveCount(0);
+    await expect(editor(page)).toBeFocused();
+
+    await expect(documentBlocks(page)).toHaveCount(3);
+    expect(
+      await documentBlocks(page).evaluateAll((blocks) => blocks.map((block) => block.tagName)),
+      "no block was inserted and none was retyped",
+    ).toEqual(types);
+    expect(await blockTexts(page)).toEqual(texts);
+    expect(await editor(page).textContent(), "no stray slash was written").not.toContain("/");
+
+    // The draft is the same record: the same timestamp (nothing was written) and the
+    // same document. This is the half a block count cannot see.
+    const after = await storedDraft(page);
+    expect(after?.savedAt, "the dismissal wrote no draft").toBe(stored?.savedAt);
+    expect(after?.document).toEqual(stored?.document);
+  });
+
+  /*
+   * The same press, answered: the image is the block *above* the named one, because
+   * that is what 在上方插入 means — and the draft keeps it, which is what makes the
+   * image part of the document rather than a decoration of the canvas.
+   */
+  test("a file chosen after the same press lands above the named block and the draft saves it", async ({
+    page,
+  }) => {
+    await writeThreeBlocks(page);
+
+    await documentBlocks(page).nth(1).hover();
+    await (await requestImageFromInsertAbove(page)).setFiles(pngFile("照片.png"));
+
+    // The image is a block of the document, so it is one entry of the same list:
+    // above 第二块, and neither 第二块 nor 第三块 moved.
+    await expect(documentBlocks(page)).toHaveCount(4);
+    await expect(documentBlocks(page).nth(0)).toHaveJSProperty("tagName", "H1");
+    await expect(documentBlocks(page).nth(1), "the image above the named block").toHaveJSProperty(
+      "tagName",
+      "IMG",
+    );
+    await expect(documentBlocks(page).nth(2), "the named block stays where it was").toHaveText(
+      "第二块",
+    );
+    await expect(documentBlocks(page).nth(3)).toHaveText("第三块");
+
+    // The node's own attributes are the file's: a `data:` source and the file's name.
+    const image = imagesInCanvas(page);
+    await expect(image).toHaveCount(1);
+    await expect(image).toHaveAttribute("alt", "照片");
+    expect(await image.getAttribute("src"), "the node carries its own bytes").toMatch(
+      /^data:image\/png;base64,/,
+    );
+
+    // The draft saves it: the outline is the image where it landed, and the record
+    // carries the node's own width — a rewrite that dropped the attributes would
+    // still satisfy a block count.
+    await expect.poll(() => storedOutline(page)).toBe("h1,image,paragraph,paragraph");
+    expect(JSON.stringify((await storedDraft(page))?.document)).toContain('"width":100');
+  });
+
+  /*
+   * The toolbar's own 插入图片 is a different request, with no block in it (#242).
+   * The caret is still where 第三块 left it, so the file the toolbar returns belongs
+   * after that paragraph — where every toolbar insert goes — and not above the block
+   * the dismissed row named, which is what a position remembered too long produces.
+   * The two answers are three blocks apart.
+   */
+  test("a dismissal does not leave the next image with the named block's position", async ({
+    page,
+  }) => {
+    await writeThreeBlocks(page);
+
+    await documentBlocks(page).nth(1).hover();
+    await dismissImagePicker(await requestImageFromInsertAbove(page));
+    await expect(insertAboveMenu(page)).toHaveCount(0);
+
+    // The dismissal did not move the caret: it is still at the end of 第三块.
+    expect(await caretBlock(page)).toEqual({ index: 2, tag: "P", text: "第三块" });
+
+    await insertImageFromToolbar(page, pngFile("工具.png"));
+
+    // The image lands after the last paragraph, and StarterKit's `TrailingNode`
+    // puts the empty block back after it: an insert at the caret.
+    await expect(documentBlocks(page)).toHaveCount(5);
+    await expect(documentBlocks(page).nth(1), "the named block was not displaced").toHaveText(
+      "第二块",
+    );
+    await expect(documentBlocks(page).nth(2)).toHaveText("第三块");
+    await expect(
+      documentBlocks(page).nth(3),
+      "the toolbar's image is at the caret",
+    ).toHaveJSProperty("tagName", "IMG");
+    await expect(imagesInCanvas(page)).toHaveAttribute("alt", "工具");
+  });
+
+  /*
+   * A dismissal spends the destination it was asked for (#242). The hidden input
+   * can also be opened on its own — a keyboard reaches it and Enter opens the
+   * picker — and a file chosen that way is not the answer to a row that named a
+   * block before the dismissal: it belongs at the caret, as every file the input
+   * produces without a request does. The dismissal is the browser's own `cancel`
+   * (the event the case above dispatches); without it the position would outlive
+   * the dialog it was asked for.
+   */
+  test("a dismissal spends the destination, so a file picked from the input itself lands at the caret", async ({
+    page,
+  }) => {
+    await writeThreeBlocks(page);
+
+    await documentBlocks(page).nth(1).hover();
+    const chooser = await requestImageFromInsertAbove(page);
+    await dismissImagePicker(chooser);
+    await expect(insertAboveMenu(page)).toHaveCount(0);
+
+    // The caret is still in 第三块, at its end, and 第二块's own position is still
+    // the destination the row asked for: nothing spent it but the dismissal.
+    expect(await caretBlock(page)).toEqual({ index: 2, tag: "P", text: "第三块" });
+
+    const again = page.waitForEvent("filechooser");
+    await chooser.element().press("Enter");
+    await (await again).setFiles(pngFile("键盘.png"));
+
+    await expect(documentBlocks(page)).toHaveCount(5);
+    await expect(
+      documentBlocks(page).nth(1),
+      "the dismissed row's block is not the target",
+    ).toHaveText("第二块");
+    await expect(documentBlocks(page).nth(3), "the image landed at the caret").toHaveJSProperty(
+      "tagName",
+      "IMG",
+    );
+    await expect(imagesInCanvas(page)).toHaveAttribute("alt", "键盘");
   });
 });
 
@@ -3021,7 +3318,7 @@ test.describe("highlight and alignment (#230)", () => {
       expect(await block.getAttribute("style"), `heading ${level} starts from 左`).toBeNull();
 
       await pressAt(page, blockTrigger(page));
-      await pressAt(page, page.getByRole("button", { name: `标题 ${level}`, exact: true }));
+      await pressAt(page, page.getByRole("menuitem", { name: `标题 ${level}`, exact: true }));
       await expect(block).toHaveJSProperty("tagName", `H${level}`);
 
       await pressAt(page, trigger);
@@ -3047,7 +3344,7 @@ test.describe("highlight and alignment (#230)", () => {
     await open(page);
 
     await pressAt(page, blockTrigger(page));
-    await expect(page.locator('[data-slot="popover-content"]').getByRole("button")).toHaveText([
+    await expect(page.locator('[data-slot="popover-content"]').getByRole("menuitem")).toHaveText([
       "正文",
       "标题 1",
       "标题 2",
@@ -3164,15 +3461,15 @@ test.describe("headings 4-6 (#234)", () => {
 
     // `aria-current` on the level in force, and on nothing else: the trigger's
     // name alone would pass on a menu whose rows marked none of them.
-    await expect(page.getByRole("button", { name: "标题 4", exact: true })).toHaveAttribute(
+    await expect(page.getByRole("menuitem", { name: "标题 4", exact: true })).toHaveAttribute(
       "aria-current",
       "true",
     );
-    await expect(page.getByRole("button", { name: "正文", exact: true })).not.toHaveAttribute(
+    await expect(page.getByRole("menuitem", { name: "正文", exact: true })).not.toHaveAttribute(
       "aria-current",
       "true",
     );
-    await expect(page.getByRole("button", { name: "标题 3", exact: true })).not.toHaveAttribute(
+    await expect(page.getByRole("menuitem", { name: "标题 3", exact: true })).not.toHaveAttribute(
       "aria-current",
       "true",
     );

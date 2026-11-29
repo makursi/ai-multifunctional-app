@@ -343,8 +343,8 @@ export interface BlockBand {
  * home measures leftwards from it and the inset home starts on it. The card's top
  * and width were declared here and never read by anything, so they are gone rather
  * than kept as a description of a box the function does not use — the drop line's
- * span is the card's own width, read where the line is drawn
- * (`block-handle/block-handle.tsx`), not by this arithmetic.
+ * span is the card's own width, measured where the line's view is built
+ * (`hooks/use-block-drag/use-block-drag.ts`), not by this arithmetic.
  */
 export interface CanvasBox {
   /** The card's outer left edge; the inset home starts the handle here. */
