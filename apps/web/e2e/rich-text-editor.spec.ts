@@ -3142,12 +3142,30 @@ test.describe("what the handle names inside a table, a code block and a list (#2
     await writeInTitle(page, "列表");
     await bodyParagraph(page).click();
     await pressAt(page, toolbarControl(page, "项目符号列表"));
+
+    /*
+     * The toolbar press takes the focus out of the editor and the command hands it
+     * back: a character typed in that gap went to the trailing paragraph instead of
+     * the new item, which is how this case failed once in CI (the list read
+     * `一项第二层第三项` and the paragraph above held the missing `第`). The press
+     * has landed when the caret is in the list's one item, so that is what this
+     * waits for before typing.
+     */
+    await expect.poll(() => caretBlock(page)).toEqual({ index: 1, tag: "UL", text: "" });
     await page.keyboard.type("第一项");
     await page.keyboard.press("Enter");
     await page.keyboard.press("Tab");
+    await expect.poll(() => caretBlock(page)).toEqual({ index: 1, tag: "UL", text: "第一项" });
     await page.keyboard.type("第二层");
     await page.keyboard.press("Enter");
     await page.keyboard.press("Shift+Tab");
+    /*
+     * The un-nest is the state that changes the document's shape: before it the
+     * nested list holds two items, after it only 第二层 is still nested and the new
+     * item has moved out. Waiting for that count is the transition; typing on the
+     * keystroke alone is the race above in another costume.
+     */
+    await expect(canvas(page).locator("ul ul li")).toHaveCount(1);
     await page.keyboard.type("第三项");
     await expect.poll(() => blockTexts(page)).toEqual(["列表", "第一项第二层第三项", ""]);
 
