@@ -89,8 +89,9 @@ import {
  * (#211), the images and tables that travel with the document (#216, #217), the
  * two formats that carry them (#219), the same two formats read back (#220), the
  * block handle and its menu (#229), the sixth mark with block alignment
- * (#230), the block's own actions with the rail's insert button (#236), and a code
- * block's language (#237).
+ * (#230), the block's own actions with the rail's insert button (#236), a code
+ * block's language (#237), and what the handle names inside a table, a code block
+ * and a nested list (#239).
  *
  * What this holds is the document's *external* behaviour: the two sentences an
  * empty document paints, the text a visitor typed read back out of the browser,
@@ -2683,6 +2684,245 @@ test.describe("a code block's language (#237)", () => {
     await pressAt(page, blockHandle(page));
     await expect(blockMenuItem(page, "下载图片")).toBeVisible();
     await expect(codeLanguageRow(page)).toHaveCount(0);
+  });
+});
+
+/**
+ * Park the pointer outside the page's content column, where no block is hovered.
+ *
+ * The handle names `hovered ?? caret`; the component clears the hover on the
+ * content column's `pointerleave` (#229). A case about the caret has to take the
+ * pointer off the column, or it would be proving the hover instead.
+ */
+async function parkPointerOffCanvas(page: Page): Promise<void> {
+  await page.mouse.move(2, 2);
+}
+
+/**
+ * Wait until the toolbar reports the caret in a body block (#239).
+ *
+ * Moving the caret from the heading into a table cell, a code block or a list item
+ * turns 块类型 from 标题 1 into 正文; the toolbar and the handle subscribe to the
+ * same editor transaction, so when the trigger's name has changed, the handle's own
+ * render — and with it its placement — has committed. That is the state transition
+ * a press at the handle's coordinates needs; where the handle is drawn is the
+ * hit-area instrument's `block-handle-clearance`, not this file's.
+ */
+async function waitForCaretInBody(page: Page): Promise<void> {
+  await expect(blockTrigger(page)).toHaveAttribute("aria-label", "块类型：正文");
+}
+
+/**
+ * What the handle names inside a table, a code block and a nested list (#239).
+ *
+ * #229 established the contract for two sibling paragraphs: the handle names the
+ * top-level block the caret is in, so 上移 / 下移 / 删除 act on that block and not on
+ * a neighbour. The same contract was assumed — and never probed — for a caret
+ * inside a construct that is not itself a top-level paragraph. These cases turn the
+ * assumption into a claim, read through the menu: the type-specific row exists only
+ * for the node the handle names (清空表格内容 on a table, 代码语言 on a code
+ * block), so the row's presence is the menu's statement of which node was named.
+ *
+ * The caret is put into each construct from the heading with the pointer already
+ * parked off the content column, so the handle cannot be following a hover — the
+ * heading it came from carries 转换为 and neither node row, and a hover that named
+ * it would fail on the row assertion rather than pass by accident.
+ *
+ * The nested-list answer is the open branch the V4 spec left: the plan function
+ * names the **whole top-level list**, not the item. The case records it as a
+ * claim — 删除 from an item two levels deep takes the nested item and its
+ * top-level sibling away together, and one 撤销 restores the whole tree — and
+ * `rules.md` says the same thing in one sentence.
+ */
+test.describe("what the handle names inside a table, a code block and a list (#239)", () => {
+  /** The table document: a heading, a two-row table and a paragraph after it. */
+  const TABLE_DOCUMENT = [
+    "# 表格",
+    "",
+    "| 项目 | 数量 |",
+    "| --- | --- |",
+    "| 甲 | 1 |",
+    "| 乙 | 2 |",
+    "",
+    "表后一段。",
+    "",
+  ].join("\n");
+
+  /** Import the table document and wait for its three top-level blocks. */
+  async function importTableDocument(page: Page): Promise<void> {
+    await open(page);
+    await importFromFileMenu(page, fileOf("表格.md", "text/markdown", TABLE_DOCUMENT));
+    await expect.poll(() => blockTexts(page)).toEqual(["表格", "项目数量甲1乙2", "表后一段。"]);
+  }
+
+  test("a caret in a table cell names the table, and the table moves and deletes as one block", async ({
+    page,
+  }) => {
+    await importTableDocument(page);
+
+    // The caret starts in the heading, the pointer is parked off the content
+    // column, and one ArrowDown moves the caret into the table's first cell. The
+    // pointer never comes back to the canvas, so nothing but the caret can name the
+    // block.
+    await titleBlock(page).click();
+    await expect(blockTrigger(page)).toHaveAttribute("aria-label", "块类型：标题 1");
+    await parkPointerOffCanvas(page);
+    await page.keyboard.press("ArrowDown");
+    await waitForCaretInBody(page);
+
+    const table = canvas(page).locator("table");
+    await pressAt(page, blockHandle(page));
+    // 清空表格内容 exists only for a table node, so this row is the menu's way of
+    // naming the table: the heading the caret came from would carry 转换为 instead.
+    await expect(blockMenuItem(page, "清空表格内容")).toBeVisible();
+
+    // 上移 moves the whole table — every cell with it — above the heading, as one
+    // block; the blocks around it keep their own text.
+    await pressAt(page, blockMenuItem(page, "上移"));
+    await expect.poll(() => blockTexts(page)).toEqual(["项目数量甲1乙2", "表格", "表后一段。"]);
+    await expect(documentBlocks(page).nth(0).locator("table")).toHaveCount(1);
+    await expect(documentBlocks(page).nth(1)).toHaveJSProperty("tagName", "H1");
+    await expect(table.locator("td").first()).toHaveText("甲");
+
+    // 下移 puts the whole table back below the heading.
+    await pressAt(page, blockHandle(page));
+    await pressAt(page, blockMenuItem(page, "下移"));
+    await expect.poll(() => blockTexts(page)).toEqual(["表格", "项目数量甲1乙2", "表后一段。"]);
+    await expect(documentBlocks(page).nth(0)).toHaveJSProperty("tagName", "H1");
+    await expect(documentBlocks(page).nth(1).locator("table")).toHaveCount(1);
+
+    // 删除 takes the table out in one transaction: the blocks around it stay, and
+    // exactly one 撤销 brings the table back with its words.
+    await pressAt(page, blockHandle(page));
+    await pressAt(page, blockMenuItem(page, "删除"));
+    await expect(canvas(page).locator("table")).toHaveCount(0);
+    await expect(documentBlocks(page)).toHaveCount(2);
+    await expect.poll(() => blockTexts(page)).toEqual(["表格", "表后一段。"]);
+
+    await pressAt(page, toolbarControl(page, "撤销"));
+    await expect(canvas(page).locator("table")).toHaveCount(1);
+    await expect(documentBlocks(page)).toHaveCount(3);
+    await expect(canvas(page).locator("table td").first()).toHaveText("甲");
+  });
+
+  test("a caret in a code block names it, and 删除 takes the fence and its words in one transaction", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInTitle(page, "代码");
+    await writeInBody(page, "const answer = 42;");
+    await pressAt(page, toolbarControl(page, "代码块"));
+    await expect(canvas(page).locator("pre code")).toHaveText("const answer = 42;");
+
+    // From the heading, with the pointer off the column, one ArrowDown puts the
+    // caret in the fence.
+    await titleBlock(page).click();
+    await expect(blockTrigger(page)).toHaveAttribute("aria-label", "块类型：标题 1");
+    await parkPointerOffCanvas(page);
+    await page.keyboard.press("ArrowDown");
+    await waitForCaretInBody(page);
+
+    await pressAt(page, blockHandle(page));
+    // 代码语言 exists only for a code block: the row names the node and the value
+    // in force, and a paragraph or a heading offers no such row.
+    await expect(codeLanguageRow(page)).toHaveText("代码语言：无");
+
+    await pressAt(page, blockMenuItem(page, "删除"));
+    await expect(canvas(page).locator("pre")).toHaveCount(0);
+    await expect(documentBlocks(page)).toHaveCount(2);
+    await expect.poll(() => blockTexts(page)).toEqual(["代码", ""]);
+
+    // One 撤销 restores the fence with its content, so the delete was one transaction.
+    await pressAt(page, toolbarControl(page, "撤销"));
+    await expect(canvas(page).locator("pre code")).toHaveText("const answer = 42;");
+    await expect(documentBlocks(page)).toHaveCount(3);
+  });
+
+  test("a caret two levels deep in a list names the whole list, and one 撤销 restores it", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInTitle(page, "列表");
+    await bodyParagraph(page).click();
+    await pressAt(page, toolbarControl(page, "项目符号列表"));
+    await page.keyboard.type("第一项");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("第二层");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.type("第三项");
+    await expect.poll(() => blockTexts(page)).toEqual(["列表", "第一项第二层第三项", ""]);
+
+    /*
+     * The caret comes from the heading with the pointer off the column. The first
+     * ArrowDown lands in the list's first item; the second lands in the nested
+     * item. Typing proves the depth by putting a character in that item's own text,
+     * and Backspace takes it back out, so the document under test is unchanged.
+     */
+    await titleBlock(page).click();
+    await expect(blockTrigger(page)).toHaveAttribute("aria-label", "块类型：标题 1");
+    await parkPointerOffCanvas(page);
+    await page.keyboard.press("ArrowDown");
+    await waitForCaretInBody(page);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.type("X");
+    await expect(canvas(page).locator("ul ul li")).toContainText("X");
+    await page.keyboard.press("Backspace");
+    await expect(canvas(page).locator("ul ul li")).toHaveText("第二层");
+
+    await pressAt(page, blockHandle(page));
+    // The plan the menu draws is the list's: a convertible construct with 转换为 and
+    // no node row of its own.
+    await expect(blockMenuItem(page, "转换为")).toBeVisible();
+    await expect(blockMenuItem(page, "清空表格内容")).toHaveCount(0);
+    await expect(blockMenuItem(page, "下载图片")).toHaveCount(0);
+    await expect(codeLanguageRow(page)).toHaveCount(0);
+
+    /*
+     * The answer the ticket asks to record: the handle names the whole top-level
+     * list, not the item the caret is in. 删除 therefore takes the nested item and
+     * the top-level sibling away together — an item-scoped deletion would leave
+     * 第三项 behind — and one 撤销 puts the whole tree back.
+     */
+    await pressAt(page, blockMenuItem(page, "删除"));
+    await expect(canvas(page).locator("ul")).toHaveCount(0);
+    await expect.poll(() => blockTexts(page)).toEqual(["列表", ""]);
+
+    await pressAt(page, toolbarControl(page, "撤销"));
+    await expect(canvas(page).locator("ul")).toHaveCount(2);
+    await expect(canvas(page).locator("ul ul li")).toHaveText("第二层");
+    await expect.poll(() => blockTexts(page)).toEqual(["列表", "第一项第二层第三项", ""]);
+  });
+
+  test("the type-specific row follows the named table, not the caret's heading", async ({
+    page,
+  }) => {
+    await importTableDocument(page);
+
+    // The caret is put in the heading, whose plan carries 转换为, and the pointer is
+    // left over the table: this is the hover-one-block-while-the-caret-is-in-another
+    // setup the #229 cases use, applied to a node that adds a row of its own.
+    await titleBlock(page).click();
+    await expect(blockTrigger(page)).toHaveAttribute("aria-label", "块类型：标题 1");
+    await canvas(page).locator("table").hover();
+
+    await pressAt(page, blockHandle(page));
+
+    // The menu is exactly the six actions and the table's own row: no 转换为 from
+    // the heading under the caret, and neither row the other node types add.
+    await expect(blockMenu(page).getByRole("menuitem")).toHaveText([
+      "上移",
+      "下移",
+      "删除",
+      "复制块",
+      "拷贝文字",
+      "清除格式",
+      "清空表格内容",
+    ]);
+    await expect(blockMenuItem(page, "下载图片")).toHaveCount(0);
+    await expect(codeLanguageRow(page)).toHaveCount(0);
+    await expect(blockMenuItem(page, "转换为")).toHaveCount(0);
   });
 });
 

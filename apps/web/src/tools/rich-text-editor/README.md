@@ -126,6 +126,15 @@ language detector and no highlighting: GFM's fence info string is free text, the
 canvas draws code as plain text, and one rule in `core/code-language.ts` is what the
 row, the node's attribute and both writers read. The format of neither file changed.
 
+This pass (#239) adds no feature; it proves one the handle already had. The block the
+handle names is the top-level node, so a caret inside a table cell names the table, a
+caret inside a code block names the code block, and a caret in an item two levels deep
+names the whole outer list rather than the item. The gate now asserts each reading:
+the menu carries the named node's own row (清空表格内容 on the table, 代码语言：无 on
+the code block) and no other node type's, 上移 / 下移 move a table as one block, and
+删除 takes a table, a code fence or the whole list away in one transaction that one
+撤销 restores. `rules.md` records the answer.
+
 This slice (#208) adds the three ways to write without leaving the keyboard. Typing
 `/` at the start of a paragraph opens a menu of the block commands; typing after the
 slash filters it, the arrow keys move the choice, Enter applies it and Escape closes
@@ -795,6 +804,21 @@ here re-runs it.
 - [ ] **▣** The menu's 上移, 下移, 删除, 复制块, 拷贝文字, 清除格式 and 标题 2 act on
       the block the handle names — moved there by hovering it while the caret is in
       another block — and not on the caret's block.
+- [ ] **▣** With the caret in a table cell and the pointer off the content column,
+      块操作 names the table: 清空表格内容 is present and 转换为 is not; 上移 / 下移
+      move the whole table above and below the heading as one block; 删除 takes the
+      table out in one transaction, and exactly one 撤销 restores it with its cells.
+- [ ] **▣** With the caret in a code block and the pointer off the content column,
+      块操作 names the code block — the row reads 代码语言：无 — and 删除 removes the
+      fence with its content in one transaction that one 撤销 reverses.
+- [ ] **▣** With the caret in a list item two levels deep, the handle names the whole
+      top-level list and not the item: 删除 removes the nested item and its
+      top-level sibling together, and one 撤销 restores the whole list. `rules.md`
+      records the same sentence.
+- [ ] **▣** With the handle over a table while the caret sits in the heading, the menu
+      is the six actions and 清空表格内容 only — the heading's 转换为 and the other
+      node types' 下载图片 and 代码语言 are absent — so the type-specific row follows
+      the named node.
 - [ ] **▣** A pointer drag from 块手柄 reorders the document, a single 撤销 restores
       the order, the source block carries the drag decoration while the pointer is
       down, and the 2px drop line is drawn; scrolling the page without moving the
