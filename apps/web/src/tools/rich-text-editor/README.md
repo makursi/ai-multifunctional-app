@@ -1041,7 +1041,10 @@ here re-runs it.
       inline HTML (and as `<u>` where it does not, which is the one construct GFM
       has no form for).
 - [ ] A long title is cut at 40 characters in the filename, and an empty one falls back
-      to 文档. At 390px the file menu's own rows are still all there; that its right
-      edge stays inside the viewport is the instrument's `toolbar-scroll-end`.
+      to 文档. The file menu's four rows, their names and their 44px are the hit-area
+      instrument's `hit-areas` reading, which opens the menu itself and prints every
+      row, and that the menu's right edge stays inside the viewport is
+      `toolbar-scroll-end`; a person reads those numbers rather than opening the menu
+      to measure it.
 - [ ] A long code line scrolls inside its block instead of widening the canvas, and
       a checked task item's line-through and dimmed text are legible in both schemes.

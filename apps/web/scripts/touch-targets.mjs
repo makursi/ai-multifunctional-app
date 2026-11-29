@@ -399,6 +399,15 @@ const PAGES = [
      * the value in force (`对齐：<当前>`, the stable prefix is declared for the same
      * reason `块类型` is). The alignment rows themselves live in that popover, so
      * they are transient like the block menu's rows and the gate presses them.
+     *
+     * #238 row 3 is the file menu: its four rows are transient too, and they were
+     * the one cluster of controls this Instrument could not see at all — every other
+     * transient surface has a gate that presses it, and nothing pressed these. They
+     * still are not declared: `controls` is the page as it loads, and a name that
+     * cannot be found there is a failure. `files` is the hook that reaches them —
+     * press 文件, wait for the menu the trigger reports, read the four rows by name,
+     * close it — and the reading is part of `hit-areas`, so every pass at every width
+     * measures them like the controls they are (#238 row 3).
      */
     controls: [
       "切换到",
@@ -437,6 +446,12 @@ const PAGES = [
       plus: '[aria-label="在上方插入"]',
       submenu: '[role="menu"][aria-label="转换为"]',
     },
+    files: {
+      // The four rows, in the order the menu draws them. A popover button carries no
+      // `role="menuitem"`, so a row is selected by this name and nothing else.
+      rows: ["导入", "导出 Markdown", "导出 HTML", "清空"],
+      trigger: '[aria-label="文件"]',
+    },
     image: {
       input: '[aria-label="插入图片"] + input[type=file]',
       panel: '[aria-label="图片操作"]',
@@ -472,8 +487,20 @@ const FIXTURE = fileURLToPath(
  */
 const LABEL = `(el) => (el.getAttribute('aria-label') || el.innerText || '').replace(/\\s+/g, ' ').trim()`;
 
-const MEASURE = `(() => {
-  const label = ${LABEL};
+/**
+ * How one control is read: does this pixel answer for it, how far does its own
+ * answer reach from its centre, and what does it draw and declare.
+ *
+ * Shared as source because two expressions want the same reading — the page's own
+ * sweep (`MEASURE`) and the file menu's rows (`FILE_MENU`, #238 row 3), which are
+ * controls the sweep cannot reach because they only exist while the menu is open.
+ * A second copy of this arithmetic is the drift this file exists to prevent, so
+ * the walk lives here once and both expressions are built from it.
+ *
+ * It reads nothing about how the control arrived: the caller decides that, and
+ * only `MEASURE` lands the control on whole pixels first (see its comment).
+ */
+const WALK = `
   const hits = (el, x, y) => {
     const hit = document.elementFromPoint(x, y);
     return Boolean(hit) && (hit === el || el.contains(hit));
@@ -499,23 +526,14 @@ const MEASURE = `(() => {
     }
     return 2 * offset + 1;
   };
-  const controls = [...document.querySelectorAll('.touch-target')].map((el) => {
-    el.scrollIntoView({ block: 'center' });
-    // Land the control on whole pixels before measuring it. Where a row's top falls
-    // is a fraction — an aspect-ratio pane above it decides that height, and the
-    // scroll offset adds its own — while the walk answers in whole pixels. Without
-    // this, the same 44px control measures differently from one visit to the next:
-    // the cover generator's tab row read 43 on one pass and 41 on the next, with
-    // nothing on the page different but the scroll position (#91).
-    const before = el.getBoundingClientRect();
-    window.scrollBy(0, before.top - Math.round(before.top));
+  const read = (el) => {
     const rect = el.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     const after = getComputedStyle(el, '::after');
     const name = label(el);
     // A disabled control is not hit-testable *by construction* in the incoming layer
-    // (its disabled variant sets pointer-events to none), so the walk below would read
+    // (its disabled variant sets pointer-events to none), so the walk would read
     // 1x1 off a box that is 44px tall and report a control nobody can reach as a
     // control that is too small. It is reported rather than walked, and the claim says
     // so out loud instead of leaving it out of the list (#130, first seen on the font
@@ -531,12 +549,68 @@ const MEASURE = `(() => {
       x: disabled ? 0 : span(el, cx, cy, 'x'),
       y: disabled ? 0 : span(el, cx, cy, 'y'),
     };
+  };
+`;
+
+const MEASURE = `(() => {
+  const label = ${LABEL};
+${WALK}
+  const controls = [...document.querySelectorAll('.touch-target')].map((el) => {
+    el.scrollIntoView({ block: 'center' });
+    // Land the control on whole pixels before measuring it. Where a row's top falls
+    // is a fraction — an aspect-ratio pane above it decides that height, and the
+    // scroll offset adds its own — while the walk answers in whole pixels. Without
+    // this, the same 44px control measures differently from one visit to the next:
+    // the cover generator's tab row read 43 on one pass and 41 on the next, with
+    // nothing on the page different but the scroll position (#91).
+    const before = el.getBoundingClientRect();
+    window.scrollBy(0, before.top - Math.round(before.top));
+    return read(el);
   });
   return JSON.stringify({
     controls,
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   });
 })()`;
+
+/**
+ * The file menu's four rows, read while the menu is open (#238 row 3).
+ *
+ * They exist only while the menu is open, so nothing that runs on the page as it
+ * loads can see them — which is why they are not in the page's `controls` list (that
+ * list is the page as it loads, and a declared name that cannot be found in the
+ * state the page is driven to is a failure). The hook beside this expression reaches
+ * the state the way a visitor does — press 文件, wait for the menu, read, close —
+ * and this is the reading taken in it.
+ *
+ * The menu is found through the page's own wiring rather than through a class or a
+ * guessed id: the trigger says whether it is open (`aria-expanded`) and names the
+ * content it controls (`aria-controls`). A row is selected by name, because a
+ * popover button is a plain button — it carries no `role="menuitem"` to select by —
+ * and the names live in the page declaration, where every other required name is.
+ *
+ * It is WALK's reading without the whole-pixel landing `MEASURE` does: that landing
+ * scrolls the page under the control, and a popover is fixed to the viewport, so
+ * scrolling would move everything except the rows being measured.
+ */
+const FILE_MENU = (files) => {
+  const expression = `(() => {
+  const label = ${LABEL};
+${WALK}
+  const trigger = document.querySelector(${JSON.stringify(files.trigger)});
+  if (trigger === null) return JSON.stringify({ missing: '文件' });
+  if (trigger.getAttribute('aria-expanded') !== 'true') return JSON.stringify({ open: false });
+  const id = trigger.getAttribute('aria-controls');
+  const menu = id === null ? null : document.getElementById(id);
+  if (menu === null) return JSON.stringify({ open: false });
+  return JSON.stringify({
+    controls: [...menu.querySelectorAll('.touch-target')].map(read),
+    open: true,
+  });
+})()`;
+  assertNoDanglingInterpolation("FILE_MENU", expression);
+  return expression;
+};
 
 /**
  * What the page's declared selectors match, and whether each match carries the
@@ -610,12 +684,12 @@ const readPresence = (presence) => {
  * A guard over an emitter, so the mistake that shipped once cannot ship twice: after
  * interpolation, the page-side source must contain no `${` at all.
  *
- * Called by the two emitters that interpolate — `readCarriers` and `readPresence` —
- * at the moment they build their expression, which is when the mistake would be made.
- * That is *not* "at load": `MEASURE`, `LAYOUT` and `STICKY` interpolate only
- * `LABEL`, which is itself a literal, so they cannot carry a dangling one and are not
- * wired to this. The cost is that a mistyped emitter is caught when a claim first
- * reads it, not before the browser is asked for.
+ * Called by the emitters that interpolate — `readCarriers`, `readPresence` and
+ * `FILE_MENU` — at the moment they build their expression, which is when the mistake
+ * would be made. That is *not* "at load": `MEASURE`, `LAYOUT` and `STICKY`
+ * interpolate only `LABEL`, which is itself a literal, so they cannot carry a
+ * dangling one and are not wired to this. The cost is that a mistyped emitter is
+ * caught when a claim first reads it, not before the browser is asked for.
  */
 function assertNoDanglingInterpolation(name, source) {
   if (source.includes("${")) {
@@ -1399,6 +1473,86 @@ async function measureBlockMenuOverflow(client, block) {
 }
 
 /**
+ * Open the file menu, read its four rows, and close it again (#238 row 3).
+ *
+ * The rows exist only while the menu is open, so the state is reached the way a
+ * visitor reaches it: the page's own 文件 trigger is pressed, the menu is waited for
+ * by the state the trigger reports (`FILE_MENU`'s `aria-expanded` and the content it
+ * names — a state, not a timeout), the rows are read with the same walk every other
+ * control is read with, and the trigger is pressed again.
+ *
+ * The page is scrolled to the top first and put back afterwards. The toolbar sits at
+ * the top of the page and the popover is anchored to it, while the hit-area walk that
+ * ran before this hook left the page scrolled to the last control it measured;
+ * putting the scroll back is part of closing it, because a hook that left the page
+ * somewhere else would move every reading taken after it.
+ *
+ * `missing` is what did not arrive: a declaration that cannot reach its own state is
+ * a failure, not silence. Whatever the press did leave open is closed again before
+ * either answer is returned — the close is the press that opened it, not a class or a
+ * sleep.
+ */
+async function measureFileMenu(client, files) {
+  const scroll = await client.evaluate("window.scrollY");
+  await client.evaluate("window.scrollTo(0, 0)");
+
+  if ((await clickOnce(client, files.trigger)) !== true) {
+    await client.evaluate(`window.scrollTo(0, ${scroll})`);
+    return { missing: "文件" };
+  }
+
+  let read = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    read = JSON.parse(await client.evaluate(FILE_MENU(files)));
+    if (read.missing !== undefined || read.open === true) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+
+  // The menu's own content leaving the DOM is the close, and the second press is
+  // what closes it. A press that opened nothing leaves nothing to close, so the
+  // press is only made when a popover really is up — which also puts back a menu
+  // this reading could not name but the page did open.
+  const open = `document.querySelectorAll('[data-slot="popover-content"]').length > 0`;
+  if ((await client.evaluate(open)) === true) {
+    await clickOnce(client, files.trigger);
+    for (let attempt = 0; attempt < 20; attempt++) {
+      if ((await client.evaluate(open)) !== true) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+
+  await client.evaluate(`window.scrollTo(0, ${scroll})`);
+  return read.open === true ? read : { missing: read.missing ?? "文件菜单" };
+}
+
+/**
+ * One control's line, which is the whole of what `hit-areas` says about it: the box
+ * it draws, the overlay it declares, and the area a pointer really answers on.
+ *
+ * Shared by the page's own controls and the file menu's rows (#238 row 3), because a
+ * row is reported as the control it is — the same line, the same floor, the same
+ * reading.
+ */
+function hitAreaLine(control) {
+  // A disabled control is left in the report by name rather than measured: the
+  // incoming layer gives it `pointer-events: none`, so no pointer can reach it
+  // and there is no hit area to require. The class is still required of it by
+  // the carriers above, so this is a recorded exception rather than a control
+  // outside the Instrument's sight (#130).
+  if (control.disabled === true) {
+    return {
+      ok: true,
+      line: `  SKIP  ${control.control} — disabled, so no pointer can reach it; drawn ${control.drawn}`,
+    };
+  }
+  const ok = control.x >= MIN && control.y >= MIN;
+  return {
+    ok,
+    line: `  ${ok ? "PASS" : "FAIL"}  ${control.control} — drawn ${control.drawn}, declared ::after ${control.declared}, hit-testable ${control.x}x${control.y}`,
+  };
+}
+
+/**
  * The claims, in the order the report reads them.
  *
  * Each one is a named unit: `read` takes its reading off the page, `judge` is the
@@ -1604,26 +1758,44 @@ const CLAIMS = [
     about: `every .touch-target control answers at ${MIN}+ on both axes`,
     falsification: { injection: true },
     per: "section",
-    read: (ctx) => ctx.read("measure", MEASURE),
-    judge: (measured) =>
-      measured.controls.map((control) => {
-        // A disabled control is left in the report by name rather than measured: the
-        // incoming layer gives it `pointer-events: none`, so no pointer can reach it
-        // and there is no hit area to require. The class is still required of it by
-        // the carriers above, so this is a recorded exception rather than a control
-        // outside the Instrument's sight (#130).
-        if (control.disabled === true) {
-          return {
-            ok: true,
-            line: `  SKIP  ${control.control} — disabled, so no pointer can reach it; drawn ${control.drawn}`,
-          };
-        }
-        const ok = control.x >= MIN && control.y >= MIN;
-        return {
-          ok,
-          line: `  ${ok ? "PASS" : "FAIL"}  ${control.control} — drawn ${control.drawn}, declared ::after ${control.declared}, hit-testable ${control.x}x${control.y}`,
-        };
-      }),
+    // The page's own list is the reading. A page that declares a file menu is read
+    // once more with that menu open, because its four rows are `.touch-target`
+    // controls the page as it loads cannot show (#238 row 3) — and the rows are read
+    // after the list, never instead of it: opening the menu changes the page, and the
+    // list is a reading of the page this claim was handed.
+    read: async (ctx) => {
+      const measured = await ctx.read("measure", MEASURE);
+      if (ctx.page.files === undefined) return measured;
+
+      return { ...measured, fileMenu: await measureFileMenu(ctx.client, ctx.page.files) };
+    },
+    judge: (measured, ctx) => {
+      const lines = measured.controls.map(hitAreaLine);
+      if (measured.fileMenu === undefined) return lines;
+
+      const menu = measured.fileMenu;
+      if (menu.missing !== undefined) {
+        return [
+          ...lines,
+          {
+            ok: false,
+            line: `  FAIL  the file menu's four rows could not be read — ${
+              menu.missing === "文件" ? "文件 is not on the page" : "文件 did not open it"
+            }`,
+          },
+        ];
+      }
+
+      return [
+        ...lines,
+        ...ctx.page.files.rows.map((name) => {
+          const row = menu.controls.find((control) => control.label === name);
+          return row === undefined
+            ? { ok: false, line: `  FAIL  button "${name}" — no such row in the open file menu` }
+            : hitAreaLine(row);
+        }),
+      ];
+    },
   },
   {
     name: "drop-zone-pointer",
@@ -2353,6 +2525,15 @@ const FALSIFY = [
     value: "visible",
   },
   {
+    case: { height: 900, width: 390 },
+    claim: "hit-areas",
+    note: "the file menu's rows, which exist only while the menu is open — and this reading opens it, so an unlayered rule lands on the rows while they are there. Each row is 44px tall and its overlay is 44px, and the two export rows sit against each other with no hairline between them: at 40px the row above 导出 HTML loses its lower reach to the row below's overlay and measures 35 instead of 43, while the other three stay at 43 — the walk is what moved, not the box",
+    page: "rich-text-editor",
+    property: "height",
+    selector: '[data-slot="popover-content"] .touch-target',
+    value: "40px",
+  },
+  {
     case: { height: 667, width: 375 },
     claim: "drop-zone-pointer",
     note: "the touch half of the rule, which only the phone pass can see: with a finger there is nothing to drag with, so a dashed box put back is exactly what must not be there — and the injected rule is unlayered, so it wins over the media query that removes it",
@@ -2395,8 +2576,9 @@ const FALSIFY = [
  * (`src/tools/cover-generator/rules.md`); the other pages have hit-area claims too,
  * and #161 is the day one of them was worth a falsification run — the 404's way
  * home, which is an entry of its own because a claim is proved on the page the
- * sweep measures it on. #200's pinned action row is the second: its selector is
- * the Image to PDF page's result row, so that entry names its page too.
+ * sweep measures it on. #200's pinned action row and the rich-text-editor entries
+ * (the toolbar's scrolling and, since #238 row 3, the file menu's rows) name theirs
+ * for the same reason.
  *
  * Two of the entries were written from the mechanism rather than from a run (#109):
  * `order: 2` on the canvas column puts it after the editor whatever the narrow rule
