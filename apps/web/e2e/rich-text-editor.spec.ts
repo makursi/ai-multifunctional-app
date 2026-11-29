@@ -21,6 +21,7 @@ import {
   blockTrigger,
   bodyParagraph,
   canvas,
+  caretBlock,
   clearDocument,
   codeLanguageField,
   codeLanguageRow,
@@ -90,8 +91,9 @@ import {
  * two formats that carry them (#219), the same two formats read back (#220), the
  * block handle and its menu (#229), the sixth mark with block alignment
  * (#230), the block's own actions with the rail's insert button (#236), a code
- * block's language (#237), and what the handle names inside a table, a code block
- * and a nested list (#239).
+ * block's language (#237), what the handle names inside a table, a code block
+ * and a nested list (#239), and the body paragraph a press at its coordinates after
+ * 清空 must leave the caret in (#241).
  *
  * What this holds is the document's *external* behaviour: the two sentences an
  * empty document paints, the text a visitor typed read back out of the browser,
@@ -408,6 +410,40 @@ test("quote, code block and rule insert their block, and the file menu clears th
   await bodyParagraph(page).click();
   await pressAt(page, toolbarControl(page, "分隔线"));
   await expect(canvas(page).locator("hr")).toHaveCount(1);
+});
+
+/**
+ * The press half of the clear path (#241).
+ *
+ * The case above proves a keystroke typed after 清空 reaches the body, and the
+ * selection 清空 leaves is already in the body; neither is a *press*. The reported
+ * defect was a press on the empty body paragraph that left the caret in the title,
+ * so the press goes through the gate's own coordinate idiom — the point
+ * `boundingBox()` gives, not `locator.click()` — and the caret's block is read
+ * *before* the key, so a failure names the block that received the press rather
+ * than only the block the character reached.
+ */
+test("a press on the empty body paragraph after 清空 leaves the caret in the body", async ({
+  page,
+}) => {
+  await open(page);
+  await writeInTitle(page, "清空前的标题");
+  await writeInBody(page, "清空前的正文。");
+
+  await clearDocument(page);
+
+  // 清空's own end state, waited for as a transition rather than as the menu's
+  // absence: Radix returns the focus to the trigger after the popover unmounts, and
+  // a press issued while that is still in flight can land on `<body>`.
+  await expect(fileTrigger(page)).toBeFocused();
+
+  await pressAt(page, bodyParagraph(page));
+
+  expect(await caretBlock(page)).toEqual({ index: 1, tag: "P", text: "" });
+
+  await page.keyboard.type("甲");
+
+  expect(await blockTexts(page)).toEqual(["", "甲"]);
 });
 
 test("the link action sets, edits and removes a link on selected text", async ({ page }) => {
@@ -2013,9 +2049,9 @@ test.describe("the conversion menu (#235)", () => {
       await clearDocument(page);
 
       // Wait for the clear to be the document the next keystroke lands in, then
-      // reach the body with the keyboard: a press into an empty paragraph right
-      // after 清空 leaves the caret in the title, which is the clear path's own
-      // timing rather than this menu's. The body's own text is the signal — the
+      // reach the body with the keyboard rather than with a press: this case is
+      // about the conversion rows, and the press into an empty paragraph after 清空
+      // is held by its own case (#241). The body's own text is the signal — the
       // old one still has the previous row's words in it.
       await expect(bodyParagraph(page)).toHaveText("");
       await titleBlock(page).click();

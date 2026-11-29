@@ -865,6 +865,15 @@ export function blockDropLine(page: Page): Locator {
 }
 
 /**
+ * The editing surface: the element whose children are the document's blocks.
+ *
+ * One string because two readings share it — `documentBlocks` lists the children,
+ * and `caretBlock` walks a selection up to one of them — and a selector written
+ * twice is a selector that can be updated once.
+ */
+const EDITABLE = `${CANVAS} [contenteditable="true"]`;
+
+/**
  * The document's top-level blocks, in document order.
  *
  * The editor's own children, not `canvas p`: the gate needs the title heading and
@@ -872,7 +881,7 @@ export function blockDropLine(page: Page): Locator {
  * names paragraphs cannot say which block the heading is.
  */
 export function documentBlocks(page: Page): Locator {
-  return page.locator('[data-slot="rich-text-canvas"] [contenteditable="true"] > *');
+  return page.locator(`${EDITABLE} > *`);
 }
 
 /** The text of each top-level block, in document order. */
@@ -880,6 +889,53 @@ export async function blockTexts(page: Page): Promise<string[]> {
   return documentBlocks(page).evaluateAll((blocks) =>
     blocks.map((block) => (block.textContent ?? "").trim()),
   );
+}
+
+/** The top-level block the browser's selection is in, as it is placed right now. */
+export interface CaretBlock {
+  /** The block's element name — `H1` for the title, `P` for a paragraph. */
+  readonly tag: string;
+  /** Its index in `documentBlocks`, so a failure names which block received it. */
+  readonly index: number;
+  /** The words it holds, empty for an empty block. */
+  readonly text: string;
+}
+
+/**
+ * Which block holds the caret, read off the browser's own selection.
+ *
+ * The index is `documentBlocks`': this reading and the document's read-back are
+ * about the same list, so a failure can say "the caret was in the title" in the
+ * terms the rest of the case uses. It goes through `document.getSelection()` rather
+ * than through TipTap's state because the claim it serves is that a *press* moved
+ * the caret: a reading derived from the editor would agree with the editor whether
+ * or not the pointer ever reached the canvas.
+ *
+ * `null` is the honest answer when no block holds the selection — a caret on
+ * `<body>` after a closing layer's focus restore is exactly the reading a failure
+ * should name, so it is reported as no block rather than as the nearest one.
+ */
+export async function caretBlock(page: Page): Promise<CaretBlock | null> {
+  return page.evaluate((selector) => {
+    const editable = document.querySelector(selector);
+    const selection = document.getSelection();
+    const anchor = selection?.anchorNode ?? null;
+
+    if (editable === null || anchor === null) return null;
+
+    let block: Element | null = anchor instanceof Element ? anchor : anchor.parentElement;
+    while (block !== null && block.parentElement !== editable) block = block.parentElement;
+
+    // A selection at the editable's own boundary names no block: it sits between
+    // the blocks, which is not the same as being held by one.
+    if (block === null || block === editable) return null;
+
+    return {
+      index: Array.from(editable.children).indexOf(block),
+      tag: block.tagName,
+      text: (block.textContent ?? "").trim(),
+    };
+  }, EDITABLE);
 }
 
 /**

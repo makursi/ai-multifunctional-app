@@ -474,6 +474,9 @@ browser and covers the items marked **▣**:
   (`data-checked` flips, the input is checked).
 - ▣ 引用, 代码块 and 分隔线 insert their block, and the file menu's 清空 empties the
   document and brings the body placeholder back.
+- ▣ After 清空, a press at the empty body paragraph's own coordinates leaves the caret
+  in the body (its block is read before the key), and one character typed there lands
+  in the body while the title stays empty.
 - ▣ The link action sets a link on selected text, reopens with its address prefilled,
   edits it, and removes it.
 - ▣ `/` opens the slash menu with the fifteen block commands in the table's order, `标题`
@@ -727,6 +730,9 @@ here re-runs it.
 - [ ] **▣** 项目符号列表 nests a second item with Tab, and 任务列表's checkbox checks
       the item.
 - [ ] **▣** 引用, 代码块 and 分隔线 insert their block; 清空 empties the document.
+- [ ] **▣** After 清空, a press at the empty body paragraph's own coordinates leaves
+      the caret in the body — the block is read before the key — and one character
+      typed there lands in the body while the title stays empty.
 - [ ] **▣** A fresh page has no stored record and reports 已保存到本机; typing and
       pausing writes one record with schema version 1, a numeric timestamp and the
       typed document, and the status says 已保存到本机.
