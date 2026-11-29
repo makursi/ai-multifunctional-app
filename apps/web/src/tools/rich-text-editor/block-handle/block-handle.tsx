@@ -12,7 +12,6 @@ import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
 
@@ -23,7 +22,6 @@ import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/compon
 
 import {
   BLOCK_CONVERT_LABEL,
-  BLOCK_DRAG_THRESHOLD,
   BLOCK_HANDLE_LABEL,
   BLOCK_INSERT_LABEL,
   BLOCK_MENU_LABEL,
@@ -32,8 +30,6 @@ import {
   BLOCK_RAIL_HEIGHT,
   blockAtPointer,
   blockMenuRows,
-  dropBoundary,
-  dropIndicatorTop,
   placeBlockHandle,
   type BlockBand,
   type BlockHandlePlacement,
@@ -55,16 +51,15 @@ import {
 } from "../core/commands";
 import { BLOCK_DISABLED_REASON } from "../core/copy";
 import { FLOATING_LAYER_Z_INDEX } from "../core/layers";
-import { blockDragKey, blockDragPlugin, setBlockDragging } from "../editor/block-drag";
 import {
   blockText,
   insertParagraphAbove,
-  moveBlockToBoundary,
   runBlockOperation,
   runCommandOnBlock,
   setBlockLanguage,
   topLevelBlocks,
 } from "../editor/execute";
+import { useBlockDrag } from "../hooks/use-block-drag/use-block-drag";
 import { useViewportReposition } from "../hooks/use-viewport-reposition/use-viewport-reposition";
 import { applySlashCommand } from "../slash-menu/apply-slash-command";
 import { SlashMenu, type SlashMenuHandle } from "../slash-menu/slash-menu";
@@ -127,6 +122,13 @@ import { SlashMenu, type SlashMenuHandle } from "../slash-menu/slash-menu";
  * `@tiptap/extension-drag-handle` and its collaboration peers: this is a rectangle
  * and arithmetic the Tool already owns.
  *
+ * That gesture is `hooks/use-block-drag/use-block-drag.ts` (#238): the press, the
+ * 4px threshold, pointer capture, the move / up / cancel handlers, the Escape
+ * listener, the dimmed source's decoration transaction and the drop line's state
+ * live there. This file keeps the surface it is gestured on — placement, hover, the
+ * menu and its popovers, and the one `div` the line is drawn with — so the pointer
+ * half and the menu half can be read and changed one at a time.
+ *
  * It is a floating surface, not a fingerprint anchor: its position follows the
  * caret and the pointer, and a region that moves whenever a visitor hovers is not
  * a region a snapshot can diff (`ui-fingerprint.mjs`). The hit-area Instrument
@@ -179,52 +181,6 @@ interface MenuBlock {
   readonly pos: number;
   /** The command id of the block's own type, when it is one of the block type rows. */
   readonly type: CommandId | null;
-}
-
-/** What the drag draws, and what it will do on release. */
-interface DragView {
-  readonly boundary: number;
-  readonly canvasLeft: number;
-  readonly canvasWidth: number;
-  readonly lineTop: number;
-  readonly pos: number;
-}
-
-/**
- * The pointer's own state during a drag: where it last was, and which block the
- * gesture is moving.
- *
- * The line's `lineTop` is *not* kept here, because it is a coordinate in a page the
- * pointer can move underneath: a wheel or PageDown mid-drag scrolls the document
- * while the pointer stays still, and a stored top would leave the 2px line at the
- * screen coordinate it was drawn at — over the wrong gap (user story 27). The
- * pointer's client y is the stable fact, so it is what the drag keeps; the line is
- * re-derived from it on the same `useViewportReposition` signal the handle's own
- * placement uses.
- */
-interface DragPointer {
-  readonly pointerY: number;
-  readonly pos: number;
-}
-
-/** Whether two drag views draw the same thing, so a re-measure can settle. */
-function sameDragView(one: DragView, other: DragView): boolean {
-  return (
-    one.boundary === other.boundary &&
-    one.canvasLeft === other.canvasLeft &&
-    one.canvasWidth === other.canvasWidth &&
-    one.lineTop === other.lineTop &&
-    one.pos === other.pos
-  );
-}
-
-/** The press in progress, before and after it becomes a drag. */
-interface Gesture {
-  cancelled: boolean;
-  dragging: boolean;
-  readonly pointerId: number;
-  readonly startX: number;
-  readonly startY: number;
 }
 
 /** The top-level block a document position belongs to: the last block at or before it. */
@@ -313,14 +269,7 @@ export function BlockHandle({
   const [insertOpen, setInsertOpen] = useState(false);
   const [menuBlock, setMenuBlock] = useState<MenuBlock | null>(null);
   const [convertOpen, setConvertOpen] = useState(false);
-  const [drag, setDrag] = useState<DragView | null>(null);
-  const dragRef = useRef<DragView | null>(null);
-  const dragPointer = useRef<DragPointer | null>(null);
-  const gesture = useRef<Gesture | null>(null);
-  const gestureSource = useRef(0);
-  const suppressClick = useRef(false);
   const openRef = useRef(false);
-  const pointerDownOpen = useRef(false);
   const outsidePress = useRef(false);
   const committed = useRef(false);
   /** The 插入内容 menu and whether its close was a row being applied (#236). */
@@ -358,33 +307,32 @@ export function BlockHandle({
    * A fixed surface placed from the document's own coordinates has to be recomputed
    * when the page scrolls or the window resizes; `hooks/use-viewport-reposition`
    * is the one-per-frame, non-animating signal the other two floating rows use.
+   * The drag's own layout pass rides the same commit: its line is a viewport
+   * coordinate too, and `hooks/use-block-drag` re-derives it whenever this signal
+   * re-renders the component, even though the pointer has not moved.
    */
   useViewportReposition(true);
 
   /*
-   * The drag's view at a pointer position: the gap the block would land in, and
-   * where the 2px line is drawn for it.
-   *
-   * It measures on every call rather than caching a rectangle, because both sides
-   * move: a scroll changes every block's viewport band while the pointer's client
-   * y stays exactly where it was. That is the whole of user story 27 — the line
-   * follows the document, not the screen — so the pointer's y is the only thing a
-   * drag keeps and this function turns it into a line again on the pointer's own
-   * moves and on the layout pass that follows a scroll.
+   * The pointer gesture (#238): the press, the 4px threshold, pointer capture, the
+   * Escape cancel, the dimmed source and the drop line's view. The component owns
+   * the surface around it — this is where the one button the gesture is attached to
+   * is drawn, and the line's div at the end of the page.
    */
-  const dragViewFor = (pointerY: number, pos: number): DragView | null => {
-    const card = canvas.current;
-    if (card === null) return null;
+  const drag = useBlockDrag({
+    canvas,
+    editor,
+    measureBlocks: () => measuredBlocks(editor),
+    source: blockPosRef,
+  });
 
-    const bands = measuredBlocks(editor);
-    const boundary = dropBoundary(bands, pointerY);
-    const lineTop = dropIndicatorTop(bands, boundary);
-    if (lineTop === null) return null;
-
-    const box = card.getBoundingClientRect();
-
-    return { boundary, canvasLeft: box.left, canvasWidth: box.width, lineTop, pos };
-  };
+  /*
+   * The hover stays this component's, but the press it must not move the rail under
+   * is the gesture's. These are the two stable questions the hook answers from its
+   * own refs (`useCallback`ed there), so the listener below can subscribe once
+   * instead of being torn down and rebuilt on every hover.
+   */
+  const { isDragging, isPressing } = drag;
 
   /*
    * Two passes: draw at the last placement, then measure the block and the canvas
@@ -394,11 +342,6 @@ export function BlockHandle({
    * refusal sentence above the canvas, a heading that grew — which is the image
    * panel's reasoning, and `setPlacement` compares before storing so the extra pass
    * settles instead of looping.
-   *
-   * The drag's line is re-derived in the same pass for the same reason: this is the
-   * commit a scroll produces (`useViewportReposition`), and the line's y is a
-   * viewport coordinate that has to be measured again whenever the page moves under
-   * the pointer. It is a no-op unless a drag is in progress.
    */
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- no list on purpose: the block moves without these values changing (see above), and the equality guard is what ends the chain
   useLayoutEffect(() => {
@@ -426,15 +369,6 @@ export function BlockHandle({
           : next,
       );
     }
-
-    const pointer = dragPointer.current;
-    if (pointer === null) return;
-
-    const view = dragViewFor(pointer.pointerY, pointer.pos);
-    if (view === null) return;
-
-    dragRef.current = view;
-    setDrag((current) => (current !== null && sameDragView(current, view) ? current : view));
   });
 
   /*
@@ -456,7 +390,7 @@ export function BlockHandle({
     const column = canvas.current?.parentElement ?? null;
 
     const onPointerMove = (event: PointerEvent) => {
-      if (gesture.current?.dragging === true || openRef.current) return;
+      if (isDragging() || openRef.current) return;
 
       const bands = measuredBlocks(editor);
       const index = blockAtPointer(bands, event.clientY);
@@ -466,7 +400,7 @@ export function BlockHandle({
     };
 
     const onPointerLeave = () => {
-      if (gesture.current !== null || openRef.current) return;
+      if (isPressing() || openRef.current) return;
 
       setHovered(null);
     };
@@ -478,74 +412,7 @@ export function BlockHandle({
       dom.removeEventListener("pointermove", onPointerMove);
       column?.removeEventListener("pointerleave", onPointerLeave);
     };
-  }, [canvas, editor]);
-
-  /*
-   * The drag's two transient marks on the page: the source block dimmed by a
-   * decoration (the `block-dragging` class, painted by the canvas's own typography)
-   * and a `user-select: none` on the document, because a press that crosses text
-   * would otherwise extend a text selection into the document the drag is about to
-   * reorder. For an attribute on the block's element instead of a decoration, see
-   * `editor/block-drag.ts`: ProseMirror discards foreign attributes, which the gate
-   * caught. Both marks are restored in the cleanup, so an unmount mid-drag leaves
-   * nothing behind.
-   */
-  const draggingPos = drag?.pos ?? null;
-
-  useEffect(() => {
-    editor.registerPlugin(blockDragPlugin);
-
-    return () => {
-      if (!editor.isDestroyed) editor.unregisterPlugin(blockDragKey);
-    };
-  }, [editor]);
-
-  useEffect(() => {
-    if (draggingPos === null) return undefined;
-
-    const node = editor.state.doc.nodeAt(draggingPos);
-    if (node === null) return undefined;
-
-    const previous = document.body.style.userSelect;
-
-    setBlockDragging(editor.view, { from: draggingPos, to: draggingPos + node.nodeSize });
-    document.body.style.userSelect = "none";
-
-    return () => {
-      if (!editor.isDestroyed) setBlockDragging(editor.view, null);
-      document.body.style.userSelect = previous;
-    };
-  }, [draggingPos, editor]);
-
-  /*
-   * Escape cancels the drag. The listener is on the document rather than on the
-   * handle because the pointer has capture and the visitor's hand is elsewhere;
-   * the gesture is marked cancelled so the release that follows changes nothing,
-   * and the click the browser reports after it is suppressed like a completed
-   * drag's.
-   */
-  const dragging = drag !== null;
-
-  useEffect(() => {
-    if (!dragging) return undefined;
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-
-      event.preventDefault();
-      if (gesture.current !== null) {
-        gesture.current.cancelled = true;
-        suppressClick.current = true;
-      }
-      dragPointer.current = null;
-      dragRef.current = null;
-      setDrag(null);
-    };
-
-    document.addEventListener("keydown", onKeyDown);
-
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [dragging]);
+  }, [canvas, editor, isDragging, isPressing]);
 
   const showMenu = (next: boolean) => {
     openRef.current = next;
@@ -626,84 +493,24 @@ export function BlockHandle({
 
   /*
    * A press that moved is not a click, and the browser reports one anyway after a
-   * pointerup; `suppressClick` is what keeps a drag from also opening the menu.
-   * A keyboard's click has no pointerdown before it (`detail` is 0), so it toggles
-   * like a button should; a pointer's press opens the menu only when the menu was
-   * closed when the press began, because a press on an open menu is how Radix's
-   * layer dismisses it and must not immediately reopen it.
+   * pointerup; the gesture answers that one question — whether this click is a
+   * drag's release — and keeps the answer until it is asked. A keyboard's click has
+   * no pointerdown before it (`detail` is 0), so it toggles like a button should; a
+   * pointer's press opens the menu only when the menu was closed when the press
+   * began, because a press on an open menu is how Radix's layer dismisses it and
+   * must not immediately reopen it.
    */
   const onClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
-    if (suppressClick.current) {
-      suppressClick.current = false;
-      return;
-    }
+    const click = drag.takeClick();
+
+    if (click.swallowed) return;
 
     if (event.detail === 0) {
       showMenu(!openRef.current);
       return;
     }
 
-    if (!pointerDownOpen.current) showMenu(true);
-  };
-
-  const onPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0) return;
-
-    pointerDownOpen.current = openRef.current;
-    gestureSource.current = blockPosRef.current;
-    gesture.current = {
-      cancelled: false,
-      dragging: false,
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-    };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-
-  const onPointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    const current = gesture.current;
-    if (current === null || current.cancelled) return;
-
-    if (!current.dragging) {
-      const travelled = Math.hypot(event.clientX - current.startX, event.clientY - current.startY);
-      if (travelled < BLOCK_DRAG_THRESHOLD) return;
-
-      current.dragging = true;
-    }
-
-    const view = dragViewFor(event.clientY, gestureSource.current);
-    if (view === null) return;
-
-    dragPointer.current = { pointerY: event.clientY, pos: gestureSource.current };
-    dragRef.current = view;
-    setDrag(view);
-  };
-
-  const endGesture = (event: ReactPointerEvent<HTMLButtonElement>, commit: boolean) => {
-    const current = gesture.current;
-    gesture.current = null;
-
-    if (current === null) return;
-
-    if (event.currentTarget.hasPointerCapture(current.pointerId)) {
-      event.currentTarget.releasePointerCapture(current.pointerId);
-    }
-
-    dragPointer.current = null;
-    const view = dragRef.current;
-    dragRef.current = null;
-    setDrag(null);
-
-    if (!current.dragging) return;
-
-    // A drag's click has to be swallowed: without this the menu would open on the
-    // release of every reorder.
-    suppressClick.current = true;
-
-    if (commit && !current.cancelled && view !== null) {
-      moveBlockToBoundary(editor, view.pos, view.boundary);
-    }
+    if (!click.openAtPress) showMenu(true);
   };
 
   /*
@@ -928,10 +735,10 @@ export function BlockHandle({
               aria-label={BLOCK_HANDLE_LABEL}
               className={HANDLE_CLASS}
               onClick={onClick}
-              onPointerCancel={(event) => endGesture(event, false)}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={(event) => endGesture(event, true)}
+              onPointerCancel={drag.onPointerCancel}
+              onPointerDown={(event) => drag.onPointerDown(event, openRef.current)}
+              onPointerMove={drag.onPointerMove}
+              onPointerUp={drag.onPointerUp}
               ref={button}
               type="button"
               variant="ghost"
@@ -1151,7 +958,7 @@ export function BlockHandle({
         </Popover>
       </div>
 
-      {drag === null ? null : (
+      {drag.view === null ? null : (
         /*
          * The drop boundary: a 2px ink line across the canvas at the gap the block
          * will land in. It is the whole of the drag's feedback besides the dimmed
@@ -1163,9 +970,9 @@ export function BlockHandle({
           className="pointer-events-none fixed h-0.5 bg-foreground"
           data-slot="block-drop-line"
           style={{
-            left: drag.canvasLeft,
-            top: drag.lineTop,
-            width: drag.canvasWidth,
+            left: drag.view.canvasLeft,
+            top: drag.view.lineTop,
+            width: drag.view.canvasWidth,
             zIndex: FLOATING_LAYER_Z_INDEX,
           }}
         />
