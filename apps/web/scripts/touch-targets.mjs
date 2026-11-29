@@ -408,6 +408,15 @@ const PAGES = [
      * press 文件, wait for the menu the trigger reports, read the four rows by name,
      * close it — and the reading is part of `hit-areas`, so every pass at every width
      * measures them like the controls they are (#238 row 3).
+     *
+     * #238 row 4 is the reading measure: the number 720px in the product document
+     * had never been read against the site's 960px column. `reading` names the
+     * column, the canvas card and the editable area inside it, and `reading-measure`
+     * reads all three boxes at every width so the report prints where the text
+     * really sits (the card's own `p-5` inset and 1px hairline, plus the block-handle
+     * rail's 52px left inset below 856px, are part of the reading rather than noise).
+     * It needs no state of its own: the card is on the page from the editor's first
+     * paint.
      */
     controls: [
       "切换到",
@@ -456,6 +465,16 @@ const PAGES = [
       input: '[aria-label="插入图片"] + input[type=file]',
       panel: '[aria-label="图片操作"]',
       picture: '[data-slot="rich-text-canvas"] img',
+    },
+    reading: {
+      // The site's own content column, the canvas card inside it, and the editable
+      // area inside the card (#238 row 4). The editable area is named by the
+      // editor's own accessible name (`EDITOR_LABEL`), not by ProseMirror's class:
+      // the class belongs to the editor library, and this Instrument reads the
+      // site's declarations (see the `reading-measure` claim).
+      card: '[data-slot="rich-text-canvas"]',
+      column: '[data-slot="tool-page"]',
+      editable: '[aria-label="文档内容"]',
     },
     scrolling: {
       end: '[aria-label="文件"]',
@@ -1054,6 +1073,65 @@ const TOOLBAR_SCROLL = (scrolling) => `(() => {
 })()`;
 
 assertNoDanglingInterpolation("TOOLBAR_SCROLL", TOOLBAR_SCROLL({ end: "", region: "" }));
+
+/**
+ * The canvas's reading measure, the card that carries it, and the site column it
+ * is set in (#238 row 4).
+ *
+ * The product document's number is 720px and the canvas is the card that carries
+ * `max-w-[720px]`. What the words are set in is the card's *content* box, which is
+ * narrower than that number by the card's own `p-5` inset and 1px hairline (42px:
+ * 20 + 20 + 1 + 1), and by the block-handle rail's 52px left inset where the rail
+ * lives inside the card instead of the page gutter (74px in the inset home: 52 +
+ * 20 + 1 + 1). This reads the three boxes the comparison needs — the column's
+ * content box, the card's border box and its content box, and the editable area —
+ * and reads the insets rather than assuming them, so the printed line says where
+ * the difference between 720 and the text comes from.
+ *
+ * `contentWidth` is the box width minus padding and border on the same expression's
+ * own arithmetic, so the column and the card are measured the same way: a box
+ * `rect.width` minus its insets. `layout` is the document's layout width, the width
+ * the column can be at most (`documentElement.clientWidth`), which is what makes
+ * the column's own 960 a read number rather than an assumed one — a viewport narrower
+ * than the column, or a scrollbar the platform keeps, is part of the reading.
+ *
+ * No backticks in here: the expression is itself a template literal (#108).
+ */
+const READING_MEASURE = (reading) => {
+  const expression = `(() => {
+  const box = (el) => {
+    const rect = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    const insetLeft = parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
+    const insetRight = parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth);
+    const round = (value) => Math.round(value * 100) / 100;
+    return {
+      contentLeft: round(rect.left + insetLeft),
+      contentWidth: round(rect.width - insetLeft - insetRight),
+      hairlineLeft: parseFloat(style.borderLeftWidth),
+      hairlineRight: parseFloat(style.borderRightWidth),
+      insetLeft: parseFloat(style.paddingLeft),
+      insetRight: parseFloat(style.paddingRight),
+      left: round(rect.left),
+      width: round(rect.width),
+    };
+  };
+  const column = document.querySelector(${JSON.stringify(reading.column)});
+  if (column === null) return JSON.stringify({ missing: "the content column" });
+  const card = document.querySelector(${JSON.stringify(reading.card)});
+  if (card === null) return JSON.stringify({ missing: "the canvas card" });
+  const editable = card.querySelector(${JSON.stringify(reading.editable)});
+  if (editable === null) return JSON.stringify({ missing: "the editable area" });
+  return JSON.stringify({
+    card: box(card),
+    column: box(column),
+    editable: { width: Math.round(editable.getBoundingClientRect().width * 100) / 100 },
+    layout: document.documentElement.clientWidth,
+  });
+})()`;
+  assertNoDanglingInterpolation("READING_MEASURE", expression);
+  return expression;
+};
 
 /** A check's whole output is its result, which is the one place a console is right. */
 function report(line) {
@@ -1751,6 +1829,68 @@ const CLAIMS = [
         }
       }
       return results;
+    },
+  },
+  {
+    name: "reading-measure",
+    about:
+      "the canvas's text is set in a measure no wider than the declared 720px, inside the site's 960px column",
+    falsification: { injection: true },
+    per: "page",
+    // Read as the page loads: the card and the column are there from the editor's
+    // first paint, so this claim needs no state of its own (#238 row 4).
+    only: (ctx) => ctx.page.reading !== undefined,
+    read: (ctx) => ctx.read("reading", READING_MEASURE(ctx.page.reading)),
+    judge: (reading) => {
+      if (reading.missing !== undefined) {
+        return [
+          {
+            ok: false,
+            line: `  FAIL  the reading measure has no ${reading.missing} to read — the page never drew the canvas this claim is about`,
+          },
+        ];
+      }
+      const { card, column, editable, layout } = reading;
+      // The product document's number, and the site column's own. Both are read
+      // against the page rather than taken as given: 720 is the card's declared
+      // ceiling, 960 the column's, and the text sits inside the card's inset.
+      const declared = 720;
+      const columnDeclared = 960;
+      const textInside = editable.width <= declared + 1;
+      const cardInside = card.width <= declared + 1;
+      // The editable area is exactly the card's content box, so the difference
+      // between the two numbers is the card's inset and hairline — the p-5 is part
+      // of the answer, not noise (#238 row 4).
+      const contentBox = Math.abs(editable.width - card.contentWidth) <= 1;
+      // The column is the shell's 960px column (`apps/web/docs/design/layout.md`),
+      // capped by the layout width on a narrow viewport: a column that is not that
+      // number is a shell change this claim is the one to notice.
+      const columnWell = Math.abs(column.width - Math.min(columnDeclared, layout)) <= 1;
+      const inside =
+        card.left >= column.contentLeft - 1 &&
+        card.left + card.width <= column.contentLeft + column.contentWidth + 1;
+      // The gap on either side of the card inside the column's content box: `mx-auto`
+      // is what keeps the measure in the middle of the column at every width.
+      const gapLeft = card.left - column.contentLeft;
+      const gapRight = column.contentLeft + column.contentWidth - card.left - card.width;
+      const centred = Math.abs(gapLeft - gapRight) <= 1;
+      const problems = [
+        textInside ? null : `the text measure is past the declared ${declared}px`,
+        cardInside ? null : `the card is past the declared ${declared}px`,
+        contentBox ? null : "the editable area is not the card's content box",
+        columnWell ? null : `the column is not min(${columnDeclared}, ${layout})`,
+        inside ? null : "the card is outside the column's content box",
+        centred ? null : "the card is not centred in the column",
+      ].filter((problem) => problem !== null);
+      const ok = problems.length === 0;
+      return [
+        {
+          ok,
+          line: `  ${ok ? "PASS" : "FAIL"}  the canvas's text is set in ${editable.width}px of a ${card.width}px card inside the column's ${column.contentWidth}px content box — card inset ${card.insetLeft}+${card.insetRight}, hairline ${card.hairlineLeft}+${card.hairlineRight}; the declared measure is ${declared} and the column ${columnDeclared} with px-4${
+            ok ? "" : ` — ${problems.join("; ")}`
+          }`,
+        },
+      ];
     },
   },
   {
@@ -2532,6 +2672,24 @@ const FALSIFY = [
     property: "height",
     selector: '[data-slot="popover-content"] .touch-target',
     value: "40px",
+  },
+  {
+    case: { height: 900, width: 1024 },
+    claim: "reading-measure",
+    note: "the canvas card's 720px ceiling: at 1024 the column's content box is 928px, so a 900px card still fits and the text measure grows to 858 — the declared number is the half this reads",
+    page: "rich-text-editor",
+    property: "max-width",
+    selector: '[data-slot="rich-text-canvas"]',
+    value: "900px",
+  },
+  {
+    case: { height: 900, width: 1024 },
+    claim: "reading-measure",
+    note: "the column's own 960px: a 700px shell still fits the card and keeps it centred, so the only thing that moves is the column itself — the half a canvas-only injection cannot prove",
+    page: "rich-text-editor",
+    property: "max-width",
+    selector: '[data-slot="tool-page"]',
+    value: "700px",
   },
   {
     case: { height: 667, width: 375 },
