@@ -57,11 +57,12 @@ import { moveBlockToBoundary } from "../../editor/execute";
  * rectangle and arithmetic the Tool already owns.
  *
  * The gesture also answers the component's click handler, because a browser reports a
- * click after a pointerup and two of the press's own facts decide what it means:
- * whether the click is the release of a drag (it must open nothing) and whether the
- * menu was already open when the press began (a press that dismisses Radix's layer
- * must not immediately reopen it). Those are facts about the press rather than about
- * the menu, so they are recorded here and handed back once, by `takeClick`.
+ * click after a pointerup and one of the press's own facts decides what it means:
+ * whether the click is the release of a drag (it must open nothing). That is a fact
+ * about the press rather than about the menu, so it is recorded here and handed back
+ * once, by `takeClick`. The other half — whether the menu was already open when the
+ * press began — is the component's, because the component owns the menu (`openRef`)
+ * and the hook has no second copy of it.
  */
 
 /** What the drag draws, and what it will do on release. */
@@ -128,14 +129,6 @@ export interface BlockDragOptions {
   readonly source: RefObject<number>;
 }
 
-/** What the click the browser reports after a press means to the gesture. */
-export interface BlockDragClick {
-  /** The menu was already open when the press began: a dismissal, not a toggle. */
-  readonly openAtPress: boolean;
-  /** The click is a drag's release and must open nothing. */
-  readonly swallowed: boolean;
-}
-
 /** The gesture the handle's button spreads, and the state the line is drawn from. */
 export interface BlockDragGesture {
   /** Whether the press has crossed the threshold and is moving a block. */
@@ -143,18 +136,12 @@ export interface BlockDragGesture {
   /** Whether a press is in progress on the handle at all, dragged or not. */
   readonly isPressing: () => boolean;
   readonly onPointerCancel: (event: ReactPointerEvent<HTMLButtonElement>) => void;
-  /**
-   * Start a press on the handle.
-   *
-   * `menuOpen` is the 块操作 menu's state at this instant, which the component owns
-   * (it is the surface the click acts on) and the gesture records so the click that
-   * follows can tell a toggle from a dismissal.
-   */
-  readonly onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>, menuOpen: boolean) => void;
+  /** Start a press on the handle. */
+  readonly onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   readonly onPointerMove: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   readonly onPointerUp: (event: ReactPointerEvent<HTMLButtonElement>) => void;
   /** Answer the click the browser reports now, and consume the press's own state. */
-  readonly takeClick: () => BlockDragClick;
+  readonly takeClick: () => boolean;
   /** The line's view, or `null` while no drag is in progress. */
   readonly view: BlockDragView | null;
 }
@@ -171,7 +158,6 @@ export function useBlockDrag({
   const gesture = useRef<Gesture | null>(null);
   const gestureSource = useRef(0);
   const suppressClick = useRef(false);
-  const pointerDownOpen = useRef(false);
 
   /*
    * The drag's view at a pointer position: the gap the block would land in, and where
@@ -255,18 +241,33 @@ export function useBlockDrag({
   }, [draggingPos, editor]);
 
   /*
+   * The two facts the component's hover asks about at event time, rather than reading
+   * a copy of them: the pointer's press is this hook's, and the hover must not move
+   * the rail while the visitor's hand is on the handle. They are `useCallback`ed so
+   * the caller's listener can subscribe once — each reads a ref and nothing else, so
+   * the identity is allowed to be stable.
+   *
+   * `isDragging` is also the one predicate the Escape listener answers with. It used
+   * to sit behind a render state of its own (`view !== null`), and the two diverged
+   * exactly when `dragViewFor` answered `null`: a press that had crossed the
+   * threshold but had no line to draw installed no listener, so Escape was silent for
+   * the one drag nothing else could cancel. One predicate, asked by both.
+   */
+  const isDragging = useCallback(() => gesture.current?.dragging === true, []);
+  const isPressing = useCallback(() => gesture.current !== null, []);
+
+  /*
    * Escape cancels the drag. The listener is on the document rather than on the
    * handle because the pointer has capture and the visitor's hand is elsewhere; the
    * gesture is marked cancelled so the release that follows changes nothing, and the
-   * click the browser reports after it is suppressed like a completed drag's.
+   * click the browser reports after it is suppressed like a completed drag's. It is
+   * mounted with the hook rather than with the line's view (see `isDragging`): the
+   * key is answered whenever the gesture says a drag is on, whether or not a line has
+   * been drawn for it yet.
    */
-  const dragging = view !== null;
-
   useEffect(() => {
-    if (!dragging) return undefined;
-
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || !isDragging()) return;
 
       event.preventDefault();
       if (gesture.current !== null) {
@@ -281,22 +282,11 @@ export function useBlockDrag({
     document.addEventListener("keydown", onKeyDown);
 
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [dragging]);
+  }, [isDragging]);
 
-  /*
-   * The two facts the component's hover asks about at event time, rather than reading
-   * a copy of them: the pointer's press is this hook's, and the hover must not move
-   * the rail while the visitor's hand is on the handle. They are `useCallback`ed so
-   * the caller's listener can subscribe once — each reads a ref and nothing else, so
-   * the identity is allowed to be stable.
-   */
-  const isDragging = useCallback(() => gesture.current?.dragging === true, []);
-  const isPressing = useCallback(() => gesture.current !== null, []);
-
-  const onPointerDown = (event: ReactPointerEvent<HTMLButtonElement>, menuOpen: boolean) => {
+  const onPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
 
-    pointerDownOpen.current = menuOpen;
     gestureSource.current = source.current;
     gesture.current = {
       cancelled: false,
@@ -357,11 +347,11 @@ export function useBlockDrag({
 
   const onPointerCancel = (event: ReactPointerEvent<HTMLButtonElement>) => endGesture(event, false);
 
-  const takeClick = (): BlockDragClick => {
+  const takeClick = (): boolean => {
     const swallowed = suppressClick.current;
     suppressClick.current = false;
 
-    return { openAtPress: pointerDownOpen.current, swallowed };
+    return swallowed;
   };
 
   return {

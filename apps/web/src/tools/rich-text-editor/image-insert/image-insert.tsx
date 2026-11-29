@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { IMAGE_ACCEPT } from "../core/admission";
 import { commandById } from "../core/commands";
 import { IMAGE_INSERT_LABEL } from "../core/copy";
+import type { ImageDestination } from "../core/image";
 
 /**
  * 插入图片: one real button and the hidden file input it opens (#216).
@@ -33,9 +34,9 @@ import { IMAGE_INSERT_LABEL } from "../core/copy";
  * row writes nothing until a file exists, so a dismissal has nothing to take back.
  */
 export interface ImageInsertProps {
-  /** The chosen file, and the block it goes above — `null` for the selection. */
-  readonly onFile: (file: File, above: number | null) => void;
-  /** The request that opens the picker, and the block that request's file goes above. */
+  /** The chosen file, and where it belongs: above the named block, or at the caret. */
+  readonly onFile: (file: File, destination: ImageDestination) => void;
+  /** The request that opens the picker, and where that request's file goes. */
   readonly openRequest: ImageOpenRequest;
 }
 
@@ -43,23 +44,26 @@ export interface ImageInsertProps {
  * One request for the picker (#242).
  *
  * `count` is a counter rather than a boolean for the reason the link's `Mod-K`
- * request is one: the second application must open it again. `above` is the
- * top-level block the chosen image goes over, or `null` for the selection, which is
- * where 插入图片, a drop and a paste put a picture.
+ * request is one: the second application must open it again. `destination` is
+ * `core/image.ts`'s answer to *where* the file goes — 在上方插入's named block, or the
+ * visitor's selection, which is where 插入图片, a drop and a paste put a picture.
  */
 export interface ImageOpenRequest {
-  readonly above: number | null;
   readonly count: number;
+  readonly destination: ImageDestination;
 }
+
+/** The destination every path that does not name a block inserts at. */
+const AT_THE_CARET: ImageDestination = { kind: "caret" };
 
 export function ImageInsert({ onFile, openRequest }: ImageInsertProps) {
   const input = useRef<HTMLInputElement | null>(null);
   /** Where the file this open returns belongs; spent by the pick that answers it. */
-  const above = useRef<number | null>(null);
+  const destination = useRef<ImageDestination>(AT_THE_CARET);
 
   useEffect(() => {
     if (openRequest.count > 0) {
-      above.current = openRequest.above;
+      destination.current = openRequest.destination;
       input.current?.click();
     }
   }, [openRequest]);
@@ -76,7 +80,7 @@ export function ImageInsert({ onFile, openRequest }: ImageInsertProps) {
     if (picker === null) return undefined;
 
     const spend = () => {
-      above.current = null;
+      destination.current = AT_THE_CARET;
     };
 
     picker.addEventListener("cancel", spend);
@@ -92,7 +96,7 @@ export function ImageInsert({ onFile, openRequest }: ImageInsertProps) {
         onClick={() => {
           // The toolbar's own button inserts at the visitor's caret; only a request
           // from a menu names a block.
-          above.current = null;
+          destination.current = AT_THE_CARET;
           input.current?.click();
         }}
         size="icon"
@@ -113,9 +117,9 @@ export function ImageInsert({ onFile, openRequest }: ImageInsertProps) {
             return;
           }
 
-          const destination = above.current;
-          above.current = null;
-          onFile(file, destination);
+          const chosen = destination.current;
+          destination.current = AT_THE_CARET;
+          onFile(file, chosen);
         }}
         ref={input}
         type="file"

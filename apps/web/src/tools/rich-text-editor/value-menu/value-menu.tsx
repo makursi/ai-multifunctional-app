@@ -1,7 +1,7 @@
 "use client";
 
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -30,12 +30,14 @@ import { firstEnabledRow, stepMenuFocus } from "./menu-focus";
  * - The menu surface: `role="menu"`, named by `label`, rows that are
  *   `role="menuitem"` buttons.
  * - The rows' rendering: the row's glyph, its words, `aria-current="true"` on the
- *   one in force, and a disabled row's reason on both channels a disabled control
- *   has (`title` for the pointer, an `aria-describedby` sentence for a screen
- *   reader, the sentences kept outside the `role="menu"` element so it contains
- *   nothing but its items). The look of the row in force is the attribute itself
+ *   one in force. The look of the row in force is the attribute itself
  *   (`aria-[current=true]:bg-secondary`, the slash menu's row), so a marker and the
- *   attribute cannot disagree about which row is in force.
+ *   attribute cannot disagree about which row is in force. There is no disabled row
+ *   here: none of the three surfaces can produce one, and the block menu's own rows —
+ *   which can — carry their reasons in `block-handle/` where that plan lives. A
+ *   `reason` field every caller passes `null` to was the API this component used to
+ *   declare "disabled" with, and it is gone rather than kept for a consumer that does
+ *   not exist.
  * - The arrow-key walk: ArrowDown / ArrowUp step through the enabled rows and wrap
  *   at both ends, and the first enabled row takes the focus when the menu appears.
  * - The close rule, which is `rules.md`'s block-menu rule rather than a second
@@ -75,8 +77,6 @@ export interface ValueMenuRow<Id extends string = string> {
   readonly id: Id;
   /** The words a visitor reads. */
   readonly label: string;
-  /** The sentence a disabled row carries, or null when the row can be pressed. */
-  readonly reason: string | null;
 }
 
 export interface ValueMenuProps<Id extends string = string> {
@@ -155,7 +155,16 @@ export function ValueMenu<Id extends string>({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="max-h-[var(--radix-popper-available-height)] w-44 overflow-y-auto overscroll-contain p-1"
+        /*
+         * The two popovers are three and seven 44px rows, so they fit the viewport at
+         * every width this page is measured at and have nothing to scroll. A `max-h`
+         * with `overflow-y: auto` here would be a scrollbar for content that cannot
+         * scroll — speculative, so it is not here. The one surface that can need the
+         * scroll is 块操作's card: 转换为 adds twelve rows to its eight, and that
+         * card's own content is what scrolls inside the available height
+         * (`block-handle/block-handle.tsx`, the root popover).
+         */
+        className="w-44 p-1"
         collisionPadding={8}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -196,7 +205,6 @@ export function ValueMenuList<Id extends string>({
   rows,
 }: ValueMenuListProps<Id>) {
   const menu = useRef<HTMLDivElement | null>(null);
-  const reasonId = useId();
 
   /*
    * The row is what a keyboard acts on, so the row takes the focus when the menu
@@ -223,48 +231,28 @@ export function ValueMenuList<Id extends string>({
     }
   };
 
-  const reasons = rows.filter((row) => row.reason !== null);
-
   return (
-    <>
-      {/*
-       * The disabled reasons are descriptions of their rows, kept out of the menu's
-       * own list so the region contains nothing but its items.
-       */}
-      {reasons.length === 0 ? null : (
-        <div className="sr-only">
-          {reasons.map((row) => (
-            <span id={`${reasonId}-${row.id}`} key={row.id}>
-              {row.reason}
-            </span>
-          ))}
-        </div>
-      )}
-      <div
-        aria-label={label}
-        className="flex flex-col"
-        onKeyDown={onKeyDown}
-        ref={menu}
-        role="menu"
-        tabIndex={-1}
-      >
-        {rows.map((row) => (
-          <Button
-            aria-current={row.active ? "true" : undefined}
-            aria-describedby={row.reason === null ? undefined : `${reasonId}-${row.id}`}
-            className="touch-target h-11 w-full justify-start gap-2 px-3 text-sm font-normal aria-[current=true]:bg-secondary"
-            disabled={row.reason !== null}
-            key={row.id}
-            onClick={() => onSelect(row.id)}
-            role="menuitem"
-            title={row.reason ?? undefined}
-            variant="ghost"
-          >
-            <span aria-hidden className={`icon ${row.icon} shrink-0`} />
-            <span className="truncate">{row.label}</span>
-          </Button>
-        ))}
-      </div>
-    </>
+    <div
+      aria-label={label}
+      className="flex flex-col"
+      onKeyDown={onKeyDown}
+      ref={menu}
+      role="menu"
+      tabIndex={-1}
+    >
+      {rows.map((row) => (
+        <Button
+          aria-current={row.active ? "true" : undefined}
+          className="touch-target h-11 w-full justify-start gap-2 px-3 text-sm font-normal aria-[current=true]:bg-secondary"
+          key={row.id}
+          onClick={() => onSelect(row.id)}
+          role="menuitem"
+          variant="ghost"
+        >
+          <span aria-hidden className={`icon ${row.icon} shrink-0`} />
+          <span className="truncate">{row.label}</span>
+        </Button>
+      ))}
+    </div>
   );
 }

@@ -236,13 +236,13 @@ slash-menu/apply-slash-command.ts        what applying one 插入内容 row does
 selection-toolbar/selection-toolbar.tsx  the row that follows a selection: the marks and the link, placed clear of the words
 command-toggle/command-toggle.tsx        one command as a toggle, the pressed state's one appearance and hit area
 link-control/link-control.tsx            the link action's trigger, field, 应用 and 移除
-image-insert/image-insert.tsx            插入图片: the button, the hidden file input it opens, and the block a menu's file belongs above
+image-insert/image-insert.tsx            插入图片: the button, the hidden file input it opens, and where a menu's file belongs (above a named block, or at the caret)
 image-panel/image-panel.tsx              the panel an image gets while selected: 替换, 替代文本, 删除, and the four width presets
 table-control/table-control.tsx          the 表格 button: the grid picker outside a table, the contextual row/column menu inside one
 block-handle/block-handle.tsx            the rail: 在上方插入 and 块手柄, the 块操作 menu with its actions, its 转换为 column and 代码语言's form, the insert menu, the handle's placement and hover, and the drop line's div
 align-control/align-control.tsx          对齐: the align group's three rows as a "current value" menu, and the value in force
 value-menu/value-menu.tsx                the "current value" menu: the trigger that names the value in force, the rows with `aria-current`, the arrow-key walk and the one close rule — 块类型, 对齐, and the list 转换为 draws beside 块操作
-value-menu/menu-focus.ts                 the one walk through a menu's enabled rows, shared by the three value menus and the block rail's own two
+value-menu/menu-focus.ts                 the enabled-row walk and the first-enabled-row open focus: the three value menus and 块操作 take both, 插入内容 only the open focus because its arrows index a filtered list
 editor/execute.ts                        what each command does: one executor for all four surfaces, the table's seven, and the block's eight transactional operations plus 代码语言's setBlockLanguage
 editor/download.ts                       the one blob-and-anchor download: the two exports and 下载图片's own bytes
 editor/align-extension.ts                TextAlign configured for the two node types and three values, with its four key bindings removed
@@ -536,8 +536,13 @@ browser and covers the items marked **▣**:
   than "not written yet"), with the focus back in the canvas; a file chosen there
   puts the image above the named block (the draft's outline reads h1, image,
   paragraph, paragraph) with the node's own `src` and width. After a dismissal the
-  next image — from 插入图片 or from the input itself — still lands at the caret,
-  which is how the dismissal is proven to have spent the position the row named.
+  next image from 插入图片 lands at the caret, but that half proves the button's own
+  reset rather than the dismissal: `image-insert.tsx` clears the destination when the
+  toolbar's own button is pressed. The case that proves the dismissal spent the
+  position is the input reopened on its own — a keyboard activates the hidden input
+  directly, no request of ours runs, and the image still lands at the caret; take the
+  `cancel` listener away and that case reddens with the picture above the block the
+  dismissed row named.
 - ▣ 代码语言 appears only when the handle names a code block: the row reads the
   node's own attribute (代码语言：无 when there is none, 代码语言：ts after the field),
   opens one label, one input prefilled from that value and one 应用, and the
@@ -570,6 +575,15 @@ browser and covers the items marked **▣**:
 - ▣ 对齐's trigger names the value in force, its three rows carry `aria-current` on
   the one in force, and each value sets the paragraph's computed alignment; choosing
   左 leaves no style, and headings 1–6 take the attribute too.
+- ▣ The toolbar's two current-value menus carry the row counts their rule claims —
+  seven in 块类型 and three in 对齐 (转换为's twelve are counted where that submenu
+  opens) — the first enabled row takes the focus on open, the arrows walk the rows,
+  and each of the three closes puts the focus where the rule says: a commit in the
+  canvas, an outside press where the visitor pressed, Escape on the trigger.
+- ▣ The two popover value menus are one width, every row fills its own menu, and the
+  widest row of the three (项目符号列表) is drawn whole in all of them; the third
+  surface, 转换为, is 块操作's own second column. That is the hit-area instrument's
+  `value-menu-width`.
 - ▣ A heading typed as `####` is named 标题 4 by the 块类型 trigger, and its row is
   the one carrying `aria-current`.
 - ▣ An aligned H4, H5 and H6 export as `<h4 style="text-align: center">` and their
@@ -933,7 +947,14 @@ here re-runs it.
       body text. The measured pair is `highlight` / `highlightInk` in `src/lib/tokens.ts`.
 - [ ] The 对齐 popover in both schemes: the trigger's icon, the three rows, the
       `aria-current` row's treatment and the card's hairline read as one surface, and
-      the trigger is the same height as 块类型 beside it.
+      the trigger is the same height as 块类型 beside it. The two popovers are also one
+      width, every row of the three value menus carries its own glyph, and no label is
+      cut with an ellipsis at the narrowest window — the numbers are
+      `value-menu-width`'s, the look is a person's.
+- [ ] The 块类型 and 对齐 popovers in both schemes at 360px: their rows are not
+      squeezed, no scrollbar appears inside a three- or seven-row menu, and opening
+      转换为 beside 块操作 at that width still shows both columns without the card
+      running off the viewport (its own scroll, not a page scroll).
 - [ ] The import confirmation in both schemes: the overlay dims the page rather than
       washing it out, the title and the description read as one question, focus lands
       on 取消, Escape cancels, Tab reaches both buttons, and both are 44px tall.

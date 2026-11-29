@@ -50,6 +50,7 @@ import {
   type CommandSpec,
 } from "../core/commands";
 import { BLOCK_DISABLED_REASON } from "../core/copy";
+import type { ImageDestination } from "../core/image";
 import { FLOATING_LAYER_Z_INDEX } from "../core/layers";
 import {
   blockText,
@@ -160,10 +161,10 @@ export interface BlockHandleProps {
   /**
    * 图片's interface, which the insert menu reaches the same way the slash menu
    * does: the file input belongs to the toolbar, so the row asks the surface that
-   * owns it. The argument is the named block's position — 在上方插入 inserts the
-   * image above *that* block, so the picker's `null` slot is not it (#242).
+   * owns it. The argument is `core/image.ts`'s destination — 在上方插入 names the
+   * block its image goes above, so the picker's at-the-caret shape is not it (#242).
    */
-  readonly onImageRequest: (above: number | null) => void;
+  readonly onImageRequest: (destination: ImageDestination) => void;
   /**
    * The answer to a clipboard write (#236).
    *
@@ -282,6 +283,8 @@ export function BlockHandle({
   const [menuBlock, setMenuBlock] = useState<MenuBlock | null>(null);
   const [convertOpen, setConvertOpen] = useState(false);
   const openRef = useRef(false);
+  /** Whether 块操作 was open when the press began: a dismissal, not a toggle. */
+  const openAtPress = useRef(false);
   const outsidePress = useRef(false);
   const committed = useRef(false);
   /** The 插入内容 menu and whether its close was a row being applied (#236). */
@@ -493,19 +496,19 @@ export function BlockHandle({
    * no pointerdown before it (`detail` is 0), so it toggles like a button should; a
    * pointer's press opens the menu only when the menu was closed when the press
    * began, because a press on an open menu is how Radix's layer dismisses it and
-   * must not immediately reopen it.
+   * must not immediately reopen it. That press-time fact is this component's,
+   * recorded from `openRef` in the same handler that starts the gesture: the hook
+   * has no copy of the menu's state.
    */
   const onClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
-    const click = drag.takeClick();
-
-    if (click.swallowed) return;
+    if (drag.takeClick()) return;
 
     if (event.detail === 0) {
       showMenu(!openRef.current);
       return;
     }
 
-    if (!click.openAtPress) showMenu(true);
+    if (!openAtPress.current) showMenu(true);
   };
 
   /*
@@ -580,7 +583,7 @@ export function BlockHandle({
     insertCommitted.current = true;
 
     if (command.id === "image") {
-      onImageRequest(menuBlock.pos);
+      onImageRequest({ kind: "above", pos: menuBlock.pos });
       /*
        * The row's answer arrives in the canvas, so the canvas is where the focus
        * goes: the press is a commit — Radix must not hand the focus back to the
@@ -731,7 +734,10 @@ export function BlockHandle({
               className={HANDLE_CLASS}
               onClick={onClick}
               onPointerCancel={drag.onPointerCancel}
-              onPointerDown={(event) => drag.onPointerDown(event, openRef.current)}
+              onPointerDown={(event) => {
+                openAtPress.current = openRef.current;
+                drag.onPointerDown(event);
+              }}
               onPointerMove={drag.onPointerMove}
               onPointerUp={drag.onPointerUp}
               ref={button}
@@ -939,7 +945,6 @@ export function BlockHandle({
                         icon: command.icon,
                         id: command.id,
                         label: command.label,
-                        reason: null,
                       }))}
                     />
                   </div>

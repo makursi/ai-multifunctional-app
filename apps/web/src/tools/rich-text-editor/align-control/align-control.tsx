@@ -39,7 +39,6 @@ export function AlignControl({
         icon: command.icon,
         id: command.id,
         label: command.label,
-        reason: null,
       }))}
       value={current.label}
     />

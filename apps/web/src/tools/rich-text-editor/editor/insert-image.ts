@@ -9,7 +9,7 @@ import {
   type ImageRefusal,
 } from "../core/admission";
 import { IMAGE_ALT_FALLBACK } from "../core/copy";
-import { DEFAULT_IMAGE_WIDTH } from "../core/image";
+import { DEFAULT_IMAGE_WIDTH, type ImageDestination } from "../core/image";
 import { insertionPointAfterSelectedNode } from "./insertion-point";
 
 /**
@@ -143,25 +143,26 @@ async function readAndAdmit(file: File, usage: () => AdmissionState): Promise<Re
 }
 
 /**
- * Insert one file at the selection — or, when a position is named, directly above
- * the block that starts there — or answer which rule refused it (#242).
+ * Insert one file at the selection — or, when the destination names a block,
+ * directly above that block — or answer which rule refused it (#242).
  *
  * `null` means inserted. The re-check after the bytes are read is not paranoia: two
  * files dropped together are admitted one after the other, but a visitor can also
  * paste while the first file is still being encoded, and a document may only ever
  * hold what the second look says it can.
  *
- * `above` is 在上方插入's destination: the row names the block the image goes over,
- * and the file arrives later, from the picker. Inserting a *block* node at a
- * top-level position is `insertContentAt`'s ordinary business, which is why the row
- * needs no paragraph of its own first — and therefore has nothing to take back when
- * the visitor dismisses the picker. `null` is the three paths that insert at the
- * visitor's caret (the toolbar's button, a drop, a paste).
+ * `destination` is `core/image.ts`'s `ImageDestination`: 在上方插入's row names the
+ * block the image goes over, and the file arrives later, from the picker. Inserting
+ * a *block* node at a top-level position is `insertContentAt`'s ordinary business,
+ * which is why the row needs no paragraph of its own first — and therefore has
+ * nothing to take back when the visitor dismisses the picker. `caret` is the three
+ * paths that insert at the visitor's selection (the toolbar's button, a drop, a
+ * paste).
  */
 export async function insertImageFile(
   editor: Editor,
   file: File,
-  above: number | null = null,
+  destination: ImageDestination = { kind: "caret" },
 ): Promise<ImageRefusal | null> {
   const result = await readAndAdmit(file, () => imageUsage(editor.getJSON()));
 
@@ -185,7 +186,8 @@ export async function insertImageFile(
    * selected node instead of appending after it, because replacing the picture the
    * visitor is standing on is its point.
    */
-  const insertionPoint = above ?? insertionPointAfterSelectedNode(editor);
+  const insertionPoint =
+    destination.kind === "above" ? destination.pos : insertionPointAfterSelectedNode(editor);
   const insert =
     insertionPoint === null
       ? editor.chain().focus().setImage(attrs)

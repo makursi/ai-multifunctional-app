@@ -382,8 +382,8 @@ test("the toolbar's current-value menus name their value, walk with the arrows a
   await writeInBody(page, "当前值菜单。");
 
   const surfaces = [
-    { first: "正文", label: "块类型", trigger: blockTrigger, walked: "标题 1" },
-    { first: "左", label: "对齐", trigger: alignTrigger, walked: "居中" },
+    { count: 7, first: "正文", label: "块类型", trigger: blockTrigger, walked: "标题 1" },
+    { count: 3, first: "左", label: "对齐", trigger: alignTrigger, walked: "居中" },
   ] as const;
 
   for (const surface of surfaces) {
@@ -392,6 +392,18 @@ test("the toolbar's current-value menus name their value, walk with the arrows a
 
     await expect(trigger).toHaveAttribute("aria-haspopup", "menu");
     await expect(trigger).toHaveAttribute("aria-label", `${surface.label}：${surface.first}`);
+
+    // The row count, not only the rows this case presses: `rules.md` says the three
+    // surfaces carry seven, three and twelve rows, and a number in a rule with no
+    // reading is the thing this repo refuses. 转换为's twelve are counted where that
+    // submenu is opened; these are the seven and the three.
+    await pressAt(page, trigger);
+    await expect(page.locator('[data-slot="popover-content"]').getByRole("menuitem")).toHaveCount(
+      surface.count,
+    );
+    await expect(row(surface.first)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
 
     // Escape: the first row takes the focus on open, the arrows walk the rows, and
     // Escape is the one close that returns the focus to the trigger.
@@ -491,15 +503,19 @@ test("quote, code block and rule insert their block, and the file menu clears th
 /**
  * The press half of the clear path (#241).
  *
- * The case above proves a keystroke typed after 清空 reaches the body, and the
- * selection 清空 leaves is already in the body; neither is a *press*. The reported
- * defect was a press on the empty body paragraph that left the caret in the title,
- * so the press goes through the gate's own coordinate idiom — the point
- * `boundingBox()` gives, not `locator.click()` — and the caret's block is read
- * *before* the key, so a failure names the block that received the press rather
- * than only the block the character reached.
+ * The case above proves a keystroke typed after 清空 reaches the body, and that is
+ * the real proof: the character can only land where the press put the caret. What
+ * the press itself has to show is that the editing surface took the focus, and that
+ * is the assertion below — 清空 already leaves the document's selection in the body,
+ * so `caretBlock` alone returns the body for a press that never reached the page. The
+ * #241 probe records the same two states: after 清空 `document.activeElement` is the
+ * 文件 button, and after a press at the paragraph's coordinates it is the editable.
+ *
+ * The press goes through the gate's own coordinate idiom — the point `boundingBox()`
+ * gives, not `locator.click()` — because the reported defect was a mouse press that
+ * left the caret in the title while the keyboard path worked.
  */
-test("a press on the empty body paragraph after 清空 leaves the caret in the body", async ({
+test("a press on the empty body paragraph after 清空 focuses the editor, and the character lands there", async ({
   page,
 }) => {
   await open(page);
@@ -515,7 +531,10 @@ test("a press on the empty body paragraph after 清空 leaves the caret in the b
 
   await pressAt(page, bodyParagraph(page));
 
-  expect(await caretBlock(page)).toEqual({ index: 1, tag: "P", text: "" });
+  // The press is what moves the focus into the editing surface; 清空 leaves it on the
+  // 文件 button. Asserted before the key, so a failure names the press rather than
+  // only the block the character happened to reach.
+  await expect(editor(page)).toBeFocused();
 
   await page.keyboard.type("甲");
 

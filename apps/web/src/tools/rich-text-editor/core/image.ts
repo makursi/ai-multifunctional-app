@@ -1,9 +1,10 @@
 /**
- * The image node's two shared rules: the width it may be drawn at, and what
- * remains of an image that cannot be drawn (#216, #220).
+ * The image node's shared rules: the width it may be drawn at, what remains of an
+ * image that cannot be drawn (#216, #220), and where an inserted picture lands
+ * (#242).
  *
- * Both used to live twice. The node (`editor/image-extension.ts`) parsed and
- * rendered the percentage, and the HTML writer (`core/html.ts`) clamped the same
+ * The first two used to live twice. The node (`editor/image-extension.ts`) parsed
+ * and rendered the percentage, and the HTML writer (`core/html.ts`) clamped the same
  * value again from JSON; the Markdown reader, the HTML sanitiser and the two
  * places that flatten a refused image each spelled out "its alt text, or nothing"
  * for themselves. A rule with two copies is a rule that can disagree with itself,
@@ -13,6 +14,23 @@
 
 /** The width a freshly inserted image takes: the whole of the reading measure. */
 export const DEFAULT_IMAGE_WIDTH = 100;
+
+/**
+ * Where an inserted picture goes (#242).
+ *
+ * It is a decision rather than a position, and the type is what says so: `above` is
+ * a named top-level block the image becomes the predecessor of, which is 在上方插入's
+ * row and nothing else, while `caret` is the visitor's own selection, which is the
+ * toolbar's button, a drop and a paste. The picker's file arrives after the system
+ * dialog, so the request that opened it has to carry the decision across that gap;
+ * a bare `number | null` left the two meanings in a doc comment, where "before this
+ * block" and "not asked yet" were the same value and a call site could pass either.
+ */
+export type ImageDestination =
+  /** The image is inserted directly before the top-level block that starts at `pos`. */
+  | { readonly kind: "above"; readonly pos: number }
+  /** The image is inserted at the visitor's selection, as every other path inserts. */
+  | { readonly kind: "caret" };
 
 /** The narrowest a picture may be drawn, in percent of the measure. */
 const MIN_IMAGE_WIDTH = 1;

@@ -417,6 +417,14 @@ const PAGES = [
      * rail's 52px left inset below 856px, are part of the reading rather than noise).
      * It needs no state of its own: the card is on the page from the editor's first
      * paint.
+     *
+     * #238 row 1's review is the value menus' shared width: 对齐's popover grew from
+     * 144px to 176px to match 块类型's, and `values` names the two popover triggers
+     * and their menus so `value-menu-width` can open both, read their widths and the
+     * rows' widths, and read the widest row of all three (转换为, the third menu, is
+     * reached through `block`). The 3-, 7- and 12-row menus that gained a `max-h`
+     * that could never scroll are the same review: the two popovers have none now,
+     * and the twelve rows still scroll inside 块操作's own card.
      */
     controls: [
       "切换到",
@@ -484,6 +492,21 @@ const PAGES = [
       block: '[data-slot="rich-text-canvas"] h1',
       toolbar: '[aria-label="选中文本的格式"]',
     },
+    values: {
+      // #238 row 1's shared width: the two popover value menus — 块类型 (seven rows)
+      // and 对齐 (three). The selectors are the triggers' stable name prefixes and
+      // the menus' own names. 转换为 is the third value menu and is read through the
+      // `block` hook instead: it is a column of 块操作's card rather than a popover,
+      // so its width belongs to that card's geometry, not to the popover's.
+      align: {
+        menu: '[role="menu"][aria-label="对齐"]',
+        trigger: '[aria-label^="对齐："]',
+      },
+      blockType: {
+        menu: '[role="menu"][aria-label="块类型"]',
+        trigger: '[aria-label^="块类型："]',
+      },
+    },
   },
 ];
 
@@ -516,8 +539,10 @@ const LABEL = `(el) => (el.getAttribute('aria-label') || el.innerText || '').rep
  * A second copy of this arithmetic is the drift this file exists to prevent, so
  * the walk lives here once and both expressions are built from it.
  *
- * It reads nothing about how the control arrived: the caller decides that, and
- * only `MEASURE` lands the control on whole pixels first (see its comment).
+ * It reads nothing about how the control arrived: the caller decides that. `MEASURE`
+ * lands each control on whole pixels first (see its comment); the file menu's rows
+ * cannot be landed one by one because the popover is fixed under the viewport, so
+ * its hook lands the *trigger* before it opens the menu (see `FILE_MENU`).
  */
 const WALK = `
   const hits = (el, x, y) => {
@@ -608,9 +633,11 @@ ${WALK}
  * popover button is a plain button — it carries no `role="menuitem"` to select by —
  * and the names live in the page declaration, where every other required name is.
  *
- * It is WALK's reading without the whole-pixel landing `MEASURE` does: that landing
- * scrolls the page under the control, and a popover is fixed to the viewport, so
- * scrolling would move everything except the rows being measured.
+ * The whole-pixel landing `MEASURE` does cannot happen on a row: a popover is fixed
+ * to the viewport, so scrolling the page under it moves everything except the rows.
+ * It happens on the trigger instead, before the menu exists (`measureFileMenu`), and
+ * then the rows are laid out from whole pixels like every other control this
+ * Instrument walks.
  */
 const FILE_MENU = (files) => {
   const expression = `(() => {
@@ -628,6 +655,45 @@ ${WALK}
   });
 })()`;
   assertNoDanglingInterpolation("FILE_MENU", expression);
+  return expression;
+};
+
+/**
+ * One value menu's width, its rows' widths, and whether any row's label is cut
+ * (#238 row 1 review).
+ *
+ * The three value menus — 块类型's seven rows, 对齐's three and 转换为's twelve — are
+ * one component (`value-menu/value-menu.tsx`), so their rows are `w-full` and one
+ * width inside each menu. Two of them are popovers (块类型 and 对齐) and share one
+ * menu width; the third is 块操作's second column, whose width comes from that card's
+ * own geometry. This reads the width of the `role="menu"` list and each row's width,
+ * and the label's own scroll width, because `truncate` is what would hide a row too
+ * long for its column: a clipped label is a row the width no longer holds.
+ *
+ * No backticks in here: the expression is itself a template literal (#108).
+ */
+const VALUE_MENU = (menu) => {
+  const expression = `(() => {
+  const el = document.querySelector(${JSON.stringify(menu)});
+  if (el === null) return JSON.stringify({ missing: ${JSON.stringify(menu)} });
+  const round = (value) => Math.round(value * 100) / 100;
+  const popover = el.closest('[data-slot="popover-content"]');
+  const rows = [...el.querySelectorAll('[role="menuitem"]')].map((row) => {
+    const label = row.querySelector('span.truncate');
+    return {
+      clipped: label !== null && label.scrollWidth > label.clientWidth + 1,
+      label: (row.innerText || '').replace(/\\s+/g, ' ').trim(),
+      labelWidth: label === null ? null : round(label.scrollWidth),
+      width: round(row.getBoundingClientRect().width),
+    };
+  });
+  return JSON.stringify({
+    popover: popover === null ? null : round(popover.getBoundingClientRect().width),
+    rows,
+    width: round(el.getBoundingClientRect().width),
+  });
+})()`;
+  assertNoDanglingInterpolation("VALUE_MENU", expression);
   return expression;
 };
 
@@ -1565,6 +1631,13 @@ async function measureBlockMenuOverflow(client, block) {
  * putting the scroll back is part of closing it, because a hook that left the page
  * somewhere else would move every reading taken after it.
  *
+ * The trigger is landed on whole pixels before the press — the landing `MEASURE`
+ * gives every control it walks (#91), done here because on the rows themselves it
+ * is impossible: the popover is fixed to the viewport, so scrolling the page under
+ * it moves everything except the rows. A row laid out from a fractional popover top
+ * reads 42 for a 44px row, and the fix for that is not a lower floor but a whole
+ * anchor (the review of #238's row 3).
+ *
  * `missing` is what did not arrive: a declaration that cannot reach its own state is
  * a failure, not silence. Whatever the press did leave open is closed again before
  * either answer is returned — the close is the press that opened it, not a class or a
@@ -1574,10 +1647,27 @@ async function measureFileMenu(client, files) {
   const scroll = await client.evaluate("window.scrollY");
   await client.evaluate("window.scrollTo(0, 0)");
 
-  if ((await clickOnce(client, files.trigger)) !== true) {
+  const opened = await client.evaluate(`(() => {
+    const trigger = document.querySelector(${JSON.stringify(files.trigger)});
+    if (trigger === null) return false;
+    // The whole-pixel landing: the popover's top is this box's bottom plus its own
+    // offset, so an anchor on whole pixels is a menu whose rows are on whole pixels.
+    const top = trigger.getBoundingClientRect().top;
+    window.scrollBy(0, top - Math.round(top));
+    trigger.click();
+    return true;
+  })()`);
+
+  if (opened !== true) {
     await client.evaluate(`window.scrollTo(0, ${scroll})`);
     return { missing: "文件" };
   }
+
+  // The menu arrives with the layer's entrance animation, and a width or a box read
+  // while it is still scaling is not the box the visitor ends up with: the same
+  // "a reading is taken after the page stops changing" every navigation gets
+  // (`docs/design/instruments.md`), applied to the state this hook creates.
+  await client.settle();
 
   let read = null;
   for (let attempt = 0; attempt < 20; attempt++) {
@@ -1601,6 +1691,68 @@ async function measureFileMenu(client, files) {
 
   await client.evaluate(`window.scrollTo(0, ${scroll})`);
   return read.open === true ? read : { missing: read.missing ?? "文件菜单" };
+}
+
+/**
+ * The three value menus' widths, read by opening each one (#238 row 1 review).
+ *
+ * The two popovers are pressed by their own triggers and their `role="menu"` lists
+ * are read; 转换为 is reached the way a visitor reaches it — the handle, then the
+ * menu's 转换为 row — because it lives in that menu's card. Each state is waited for
+ * by the element it names and settled before it is measured, and each menu is closed
+ * again by the press that opened it, so the claim after this one reads the page it
+ * expects.
+ *
+ * `missing` names what did not arrive: a declaration that cannot reach its own state
+ * is a failure, not silence.
+ */
+async function measureValueMenus(client, page) {
+  const menus = [];
+
+  for (const surface of [page.values.blockType, page.values.align]) {
+    if ((await clickOnce(client, surface.trigger)) !== true) return { missing: surface.trigger };
+    await waitForElement(client, surface.menu);
+
+    const open =
+      (await client.evaluate(
+        `document.querySelector(${JSON.stringify(surface.menu)}) !== null`,
+      )) === true;
+    if (!open) return { missing: surface.menu };
+
+    await client.settle();
+    menus.push(JSON.parse(await client.evaluate(VALUE_MENU(surface.menu))));
+
+    await clickOnce(client, surface.trigger);
+    await waitForGone(client, surface.menu);
+  }
+
+  const block = page.block;
+  if (block === undefined) return { missing: "块操作" };
+
+  if ((await clickOnce(client, block.handle)) !== true) return { missing: "块手柄" };
+  await waitForElement(client, block.menu);
+
+  if ((await clickOnce(client, block.convert)) !== true) {
+    await clickOnce(client, block.handle);
+    return { missing: "转换为" };
+  }
+  await waitForElement(client, block.submenu);
+
+  const submenu = await client.evaluate(
+    `document.querySelector(${JSON.stringify(block.submenu)}) !== null`,
+  );
+  if (submenu !== true) {
+    await clickOnce(client, block.handle);
+    return { missing: "转换为" };
+  }
+
+  await client.settle();
+  menus.push(JSON.parse(await client.evaluate(VALUE_MENU(block.submenu))));
+
+  await clickOnce(client, block.handle);
+  await waitForGone(client, block.menu);
+
+  return { align: menus[1], blockType: menus[0], convert: menus[2] };
 }
 
 /**
@@ -1887,6 +2039,86 @@ const CLAIMS = [
         {
           ok,
           line: `  ${ok ? "PASS" : "FAIL"}  the canvas's text is set in ${editable.width}px of a ${card.width}px card inside the column's ${column.contentWidth}px content box — card inset ${card.insetLeft}+${card.insetRight}, hairline ${card.hairlineLeft}+${card.hairlineRight}; the declared measure is ${declared} and the column ${columnDeclared} with px-4${
+            ok ? "" : ` — ${problems.join("; ")}`
+          }`,
+        },
+      ];
+    },
+  },
+  {
+    name: "value-menu-width",
+    about:
+      "the three value menus draw one row width, the two popovers one menu width, and the widest row of the three is drawn whole",
+    falsification: { injection: true },
+    per: "page",
+    // 块类型 and 对齐 are popovers (their triggers are always on the toolbar); 转换为
+    // is 块操作's second column, so this claim reaches it through the same page
+    // declaration `block-handle-clearance` uses (#238 row 1 review). The caret is put
+    // in the first block first, because the handle names the caret's block and only a
+    // convertible block has 转换为: the claims that ran before this one may have left
+    // an image selected.
+    only: (ctx) => ctx.page.values !== undefined,
+    prepare: async (ctx) => {
+      await caretInFirstBlock(ctx.client, ctx.page.block);
+    },
+    read: async (ctx) => {
+      const scroll = await ctx.client.evaluate("window.scrollY");
+      await ctx.client.evaluate("window.scrollTo(0, 0)");
+      const reading = await measureValueMenus(ctx.client, ctx.page);
+      await ctx.client.evaluate(`window.scrollTo(0, ${scroll})`);
+      return reading;
+    },
+    judge: (reading) => {
+      if (reading.missing !== undefined) {
+        return [
+          {
+            ok: false,
+            line: `  FAIL  the value menus have no ${reading.missing} to read — the page never opened the menu this claim is about`,
+          },
+        ];
+      }
+
+      const { align, blockType, convert } = reading;
+      const menus = [blockType, align, convert];
+      // The two popovers are the same surface with the same width; row 1 of #238
+      // made 对齐's 144px popover 176px to match 块类型's.
+      const shared =
+        Math.abs((blockType.popover ?? 0) - (align.popover ?? 0)) <= 1 &&
+        blockType.popover !== null &&
+        align.popover !== null;
+      // A row is `w-full`, so every row of a menu is that menu's width. One row that
+      // lost it is a ragged menu, which the component exists to prevent.
+      const ragged = menus.flatMap((menu) =>
+        menu.rows
+          .filter((row) => Math.abs(row.width - menu.width) > 1)
+          .map((row) => `${row.label} ${row.width}/${menu.width}`),
+      );
+      // `truncate` is the only way a row hides its words: a label whose scroll width
+      // is past its box is a row the shared width no longer holds.
+      const cut = menus.flatMap((menu) =>
+        menu.rows.filter((row) => row.clipped).map((row) => row.label),
+      );
+      const widest = menus
+        .flatMap((menu) => menu.rows)
+        .reduce((a, b) => ((b.labelWidth ?? 0) > (a.labelWidth ?? 0) ? b : a));
+      const holds = menus.every((menu) => menu.width >= (widest.labelWidth ?? 0) - 1);
+
+      const problems = [
+        shared
+          ? null
+          : `the two popover menus are not one width — 块类型 ${blockType.popover}px, 对齐 ${align.popover}px`,
+        ragged.length === 0 ? null : `rows that do not fill their menu: ${ragged.join(", ")}`,
+        cut.length === 0 ? null : `rows whose label is cut: ${cut.join(", ")}`,
+        holds
+          ? null
+          : `the widest row needs ${widest.labelWidth}px and one of the menus is narrower`,
+      ].filter((problem) => problem !== null);
+      const ok = problems.length === 0;
+
+      return [
+        {
+          ok,
+          line: `  ${ok ? "PASS" : "FAIL"}  the two popover value menus are one width — 块类型 ${blockType.popover}px, 对齐 ${align.popover}px, each list ${blockType.width}px and ${align.width}px — every row fills its own menu, and the widest of the three (${widest.label}, ${widest.labelWidth}px) is drawn whole in all of them; 转换为's column is ${convert.width}px by 块操作's card geometry${
             ok ? "" : ` — ${problems.join("; ")}`
           }`,
         },
@@ -2690,6 +2922,42 @@ const FALSIFY = [
     property: "max-width",
     selector: '[data-slot="tool-page"]',
     value: "700px",
+  },
+  {
+    case: { height: 900, width: 1024 },
+    claim: "reading-measure",
+    note: "the editable area's own width against the card's content box: 90% of the content box is still inside the card and still centred, so the only line that moves is `the editable area is not the card's content box` — the predicate that had never been seen red",
+    page: "rich-text-editor",
+    property: "width",
+    selector: '[aria-label="文档内容"]',
+    value: "90%",
+  },
+  {
+    case: { height: 900, width: 1024 },
+    claim: "reading-measure",
+    note: "the card's centring: with its left margin set to 0 the card sits on the column's left edge, still inside the column and still 720px wide, so only `the card is not centred in the column` moves — the second predicate that had never been seen red",
+    page: "rich-text-editor",
+    property: "margin-left",
+    selector: '[data-slot="rich-text-canvas"]',
+    value: "0",
+  },
+  {
+    case: { height: 900, width: 1024 },
+    claim: "reading-measure",
+    note: "the card's inside-ness: a 300px shift right keeps the card's width, its content box and its column untouched, but takes the card's right edge past the column's content box — `the card is outside the column's content box` moves, and so does the centre (a card that fits and is off its column cannot be centred), which is why this predicate is proved by the line rather than alone",
+    page: "rich-text-editor",
+    property: "transform",
+    selector: '[data-slot="rich-text-canvas"]',
+    value: "translateX(300px)",
+  },
+  {
+    case: { height: 900, width: 1024 },
+    claim: "value-menu-width",
+    note: "the two popovers' shared width (#238 row 1): 对齐's popover is narrowed from 176px to 120px and its rows follow it, so every row still fills its own menu, the widest row still fits and nothing is cut — the only line that moves is the one-width half, which is the half row 1 changed",
+    page: "rich-text-editor",
+    property: "width",
+    selector: '[data-slot="popover-content"]:has([role="menu"][aria-label="对齐"])',
+    value: "120px",
   },
   {
     case: { height: 667, width: 375 },

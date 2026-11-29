@@ -10,6 +10,7 @@ import { CommandToggle } from "../command-toggle/command-toggle";
 import type { ImageRefusal } from "../core/admission";
 import { commandById, commandsInGroup, type CommandId, type CommandSpec } from "../core/commands";
 import { HISTORY_DISABLED_REASON, SAVE_RETRY_LABEL, SAVE_STATUS_TEXT } from "../core/copy";
+import type { ImageDestination } from "../core/image";
 import type { SaveStatus } from "../core/save";
 import { runCommand } from "../editor/execute";
 import { FileMenu } from "../file-menu/file-menu";
@@ -54,13 +55,13 @@ export interface EditorToolbarProps {
   /** 清空, which the writing surface routes through the draft store. */
   readonly onClear: () => void;
   /**
-   * 插入图片: the file the picker returned, and the block it goes above — `null`
-   * for the visitor's caret (#216, #242). The button and its input live in
-   * `ImageInsert`; the sentence a refusal shows lives beside the canvas, where the
-   * drop and paste paths reach it too.
+   * 插入图片: the file the picker returned, and where it belongs — above a named
+   * block for 在上方插入, at the visitor's caret for this toolbar's button (#216,
+   * #242). The button and its input live in `ImageInsert`; the sentence a refusal
+   * shows lives beside the canvas, where the drop and paste paths reach it too.
    */
-  readonly onInsertImage: (file: File, above: number | null) => void;
-  /** Bumped when a menu applies 图片, so the picker opens (#216), and that row's block (#242). */
+  readonly onInsertImage: (file: File, destination: ImageDestination) => void;
+  /** Bumped when a menu applies 图片, so the picker opens (#216), and that row's destination (#242). */
   readonly imageRequest: ImageOpenRequest;
   /**
    * An imported file's refused images (#220): the surface paints the first rule's
@@ -208,7 +209,6 @@ export function EditorToolbar({
             icon: command.icon,
             id: command.id,
             label: command.label,
-            reason: null,
           }))}
           value={blockLabel}
         />
