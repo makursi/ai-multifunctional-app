@@ -1,4 +1,4 @@
-import { expect, type Download, type Locator, type Page } from "@playwright/test";
+import { expect, type Download, type FileChooser, type Locator, type Page } from "@playwright/test";
 
 /**
  * How the gate drives the Rich Text Editor.
@@ -835,6 +835,37 @@ export function insertAboveItem(page: Page, name: string): Locator {
 /** Open 在上方插入's menu by pressing the button where it is drawn. */
 export async function openInsertAboveMenu(page: Page): Promise<void> {
   await pressAt(page, insertAbove(page));
+}
+
+/**
+ * 图片 from 在上方插入's menu, stopped at the moment the file picker opens (#242).
+ *
+ * The row is pressed at its coordinates like every other row, and the chooser is
+ * handed back unanswered: one case dismisses it and one hands it a file, and the
+ * difference between those two is the whole of the ticket.
+ */
+export async function requestImageFromInsertAbove(page: Page): Promise<FileChooser> {
+  await openInsertAboveMenu(page);
+
+  const chooser = page.waitForEvent("filechooser");
+  await pressAt(page, insertAboveItem(page, "图片"));
+
+  return await chooser;
+}
+
+/**
+ * Dismiss that picker the way a browser does (#242).
+ *
+ * Playwright cannot close the native dialog, and what a dismissed dialog produces is
+ * a `cancel` event on the input the picker opened — never a `change`. So this is the
+ * signal a real dismissal fires, dispatched on the same input: a product that writes
+ * the construct only once a file arrives has nothing else to hear, and the case that
+ * calls this then reads the document and the draft back.
+ */
+export async function dismissImagePicker(chooser: FileChooser): Promise<void> {
+  const input = chooser.element();
+
+  await input.evaluate((element) => element.dispatchEvent(new Event("cancel")));
 }
 
 /** 转换为's own menu: the second menu 块操作 opens (#235). */

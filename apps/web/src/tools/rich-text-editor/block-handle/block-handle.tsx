@@ -89,6 +89,15 @@ import { SlashMenu, type SlashMenuHandle } from "../slash-menu/slash-menu";
  * changes nothing. There is no stray `/` and no empty paragraph left behind,
  * because neither is written until a row is chosen.
  *
+ * 图片 is the one row that writes nothing even then (#242). Its construct arrives in
+ * two parts — the row, then a file from the picker — and a block-level image can be
+ * inserted at a document position directly, so the paragraph was never needed: the
+ * row hands the named block's position to the picker, and the file's arrival is what
+ * puts the image above that block. Nothing written is nothing to take back, so a
+ * picker the visitor dismisses keeps the promise every other row's dismissal keeps.
+ * 表格 keeps the paragraph: a table is inserted at the selection and replaces the
+ * empty block it lands in.
+ *
  * Both homes come from `core/block.ts` — the page gutter when it is at least the
  * control plus 8px of clearance, the canvas's own 52px left inset below that —
  * and the headline promise is the one both homes keep: the rail never covers a
@@ -137,9 +146,10 @@ export interface BlockHandleProps {
   /**
    * 图片's interface, which the insert menu reaches the same way the slash menu
    * does: the file input belongs to the toolbar, so the row asks the surface that
-   * owns it.
+   * owns it. The argument is the named block's position — 在上方插入 inserts the
+   * image above *that* block, so the picker's `null` slot is not it (#242).
    */
-  readonly onImageRequest: () => void;
+  readonly onImageRequest: (above: number | null) => void;
   /**
    * The answer to a clipboard write (#236).
    *
@@ -753,17 +763,35 @@ export function BlockHandle({
    * is chosen, rather than when the menu opens — which is why dismissing the menu
    * never leaves an empty paragraph or a stray `/` behind.
    *
-   * 图片 is the one row with a second step: the picker is the toolbar's, and it
-   * inserts at the caret in that fresh paragraph. Cancelling the picker leaves
-   * the paragraph, which is the row's own insert having run rather than the menu
-   * having changed anything.
+   * 图片 is the row that does not take that step (#242). Its construct arrives in
+   * two parts — the press, then a file from the picker — and a block-level image
+   * can be inserted at a document position without a paragraph to land in, so the
+   * row names the block to the picker and writes nothing. Nothing written is
+   * nothing to take back, so a picker the visitor dismisses leaves the document
+   * exactly as it was, which is the rule every other row's dismissal keeps.
+   * 表格 keeps the paragraph: its table replaces the empty block it is inserted
+   * into, so that block is the table's landing point rather than a leftover.
    */
   const applyInsertAbove = (command: CommandSpec) => {
     if (menuBlock === null) return;
 
     insertCommitted.current = true;
+
+    if (command.id === "image") {
+      onImageRequest(menuBlock.pos);
+      /*
+       * The row's answer arrives in the canvas, so the canvas is where the focus
+       * goes: the press is a commit — Radix must not hand the focus back to the
+       * button — and the row that was pressed unmounts with the menu. Nothing here
+       * changes the document, and the picker's own close does not move the caret.
+       */
+      editor.commands.focus();
+      setInsertOpen(false);
+      return;
+    }
+
     if (insertParagraphAbove(editor, menuBlock.pos)) {
-      applySlashCommand(editor, command, onImageRequest);
+      applySlashCommand(editor, command);
     }
     setInsertOpen(false);
   };

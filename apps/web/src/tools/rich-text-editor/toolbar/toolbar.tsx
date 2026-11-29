@@ -15,7 +15,7 @@ import type { SaveStatus } from "../core/save";
 import { runCommand } from "../editor/execute";
 import { FileMenu } from "../file-menu/file-menu";
 import { useEditorCommandState } from "../hooks/use-editor-command-state/use-editor-command-state";
-import { ImageInsert } from "../image-insert/image-insert";
+import { ImageInsert, type ImageOpenRequest } from "../image-insert/image-insert";
 import { LinkControl } from "../link-control/link-control";
 import { TableControl } from "../table-control/table-control";
 
@@ -54,14 +54,14 @@ export interface EditorToolbarProps {
   /** 清空, which the writing surface routes through the draft store. */
   readonly onClear: () => void;
   /**
-   * 插入图片: the file the picker returned, handed to the surface's one admission
-   * and one insert (#216). The button and its input live in `ImageInsert`; the
-   * sentence a refusal shows lives beside the canvas, where the drop and paste
-   * paths reach it too.
+   * 插入图片: the file the picker returned, and the block it goes above — `null`
+   * for the visitor's caret (#216, #242). The button and its input live in
+   * `ImageInsert`; the sentence a refusal shows lives beside the canvas, where the
+   * drop and paste paths reach it too.
    */
-  readonly onInsertImage: (file: File) => void;
-  /** Bumped when the slash menu applies 图片, so the picker opens (#216). */
-  readonly imageRequest: number;
+  readonly onInsertImage: (file: File, above: number | null) => void;
+  /** Bumped when a menu applies 图片, so the picker opens (#216), and that row's block (#242). */
+  readonly imageRequest: ImageOpenRequest;
   /**
    * An imported file's refused images (#220): the surface paints the first rule's
    * sentence in the same line a refused insert uses, because it is the same rule

@@ -26,6 +26,7 @@ import {
   codeLanguageField,
   codeLanguageRow,
   deleteImage,
+  dismissImagePicker,
   documentBlocks,
   downloadFromFileMenu,
   dragBlockHandle,
@@ -62,6 +63,7 @@ import {
   refusalNotice,
   replaceImage,
   replacementPng,
+  requestImageFromInsertAbove,
   retrySave,
   saveStatus,
   selectBodyText,
@@ -2553,6 +2555,172 @@ test.describe("the block menu's actions and 在上方插入 (#236)", () => {
       "no block was inserted and none was retyped",
     ).toEqual(types);
     expect(await editor(page).textContent(), "no stray slash was written").not.toContain("/");
+  });
+
+  /*
+   * 图片 is the one row of 插入内容 whose construct arrives in two steps: the row
+   * opens the picker, and the file is what lands (#242). So the row itself must
+   * write nothing — a dismissal is a dismissal, as it is for every other row — and
+   * the document the visitor had before the press is the document left after it.
+   *
+   * The draft is read as well as the blocks: a case that counted blocks would pass
+   * while a save had already written the paragraph that was taken back. The record
+   * is settled before the press (`已保存到本机`), so the same record afterwards is
+   * the proof that the row produced no change at all.
+   */
+  test("dismissing the picker 在上方插入's 图片 opens changes nothing", async ({ page }) => {
+    await writeThreeBlocks(page);
+    await expect(saveStatus(page)).toHaveText("未保存");
+    await expect(saveStatus(page)).toHaveText("已保存到本机");
+    const stored = await storedDraft(page);
+    expect(stored, "the three blocks were written before the press").not.toBeNull();
+
+    const texts = await blockTexts(page);
+    const types = await documentBlocks(page).evaluateAll((blocks) =>
+      blocks.map((block) => block.tagName),
+    );
+
+    // The caret stays in 第三块 and the pointer names 第二块, so the row has a named
+    // block it could have written above.
+    await documentBlocks(page).nth(1).hover();
+    await dismissImagePicker(await requestImageFromInsertAbove(page));
+
+    /*
+     * The state that follows the dismissal is the *canvas* holding the focus, read
+     * after the layer is gone: the row leaves the caret where the visitor had it
+     * instead of dropping the focus onto `<body>` with the row that unmounted.
+     */
+    await expect(insertAboveMenu(page)).toHaveCount(0);
+    await expect(editor(page)).toBeFocused();
+
+    await expect(documentBlocks(page)).toHaveCount(3);
+    expect(
+      await documentBlocks(page).evaluateAll((blocks) => blocks.map((block) => block.tagName)),
+      "no block was inserted and none was retyped",
+    ).toEqual(types);
+    expect(await blockTexts(page)).toEqual(texts);
+    expect(await editor(page).textContent(), "no stray slash was written").not.toContain("/");
+
+    // The draft is the same record: the same timestamp (nothing was written) and the
+    // same document. This is the half a block count cannot see.
+    const after = await storedDraft(page);
+    expect(after?.savedAt, "the dismissal wrote no draft").toBe(stored?.savedAt);
+    expect(after?.document).toEqual(stored?.document);
+  });
+
+  /*
+   * The same press, answered: the image is the block *above* the named one, because
+   * that is what 在上方插入 means — and the draft keeps it, which is what makes the
+   * image part of the document rather than a decoration of the canvas.
+   */
+  test("a file chosen after the same press lands above the named block and the draft saves it", async ({
+    page,
+  }) => {
+    await writeThreeBlocks(page);
+
+    await documentBlocks(page).nth(1).hover();
+    await (await requestImageFromInsertAbove(page)).setFiles(pngFile("照片.png"));
+
+    // The image is a block of the document, so it is one entry of the same list:
+    // above 第二块, and neither 第二块 nor 第三块 moved.
+    await expect(documentBlocks(page)).toHaveCount(4);
+    await expect(documentBlocks(page).nth(0)).toHaveJSProperty("tagName", "H1");
+    await expect(documentBlocks(page).nth(1), "the image above the named block").toHaveJSProperty(
+      "tagName",
+      "IMG",
+    );
+    await expect(documentBlocks(page).nth(2), "the named block stays where it was").toHaveText(
+      "第二块",
+    );
+    await expect(documentBlocks(page).nth(3)).toHaveText("第三块");
+
+    // The node's own attributes are the file's: a `data:` source and the file's name.
+    const image = imagesInCanvas(page);
+    await expect(image).toHaveCount(1);
+    await expect(image).toHaveAttribute("alt", "照片");
+    expect(await image.getAttribute("src"), "the node carries its own bytes").toMatch(
+      /^data:image\/png;base64,/,
+    );
+
+    // The draft saves it: the outline is the image where it landed, and the record
+    // carries the node's own width — a rewrite that dropped the attributes would
+    // still satisfy a block count.
+    await expect.poll(() => storedOutline(page)).toBe("h1,image,paragraph,paragraph");
+    expect(JSON.stringify((await storedDraft(page))?.document)).toContain('"width":100');
+  });
+
+  /*
+   * The toolbar's own 插入图片 is a different request, with no block in it (#242).
+   * The caret is still where 第三块 left it, so the file the toolbar returns belongs
+   * after that paragraph — where every toolbar insert goes — and not above the block
+   * the dismissed row named, which is what a position remembered too long produces.
+   * The two answers are three blocks apart.
+   */
+  test("a dismissal does not leave the next image with the named block's position", async ({
+    page,
+  }) => {
+    await writeThreeBlocks(page);
+
+    await documentBlocks(page).nth(1).hover();
+    await dismissImagePicker(await requestImageFromInsertAbove(page));
+    await expect(insertAboveMenu(page)).toHaveCount(0);
+
+    // The dismissal did not move the caret: it is still at the end of 第三块.
+    expect(await caretBlock(page)).toEqual({ index: 2, tag: "P", text: "第三块" });
+
+    await insertImageFromToolbar(page, pngFile("工具.png"));
+
+    // The image lands after the last paragraph, and StarterKit's `TrailingNode`
+    // puts the empty block back after it: an insert at the caret.
+    await expect(documentBlocks(page)).toHaveCount(5);
+    await expect(documentBlocks(page).nth(1), "the named block was not displaced").toHaveText(
+      "第二块",
+    );
+    await expect(documentBlocks(page).nth(2)).toHaveText("第三块");
+    await expect(
+      documentBlocks(page).nth(3),
+      "the toolbar's image is at the caret",
+    ).toHaveJSProperty("tagName", "IMG");
+    await expect(imagesInCanvas(page)).toHaveAttribute("alt", "工具");
+  });
+
+  /*
+   * A dismissal spends the destination it was asked for (#242). The hidden input
+   * can also be opened on its own — a keyboard reaches it and Enter opens the
+   * picker — and a file chosen that way is not the answer to a row that named a
+   * block before the dismissal: it belongs at the caret, as every file the input
+   * produces without a request does. The dismissal is the browser's own `cancel`
+   * (the event the case above dispatches); without it the position would outlive
+   * the dialog it was asked for.
+   */
+  test("a dismissal spends the destination, so a file picked from the input itself lands at the caret", async ({
+    page,
+  }) => {
+    await writeThreeBlocks(page);
+
+    await documentBlocks(page).nth(1).hover();
+    const chooser = await requestImageFromInsertAbove(page);
+    await dismissImagePicker(chooser);
+    await expect(insertAboveMenu(page)).toHaveCount(0);
+
+    // The caret is still in 第三块, at its end, and 第二块's own position is still
+    // the destination the row asked for: nothing spent it but the dismissal.
+    expect(await caretBlock(page)).toEqual({ index: 2, tag: "P", text: "第三块" });
+
+    const again = page.waitForEvent("filechooser");
+    await chooser.element().press("Enter");
+    await (await again).setFiles(pngFile("键盘.png"));
+
+    await expect(documentBlocks(page)).toHaveCount(5);
+    await expect(
+      documentBlocks(page).nth(1),
+      "the dismissed row's block is not the target",
+    ).toHaveText("第二块");
+    await expect(documentBlocks(page).nth(3), "the image landed at the caret").toHaveJSProperty(
+      "tagName",
+      "IMG",
+    );
+    await expect(imagesInCanvas(page)).toHaveAttribute("alt", "键盘");
   });
 });
 

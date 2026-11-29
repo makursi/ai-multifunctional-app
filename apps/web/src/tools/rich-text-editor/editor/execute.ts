@@ -296,6 +296,11 @@ export function blockText(node: ProseMirrorNode): string {
  * It runs only when a row is applied. The menu itself never touches the document,
  * which is what makes dismissing it — Escape or a press outside — leave the
  * document exactly as it was: no stray `/`, no empty paragraph.
+ *
+ * 图片 is the one row that does not ask for it (#242): a block-level image is
+ * `insertContentAt`'s ordinary insert at a document position, so that row names the
+ * block to the picker instead and the paragraph would only have been a leftover on
+ * a dismissed dialog. 表格 still lands in this paragraph, which the table replaces.
  */
 export function insertParagraphAbove(editor: Editor, pos: number): boolean {
   const target = blockAt(editor.state.doc, pos);

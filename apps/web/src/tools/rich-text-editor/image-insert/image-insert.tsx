@@ -21,31 +21,80 @@ import { IMAGE_INSERT_LABEL } from "../core/copy";
  * The input is emptied after every choice so the same file picked twice runs twice:
  * a file input that keeps its value fires no `change` the second time.
  *
- * `openRequest` is the slash menu's way in: applying 图片 from the menu runs no chain
- * (`runCommand` answers `false`), so the surface that owns the menu asks this
- * control to open its picker. A counter rather than a boolean, for the reason the
- * link's `Mod-K` request is one: the second application must open it again.
+ * `openRequest` is the way in for the two surfaces that do not own the input: the
+ * slash menu's 图片 row, and 在上方插入's (#216, #242). Since #242 the request also
+ * says *where* the file it returns belongs, because 在上方插入 names a block: the
+ * image it produces is that block's new predecessor rather than an insert at the
+ * visitor's caret. The destination is remembered here, beside the input, because the
+ * file is what arrives after the operating system's dialog — a position read at that
+ * moment would be a second answer to a question the press already answered — and it
+ * is spent by the pick it belongs to: a chosen file and a dismissed dialog both
+ * leave the next file starting from the selection. That is the whole of #242: the
+ * row writes nothing until a file exists, so a dismissal has nothing to take back.
  */
 export interface ImageInsertProps {
-  /** The chosen file, handed to the one admission and the one insert. */
-  readonly onFile: (file: File) => void;
-  /** Bumped when the slash menu applies 图片. */
-  readonly openRequest: number;
+  /** The chosen file, and the block it goes above — `null` for the selection. */
+  readonly onFile: (file: File, above: number | null) => void;
+  /** The request that opens the picker, and the block that request's file goes above. */
+  readonly openRequest: ImageOpenRequest;
+}
+
+/**
+ * One request for the picker (#242).
+ *
+ * `count` is a counter rather than a boolean for the reason the link's `Mod-K`
+ * request is one: the second application must open it again. `above` is the
+ * top-level block the chosen image goes over, or `null` for the selection, which is
+ * where 插入图片, a drop and a paste put a picture.
+ */
+export interface ImageOpenRequest {
+  readonly above: number | null;
+  readonly count: number;
 }
 
 export function ImageInsert({ onFile, openRequest }: ImageInsertProps) {
   const input = useRef<HTMLInputElement | null>(null);
+  /** Where the file this open returns belongs; spent by the pick that answers it. */
+  const above = useRef<number | null>(null);
 
   useEffect(() => {
-    if (openRequest > 0) input.current?.click();
+    if (openRequest.count > 0) {
+      above.current = openRequest.above;
+      input.current?.click();
+    }
   }, [openRequest]);
+
+  /*
+   * A dismissed dialog is the browser's `cancel` event on the input, and it spends
+   * the destination exactly as a pick does: no file is coming, so the remembered
+   * position must not outlive it — the next file can arrive from this input's own
+   * keyboard activation, which no request of ours set up, and it belongs at the
+   * caret.
+   */
+  useEffect(() => {
+    const picker = input.current;
+    if (picker === null) return undefined;
+
+    const spend = () => {
+      above.current = null;
+    };
+
+    picker.addEventListener("cancel", spend);
+
+    return () => picker.removeEventListener("cancel", spend);
+  }, []);
 
   return (
     <>
       <Button
         aria-label={IMAGE_INSERT_LABEL}
         className="touch-target size-11"
-        onClick={() => input.current?.click()}
+        onClick={() => {
+          // The toolbar's own button inserts at the visitor's caret; only a request
+          // from a menu names a block.
+          above.current = null;
+          input.current?.click();
+        }}
         size="icon"
         variant="ghost"
       >
@@ -58,7 +107,15 @@ export function ImageInsert({ onFile, openRequest }: ImageInsertProps) {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
 
-          if (file !== undefined) onFile(file);
+          if (file === undefined) {
+            // A `change` with no file is not a pick; the next file still belongs
+            // wherever this open said.
+            return;
+          }
+
+          const destination = above.current;
+          above.current = null;
+          onFile(file, destination);
         }}
         ref={input}
         type="file"
