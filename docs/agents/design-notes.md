@@ -270,3 +270,53 @@ V2 landed (#215, PR #221), and #214's checklist still lists three unbuilt items:
 - **A block settings panel.** Nothing on a paragraph or a heading is configurable; an image's settings live in the panel that already exists.
 - **Adding a block from the menu.** Enter at the end of a block is the same action with no menu.
 - **Folding slice B's alignment into the existing `block` command group.** It would have put 左/居中/右 into the 块类型 popover and into the slash menu, which the group's own predicate decides.
+
+---
+
+# Rich Text Editor V4 — what the template does not decide, and what the document still cannot reach (2026-11-29)
+
+## The question
+
+The owner asked for a status check against `nuxt-ui-templates/editor` — the reference template this Tool was written against — and for the gap to be grilled. The question the session actually had to answer was narrower than it looked: **what does "unfinished" mean when the thing being compared to is a different product?**
+
+The template is a Nuxt UI showcase: a Nuxt server, a Vercel AI Gateway key, a blob store, a PartyKit room, a single page whose document is a `ref` when no room is set. This site has no server (ADR-0001), no accounts, and a CSP that forbids any request after load (ADR-0005). Four of the template's eleven README features therefore cannot exist here at all, and its Mention menu means three hard-coded GitHub users whose avatars are fetched from `avatars.githubusercontent.com` — an origin this site cannot draw. Its own README overstates it too: the "Fixed Toolbars — common actions" row ships undo, redo and one insert.
+
+The tree settled over three rounds. The spec is #233; the slices are #234–#237; two issues sit beside it (#238, #239). The V1.0 ledger (#214) is corrected in the same session.
+
+## Settled branches
+
+1. **The template is a menu, not a completion bar.** The completion bar stays the product document's V1.0 list (#214) plus this Tool's own recorded branches. The template is useful for one question only: is there a capability that is neither built here nor written down as rejected? Under that question the gap was three items, not seven — and one of the four "impossible" ones is not impossible, merely rejected (see 9).
+2. **Internal debt counts as unfinished, and lands in its own issue.** The design notes' open branches mix three things that had been read as one: branches that are **decided but unbuilt** (debt), branches that are **not decided** (product questions), and claims that are **decided but unproven** (the gate's gaps). Only the first is debt; #238 takes four rows of it, one pull request each, never folded into a feature slice.
+3. **Name every heading level; do not normalise the schema.** `Heading`'s `levels` option is not a validator: it decides which tags `parseHTML` accepts and what `renderHTML` emits, and a level outside it is rendered as `levels[0]` — `<h1>`. A JSON path (a hand-edited draft, the Markdown reader's own output) never passes through `parseHTML` at all. Restricting to 1–3 would paint an H4 as an H1, a worse failure than the unnamed H4 that #232 is about, and the fix would have to be written in three entry points. Three rows in the command table name the levels instead.
+4. **Alignment's scope follows the names.** The constant goes from headings 1–3 to 1–6, and `rules.md`'s "the only degradation" paragraph — an aligned H4 painted on the canvas and unwritten in the file — goes with it. This was the one place where a value lived on the canvas and not in the export, which is the class the Tool keeps out of its format rules.
+5. **The code block's `language` gets one field, not a list.** Both writers and both readers already carry it; only a surface was missing. GFM's fence info string is free text, so a fixed list would be a second vocabulary maintained against nothing. No highlighting.
+6. **Syntax highlighting is not built.** It was the only template capability that was missing, visible and feasible without a network. Two reasons it stays out: the canvas would need a highlighter the site does not ship, and putting token markup in the HTML export would be the third recorded degradation — after the image's width and a block's alignment — and a self-defeating one, because our own sanitiser strips the spans on the way back in.
+7. **All six template actions hang on the block handle.** 复制块, 拷贝文字, 清除格式, `+`, 下载图片, 清空表格内容. The recommendation was to take only 清除格式 and reject the rest on the rule the repo already used for emoji — "the platform already does it". The owner took all six, and the argument that makes them defensible is the one that also keeps the emoji precedent: **a phone has no right-click and no Ctrl**, and the handle already names the block, so these are one press from a pointer the visitor has already placed. Emoji was an input method inserting at the caret with no pointer work to save; these are actions on a block already pointed at.
+8. **转换为 is a submenu, and its rows are one more predicate over the same command table.** Thirteen rows cannot be a flat tail of a menu that already carries actions, and a menu taller than a 390px viewport is unusable. The set is the template's kinds at this Tool's levels — 正文, 标题 1–6, three lists, 引用, 代码块 — because stopping at level 4 would reintroduce #232 one level down. This also decided the shape 7 left open: the six actions are the handle's, but the image's and the table's own surfaces keep every control they have.
+9. **Mention is dropped, not deferred.** The recorded reason — "no host supplies the data" — was proved false by the template, which satisfies the same clause with three hard-coded names. The reason that survives is a product fact: the site has no accounts, so there is nobody to mention. A static list built to give the button something to point at would be a demonstration wearing a capability's label.
+10. **Text colour stays rejected.** The comparison produced no new argument; one mark with one token per scheme remains the complete version, and #214 now records the rejection instead of calling it unplanned.
+11. **Four slices, sequenced by the file each one owns.** The command table (#234) before the conversion predicate that edits it (#235) before the menu that grows rows (#236) before the row a code block adds (#237). The repo's rule is one owner per file per round, and the menu is one file: it lands three times, in three rounds.
+12. **`+` opens the menu `/` opens, and its fallback is written into the slice.** If the suggestion plugin cannot be opened at a position, the slice inserts an empty paragraph above the block and opens the menu there — stated in the ticket so the answer is not left to whoever hits it.
+
+## Open branches
+
+- **Whether the suggestion plugin can be opened at a position at all.** The `+` button depends on it. Slice 3 must answer either way; the fallback is recorded so that "it did not work" produces a stated behaviour rather than a missing button.
+- **The rail's look once `+` sits above the handle.** The placement arithmetic says the home rule keys off the gutter's width, not the rail's height, so the 856px crossing does not move. Whether the pair still reads as "this block's controls" on a one-line block is a visual judgement the instrument cannot make.
+- **Where a clipboard refusal is painted.** The sentence joins the line an image refusal already uses, because that is the site's one place for "this action was refused". Whether a clipboard refusal reads oddly beside an image refusal is a copy question for the slice.
+- **What the handle names on a nested list item.** The plan function's answer is the top-level node; the gate has never probed it, and #239 turns the assumption into a claim. If the claim turns out to be wrong, it is a change to the plan function and a slice of its own.
+- **Whether the submenu needs its own close rule.** 块操作 has a three-way focus rule keyed to how it closed; a submenu adds a fourth path (closing into the parent). Slice 2 decides and records it.
+
+## Rejected branches, and why
+
+- **Parity with the template as the completion bar.** Its README mixes capabilities that need a server, app-level surfaces, and one claim its own code contradicts. Four of the eleven cannot exist on this site without reopening ADR-0001 and ADR-0005, and three of those are already recorded as cut.
+- **Opening the "AI, collaboration, upload, accounts" branch.** Each is a server, an identity or an outbound request; none is a gap this repository can decide quietly.
+- **Restricting `Heading.levels` to 1–3.** It renders an out-of-range level as `<h1>`, and the JSON paths never parse. Recorded with its evidence so the next session does not "simplify" it back.
+- **An import-time normalisation of H4–H6 instead.** It is lossy in three places (typed, imported, hand-edited) and turns a level the author chose into a different one silently.
+- **The template's literal ten conversions, at four heading levels.** The template's own three surfaces disagree about headings (four in its conversion menu, three in its slash menu, six in its schema) — the exact defect #232 describes.
+- **The six actions in their own homes** (下载图片 as a fifth control of the image panel, 清空表格内容 as an eighth row of 表格操作). Rejected: it is a second entrance born at the same moment as the first, and the handle is where the visitor already is. The two surfaces keep their controls as a second way in.
+- **"The platform already does it" as the reason to cut all six.** True on a desktop with a keyboard and a mouse, false on a phone — which is the device the site measures at five widths.
+- **A static mention list.** Three names to @ on a site with no accounts.
+- **Syntax highlighting, in the canvas and in the export.** The canvas would need a highlighter the site does not ship; the export would carry token markup our own sanitiser strips, making the round trip lossy in a way the format never asked for.
+- **A fixed language list, or a language detector.** A second vocabulary against Markdown's free-text fence info string.
+- **Folding the debt into V4.** One change, two reasons — the thing the V3 review passed on and this session keeps out of feature slices.
+- **Widening the block menu to a flat tail of thirteen rows.** A 390px viewport cannot hold it, and a menu that scrolls is a menu that hides.
