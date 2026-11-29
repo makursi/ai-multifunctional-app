@@ -295,16 +295,21 @@ describe("sanitizeHtml, the mark and the alignment", () => {
   });
 
   /**
-   * Alignment's scope is paragraphs and headings 1–3 (#230, F1): an `h4`–`h6` is a
-   * heading the document can hold but no toolbar row can name, so the alignment it
-   * carries is dropped here rather than travelling in as a state the toolbar cannot
-   * undo. The heading itself is kept — only the style goes.
+   * Alignment's scope is every heading level (#234). It used to stop at 3 —
+   * because no toolbar row could name a level 4–6 heading, an alignment read from
+   * one would have been a state the interface could neither show nor undo, so the
+   * style was dropped and the heading was not. The levels are named now, so the
+   * same element set that keeps `h4`–`h6` also reads their `text-align`.
    */
-  it("keeps an h4–h6 but drops the alignment on it, which is outside the attribute's scope", () => {
-    expect(sanitizeHtml('<h4 style="text-align: center">四</h4>')).toBe("<h4>四</h4>");
-    expect(sanitizeHtml('<h6 style="text-align: right">六</h6>')).toBe("<h6>六</h6>");
-    // The three levels in scope keep it, so the drop is about the level and not
-    // about headings in general.
+  it("reads text-align from a heading 4–6 too, now that the level is named", () => {
+    expect(sanitizeHtml('<h4 style="text-align: center">四</h4>')).toBe(
+      '<h4 style="text-align: center">四</h4>',
+    );
+    expect(sanitizeHtml('<h6 style="text-align:right">六</h6>')).toBe(
+      '<h6 style="text-align: right">六</h6>',
+    );
+    // The three original levels keep it, so the change added levels rather than
+    // replacing the ones the writer and the sanitiser already agreed about.
     expect(sanitizeHtml('<h1 style="text-align: center">一</h1>')).toBe(
       '<h1 style="text-align: center">一</h1>',
     );
@@ -322,6 +327,11 @@ describe("sanitizeHtml, the mark and the alignment", () => {
           type: "heading",
         },
         {
+          attrs: { level: 4, textAlign: "right" },
+          content: [{ text: "四级标题", type: "text" }],
+          type: "heading",
+        },
+        {
           attrs: { textAlign: "right" },
           content: [{ marks: [{ type: "highlight" }], text: "高亮", type: "text" }],
           type: "paragraph",
@@ -332,6 +342,7 @@ describe("sanitizeHtml, the mark and the alignment", () => {
     const fragment = sanitizeHtml(htmlFromDocument(document));
 
     expect(fragment).toContain('<h1 style="text-align: center">居中标题</h1>');
+    expect(fragment).toContain('<h4 style="text-align: right">四级标题</h4>');
     expect(fragment).toContain('<p style="text-align: right"><mark>高亮</mark></p>');
   });
 });

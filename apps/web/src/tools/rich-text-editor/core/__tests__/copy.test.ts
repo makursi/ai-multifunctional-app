@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   BLOCK_DISABLED_REASON,
+  CLIPBOARD_REFUSAL_TEXT,
   HISTORY_DISABLED_REASON,
   IMAGE_ALT_FALLBACK,
   IMAGE_INSERT_LABEL,
@@ -53,17 +54,26 @@ describe("the history reasons", () => {
 });
 
 /**
- * The block menu's two disabled reasons (#229).
+ * The block menu's disabled reasons (#229, #236).
  *
- * 上移 on the first block and 下移 on the last one are the only rows of that menu
- * that are greyed out, and each has to say which end it is: "nothing to do" would
- * leave the visitor guessing whether the block is already first or the document is
- * broken. The sentences are held here for the reason the history reasons are — the
- * wording is a rule a unit test can read, and the gate spells out the same words.
+ * 上移 on the first block, 下移 on the last one and 拷贝文字 on a block with no
+ * words are the rows of that menu that are greyed out, and each has to say why:
+ * "nothing to do" would leave the visitor guessing whether the block is already
+ * first, the document is broken, or the clipboard is unavailable. The sentences
+ * are held here for the reason the history reasons are — the wording is a rule a
+ * unit test can read, and the gate spells out the same words.
+ *
+ * 拷贝文字 is the row whose success is invisible, so its reason is the one that
+ * has to be true when the row is disabled rather than merely true-sounding: the
+ * block really has no words to give.
  */
 describe("the block reasons", () => {
-  it("says which end of the document the block is at, per direction", () => {
+  it("names every disabled row's reason, and only those", () => {
+    // The exact set rather than one assertion per known id: a fourth disabled row
+    // without a sentence, or a sentence that stops being reachable, is a change to
+    // this object and has to be a change here.
     expect(BLOCK_DISABLED_REASON).toEqual({
+      "copy-text": "这个块没有文字可复制。",
       "move-down": "这已经是最后一个块，不能再下移。",
       "move-up": "这已经是第一个块，不能再上移。",
     });
@@ -76,6 +86,30 @@ describe("the block reasons", () => {
       expect(sentence, sentence).not.toContain("——");
       expect(sentence, sentence).not.toMatch(/[,.;:!?]$/);
     }
+  });
+});
+
+/**
+ * The clipboard refusal (#236).
+ *
+ * 拷贝文字 writes through the browser's clipboard API, and that write can be
+ * refused by a permission or by an insecure context. Copying is invisible when it
+ * succeeds, so this sentence is the only moment the interface can say what
+ * happened; it is held here for the reason every sentence in this layer is, and
+ * it names the fallback a visitor still has.
+ */
+describe("the clipboard refusal copy", () => {
+  it("says the browser refused, and what the visitor can do instead", () => {
+    expect(CLIPBOARD_REFUSAL_TEXT).toContain("剪贴板");
+    expect(CLIPBOARD_REFUSAL_TEXT).toContain("手动");
+    expect(CLIPBOARD_REFUSAL_TEXT).toContain("浏览器拒绝");
+  });
+
+  it("is a sentence: full-width stop, no dash, no Latin mark at the end", () => {
+    expect(CLIPBOARD_REFUSAL_TEXT.endsWith("。")).toBe(true);
+    expect(CLIPBOARD_REFUSAL_TEXT).not.toMatch(/[—–]/);
+    expect(CLIPBOARD_REFUSAL_TEXT).not.toContain("——");
+    expect(CLIPBOARD_REFUSAL_TEXT).not.toMatch(/[,.;:!?]$/);
   });
 });
 

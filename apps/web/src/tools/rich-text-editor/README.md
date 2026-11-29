@@ -37,9 +37,11 @@ the Markdown file inlines the picture and drops only the width (#219).
 
 This slice (#229) makes a block something a visitor can act on. A 44×44 块手柄
 appears beside the block holding the caret — and beside the block under the pointer —
-and opens 块操作: 上移, 下移, 删除, a hairline, and the four block types the toolbar's
-块类型 popover already offers, from the same command table. 上移 on the first block
-and 下移 on the last are disabled and say which end it is. The same handle is the
+and opens 块操作: 上移, 下移, 删除, a hairline, and 转换为, the row #235 turns into
+the block-type menu (正文 and, since #234, 标题 1–6, from the same command table);
+#236 adds the block's own actions and the rows a node type carries. 上移 on the first
+block and 下移 on the last are disabled and say which end it
+is. The same handle is the
 drag activator: dragging it reorders the document, dims the block being moved, and
 draws a 2px ink line where it will land; the move is one transaction, so one 撤销
 puts the block back, and Escape during the drag changes nothing. The handle sits in
@@ -52,7 +54,7 @@ with no attributes: toggled from the pinned toolbar and from the selection toolb
 written as `<mark>` in both exports and read back by both imports. It says a run is
 highlighted and leaves the fill to the site — two measured tokens per colour scheme —
 so the document carries no colour and the two files cannot disagree about one. 对齐
-is an attribute of paragraphs and headings 1–3, chosen from one toolbar trigger named
+is an attribute of paragraphs and headings, chosen from one toolbar trigger named
 `对齐：<当前>` whose three rows say which value is in force, with left as the absence
 of the attribute. The HTML file writes it as `style="text-align: center"` and the
 sanitiser reads it back; the Markdown file keeps the words and drops the layout,
@@ -61,6 +63,78 @@ marks and the link are 375px of controls at the 44px floor, and the row keeps 8p
 from either edge, so a 360px or 375px viewport cannot hold it: at those widths the
 selection row scrolls sideways inside its own box rather than shrinking a control,
 wrapping, or growing past the viewport's edge.
+
+This slice (#234) names the last three heading levels. 标题 4, 标题 5 and 标题 6 join
+the command table's block group, so the 块类型 popover, the slash menu and the block's
+own menu offer 正文 and 标题 1–6 from that one table, and a heading the visitor typed
+as `####` is named rather than reported as 正文. The schema is not narrowed:
+`Heading` keeps StarterKit's six levels, because its `levels` option renders an
+out-of-range level as an `<h1>` and a JSON path (a hand-edited draft, the Markdown
+reader's own output) never passes through the parser the option governs. Alignment's
+scope widens with the names, through the one constant both HTML paths already read:
+paragraphs and every heading, so an aligned H4–H6 is painted, exported as
+`style="text-align: …"` and read back on import, and the degradation that used to
+record it is gone. Markdown still keeps the words and drops the layout at every
+level. Levels 4–6 add no key binding of their own: StarterKit's heading keymap
+derives one shortcut per level, so `Control+Alt+4`–`6` behave exactly as they did
+before this slice, and the menus are the new way to name those levels.
+
+This slice (#235) makes 转换为 the block menu's second menu. The row is a menu item
+with `aria-haspopup="menu"` and the `aria-expanded` that follows it, and the menu it
+opens holds every construct a block can become: 正文, 标题 1–6, the three lists, 引用
+and 代码块 — twelve rows in the command table's order, derived from one boolean on
+that table rather than from a second list. A block that no conversion command can
+replace in place — an image, a table, a rule — carries no 转换为 row. Laying the
+block types flat beside the six actions would make the root menu thirteen rows
+tall; the conversion list is a second named menu so 块操作 stays at most eight
+rows at every width. Escape closes the submenu back
+into 转换为 and leaves 块操作 open; the second Escape closes 块操作 to the handle.
+Applying a row is a commit: both menus close, the named block is converted, and the
+caret comes back to the canvas. No executor was added — a conversion is the command
+table's own chain.
+
+This slice (#236) makes 块操作 the block's complete control and gives the rail a
+second button. 复制块 inserts a copy of the named node directly after itself in one
+transaction, so one 撤销 removes it; 拷贝文字 writes the block's own words through the
+clipboard, and a browser that refuses the write paints the copy layer's sentence on
+the line an image refusal already uses, while a block with no words disables the row
+and says why; 清除格式 runs `clearNodes` plus `unsetAllMarks` across the block in one
+transaction, so one 撤销 restores the node type and the marks together. The node's
+own row joins the menu on the node it belongs to: 下载图片 on an image, which writes
+the node's own `data:` bytes through the same blob-and-anchor the two exports use, and
+清空表格内容 on a table, which empties every cell in one transaction and keeps the
+frame — it is not 删除表格. All of them act on the block the handle names, not on the
+caret's. 在上方插入 is a second 44×44 button directly above the handle in the same
+gutter rail: it opens the same 插入内容 menu `/` opens — the same component, the same
+fifteen rows, the same arrow keys and Enter — and a chosen construct lands above the
+named block. That menu is opened by the page rather than by the suggestion plugin, so
+dismissing it writes nothing at all: no stray `/`, no empty paragraph. The placement
+function takes the rail's height as an input and clamps the pair inside the viewport;
+the 856px crossing and the canvas's 52px inset do not move, because the rail is
+vertical.
+
+This slice (#237) gives a code block's language an entry in the interface. The
+document has carried `language` since the exports landed, and both readers and both
+writers already handled it, but a block typed on the canvas could never gain one.
+With the handle on a code block, 块操作 carries `代码语言：<当前>` — `代码语言：无`
+when there is none — and pressing it opens one label, one input prefilled from the
+node's own attribute, and 应用. The value is trimmed, and the empty field clears the
+attribute: the Markdown fence carries no info string and the HTML `code` carries no
+`class`, rather than an empty one. It is document content, so the draft keeps it, a
+reload brings it back, and both exports carry it in the form they already had — the
+fence's info string and `class="language-…"`. There is no list of languages, no
+language detector and no highlighting: GFM's fence info string is free text, the
+canvas draws code as plain text, and one rule in `core/code-language.ts` is what the
+row, the node's attribute and both writers read. The format of neither file changed.
+
+This pass (#239) adds no feature; it proves one the handle already had. The block the
+handle names is the top-level node, so a caret inside a table cell names the table, a
+caret inside a code block names the code block, and a caret in an item two levels deep
+names the whole outer list rather than the item. The gate now asserts each reading:
+the menu carries the named node's own row (清空表格内容 on the table, 代码语言：无 on
+the code block) and no other node type's, 上移 / 下移 move a table as one block, and
+删除 takes a table, a code fence or the whole list away in one transaction that one
+撤销 restores. `rules.md` records the answer.
 
 This slice (#208) adds the three ways to write without leaving the keyboard. Typing
 `/` at the start of a paragraph opens a menu of the block commands; typing after the
@@ -94,7 +168,7 @@ rather than imported whole. Both parsers and both writers now disagree about
 nothing but the image's width, which is the one thing Markdown cannot carry.
 
 The toolbar (#207) is what the document is written with. A visitor can start
-writing, turn a paragraph into 标题 1–3 and back, mark a selection bold, italic,
+writing, turn a paragraph into 标题 1–6 and back, mark a selection bold, italic,
 underlined, struck through, highlighted or inline code, set that block's alignment
 left, centred or right, make bulleted, numbered and task lists (nested, and a task
 can be checked), insert a quote, a code block and a rule, set, edit and remove a
@@ -117,8 +191,9 @@ drop.
 
 Everything the four surfaces can do comes from one table in the Tool's pure core
 (`core/commands.ts`): the slash menu offers its block rows, the floating toolbar its
-marks plus the link, the block menu its four block types, and the pinned toolbar all
-of them. What each command _does_ is
+marks plus the link, the block menu its conversion list (正文, 标题 1–6, the three
+lists, 引用 and 代码块, from the `convertsBlock` predicate), and the
+pinned toolbar all of them. What each command _does_ is
 one executor in `editor/execute.ts`, and that map is typed
 `Record<Exclude<CommandId, "link" | "image" | "table">, …>`, so a command in the
 table with no handler is a `tsc` error rather than a dead button. 链接, 图片 and
@@ -153,16 +228,18 @@ RichTextEditor.tsx                       the writing surface: the draft gate, Ti
 toolbar/toolbar.tsx                      the pinned toolbar: the groups from the table, the disabled history reasons, the save status
 file-menu/file-menu.tsx                  the file menu: 导入, the two exports and 清空, with its hidden input and its confirmation
 slash-menu/slash-menu-extension.ts       `/` at the start of a paragraph, and the plugin that follows the caret
-slash-menu/slash-menu.tsx                the menu itself: rows, arrow keys, Enter
+slash-menu/slash-menu.tsx                the menu itself: rows, arrow keys, Enter — also drawn by 在上方插入
+slash-menu/apply-slash-command.ts        what applying one 插入内容 row does, shared by the slash menu and the insert button
 selection-toolbar/selection-toolbar.tsx  the row that follows a selection: the marks and the link, placed clear of the words
 command-toggle/command-toggle.tsx        one command as a toggle, the pressed state's one appearance and hit area
 link-control/link-control.tsx            the link action's trigger, field, 应用 and 移除
 image-insert/image-insert.tsx            插入图片: the button and the hidden file input it opens
 image-panel/image-panel.tsx              the panel an image gets while selected: 替换, 替代文本, 删除, and the four width presets
 table-control/table-control.tsx          the 表格 button: the grid picker outside a table, the contextual row/column menu inside one
-block-handle/block-handle.tsx            块手柄: the button, its 块操作 menu, the pointer drag, the dimmed source and the drop line
+block-handle/block-handle.tsx            the rail: 在上方插入 and 块手柄, the 块操作 menu with its actions, 转换为 submenu and 代码语言 form, the insert menu, the pointer drag, the drop line
 align-control/align-control.tsx          对齐: the one trigger, the three rows, and the value in force
-editor/execute.ts                        what each command does: one executor for all four surfaces, plus the table's and the block's own operations
+editor/execute.ts                        what each command does: one executor for all four surfaces, the table's seven, and the block's eight transactional operations plus 代码语言's setBlockLanguage
+editor/download.ts                       the one blob-and-anchor download: the two exports and 下载图片's own bytes
 editor/align-extension.ts                TextAlign configured for the two node types and three values, with its four key bindings removed
 editor/block-drag.ts                     the decoration that dims the block a drag is moving
 editor/image-extension.ts                the image node: base64 allowed, width as a percentage, clamped to the measure
@@ -170,22 +247,23 @@ editor/insert-image.ts                   the one insert the toolbar, a drop and 
 hooks/use-editor-command-state/…         the state at the cursor, read through TipTap's selector
 hooks/use-selected-image/…               the image the selection is on, as the panel needs it
 hooks/use-viewport-reposition/…          the one-per-frame redraw a fixed-position row needs on scroll and resize
-core/commands.ts                         the one command table, its filters, and the slash menu's subset
+core/commands.ts                         the one command table, its filters, the slash menu's subset and the conversion predicate
 core/align.ts                            alignment's model: the two node types, the three values, and the one canonical HTML form both directions share
-core/block.ts                            the block handle's rules: its words, the 44px and 4px constants, the two homes' placement, and the drop arithmetic
+core/block.ts                            the block handle's rules: its words, the row plan with the six operations and the node rows (下载图片, 清空表格内容, 代码语言), the rail's height, the 44px and 4px constants, the two homes' placement, and the drop arithmetic
+core/code-language.ts                    a code block's language: the field's one rule, the row's words and the value both writers read
 core/table.ts                            the table's rules: the grid's extent, the one-click default, and the seven actions' words
 core/image-panel.ts                      the panel's rules: the four presets, the four controls' words, and where the bar sits
 core/admission.ts                        what an image may be: the sniffed type, the two per-file limits, the count and the total, and what a replacement is measured against
 core/document.ts                         what an empty document is, whether it says anything, where its title comes from, and the two readers both writers share (code text and heading level)
 core/draft.ts                            the stored record's shape, its schema version and the guard that reads it back
 core/save.ts                             the save-state machine: the 800ms debounce, the flush, the retry and old-revision rejection
-core/copy.ts                             the save-state sentences, the retry label, the disabled history and block reasons, the menus' sentences, the import confirmation's and the four image refusals
+core/copy.ts                             the save-state sentences, the retry label, the disabled history and block reasons, the clipboard refusal, the menus' sentences, the import confirmation's and the four image refusals
 core/markdown.ts                         ProseMirror JSON to GFM
 core/markdown-import.ts                  GFM to ProseMirror JSON
 core/html.ts                             ProseMirror JSON to a complete standalone HTML document
 core/html-import.ts                      sanitised HTML for the import and paste paths
 core/import.ts                           which format a chosen file is, and the picker's accept value
-core/naming.ts                           the export filename rule: sanitised title, date, extension
+core/naming.ts                           the filename rules: the export title, the image's alt text, the date and the extension
 draft/draft-store.ts                     the hand-written IndexedDB store: open, read, write, remove
 hooks/use-draft/use-draft.ts             the timer, the store and React: silent restore, debounce, flush, retry, clear
 core/__tests__/commands.test.ts          the table's contract in Vitest
@@ -193,7 +271,8 @@ core/__tests__/align.test.ts             alignment's model: its two node types, 
 core/__tests__/admission.test.ts         the image rules: each sniff, each limit, the document's count and total
 core/__tests__/table.test.ts             the table's rules: the grid, the default size, the seven actions
 core/__tests__/image-panel.test.ts       the panel's rules: the four presets, its words, and where the bar goes
-core/__tests__/block.test.ts             the block handle's rules: the menu's words, the drop boundary and move, the two homes' placement
+core/__tests__/block.test.ts             the block handle's rules: the menu's words, the row plan per node type, the rail's placement, the drop boundary and move
+core/__tests__/code-language.test.ts     the language field's rule, the row's words, and the form both writers read
 core/__tests__/save.test.ts              the state machine's transitions in Vitest
 core/__tests__/copy.test.ts              the save status's wording, the menus' and the disabled reasons' words, and the punctuation in Vitest
 core/__tests__/draft.test.ts             the stored record's guard in Vitest
@@ -257,27 +336,48 @@ one.
    The block menu names the block at the cursor and replaces it, and the 对齐 trigger
    names the alignment in force (`对齐：<当前>`) and opens the three values, with the
    row in force carrying `aria-current`; left is the absence of the attribute, so
-   choosing 左 removes the style. Lists nest with Tab and a task item's checkbox is
+   choosing 左 removes the style. Paragraphs and headings 1–6 all take it. Lists nest
+   with Tab and a task item's checkbox is
    the item's own state; quote and code block toggle their block, the rule inserts
    one; the link action opens one field and sets, edits or removes the link on the
    selection. Undo and redo work from the toolbar and from the keyboard, because they
    are the editor's own history; while one of them is disabled it says why, on the
    control itself (没有可撤销的步骤。 / 没有可重做的步骤。).
-7. **Handle a block.** A 44×44 块手柄 is always in the document and in the tab
-   order. It is drawn beside the block holding the caret, moves to the block under
-   the pointer, and sits in the page's gutter or in the canvas's 52px inset so that
-   it never covers a glyph. Pressing it at its coordinates opens the 块操作 menu:
-   上移 / 下移 / 删除, a hairline, then the four block types from the command table.
-   The three actions run the block's own executor map on the block the handle names,
-   and the four conversions run the table's block commands there. 上移 on the first
-   block and 下移 on the last are disabled, and each row carries the sentence that
-   says which end it is for the pointer and for a screen reader. A press that moves
+7. **Handle a block.** The rail's second button, 在上方插入, and its 44×44 块手柄
+   are always in the document and in the tab order. The handle is drawn beside the
+   block holding the caret, moves to the block under the pointer, and the pair sits
+   in the page's gutter or in the canvas's 52px inset so that neither covers a glyph.
+   Pressing the handle at its coordinates opens the 块操作 menu: 上移 / 下移 / 删除,
+   复制块 / 拷贝文字 / 清除格式, a hairline, 转换为 — a second menu holding the
+   constructs a block can become (正文, 标题 1–6, the three lists, 引用, 代码块), from
+   the command table's own predicate and in its order — and, where the node adds one,
+   下载图片 on an image, 清空表格内容 on a table, or 代码语言 on a code block. 代码语言
+   names the language in force (代码语言：无 when there is none) and opens one field
+   prefilled from the node's attribute; 应用 writes the trimmed value and an empty
+   field clears it. The actions run the block's own
+   executor map on the block the handle names, and the conversion rows run the
+   table's block commands there. 复制块 puts an identical copy after the original and
+   one 撤销 removes it; 拷贝文字 writes the block's words to the clipboard, says so on
+   the refusal line if the browser refuses, and is disabled with its reason on a block
+   with no words; 清除格式 leaves a plain paragraph with unmarked text and one 撤销
+   restores the type and the marks; 下载图片 downloads the image node's own bytes;
+   清空表格内容 empties every cell and keeps the frame. 上移 on the first block, 下移
+   on the last and 拷贝文字 on an empty block are disabled, and each row carries the
+   sentence that says why for the pointer and for a screen reader. 转换为 is a menu
+   item with `aria-haspopup="menu"`; its `aria-expanded` follows the menu, the arrow
+   keys reach and open it, and Escape closes the submenu back into 转换为 before a
+   second Escape closes 块操作 to the handle. A block that cannot become another —
+   an image, a table, a rule — carries no 转换为 row. Applying a row closes the menu
+   and leaves the caret in the canvas. 在上方插入 opens the same 插入内容 menu `/`
+   does, and a chosen construct lands above the block the rail names; dismissing it
+   changes nothing, because the page opens that menu itself and writes the paragraph
+   above only when a row is applied. A press on the handle that moves
    less than 4px is still a press; crossing that distance starts a drag, which dims
    the block, draws a 2px ink line at the drop boundary, and on release reorders the
    document in one transaction — one 撤销 puts it back, and Escape mid-drag changes
    nothing. There is no auto-scroll and no ghost following the pointer.
 8. **Write without the mouse.** Typing `/` where a paragraph starts opens the slash
-   menu at the caret; what follows filters it (`标题` leaves the three headings), the
+   menu at the caret; what follows filters it (`标题` leaves the six headings), the
    arrow keys move the highlight, Enter deletes the typed `/query` and applies the
    command, and Escape closes the menu and leaves the slash as text. A space ends the
    match, so `/标题 ` is text rather than a command nobody can see. The rows are the
@@ -334,8 +434,8 @@ no attributes) and `@tiptap/extension-text-align`, the latter through
 `editor/align-extension.ts` so its four built-in key bindings are removed: the
 Tool's keyboard surface is StarterKit's keymap plus the command table, and a package
 that quietly adds a second list of keys is what that rule forbids. The menus'
-sentences, the two disabled block reasons and the import confirmation's live in
-`core/copy.ts`.
+sentences, the three disabled block reasons, the clipboard refusal and the import
+confirmation's live in `core/copy.ts`.
 No third-party asset and no new dependency came with any of it; the TipTap tree
 arrived in `chore(web): the TipTap tree at V1's minimum` and is the dependency
 expansion the Tool's spec records. The draft store is hand-written against IndexedDB,
@@ -348,7 +448,10 @@ rather than that plugin's element. #229 added no dependency either: the drag is 
 Tool's own pointer handling, the dimmed source is a `Plugin` from `@tiptap/pm` (already
 a dependency), and `@tiptap/extension-drag-handle` was **rejected** by the spec because
 it would put a collaboration stack into an editor that has none. #230 adds the two
-TipTap packages above, at the tree's `^3.35.0` line, and nothing else.
+TipTap packages above, at the tree's `^3.35.0` line, and nothing else. #237 adds no
+dependency either: the language is one node attribute the extension already had, and
+the field is the component layer's own `Input` and `Label`; neither writer's format
+nor either reader changed.
 
 ## What CI covers, and what is still yours
 
@@ -365,21 +468,21 @@ browser and covers the items marked **▣**:
   rendering again around a second block.
 - ▣ Each of the five inline marks is pressed **at its coordinates**, applies to the
   selection, shows `aria-pressed="true"`, and removes itself on the second press.
-- ▣ The block menu names the current block and turns the body paragraph into 标题 1,
-  标题 2 and 标题 3 and back to 正文.
+- ▣ The 块类型 trigger names the current block and turns the body paragraph into
+  标题 1, 标题 2, 标题 3, 标题 4, 标题 5 and 标题 6 and back to 正文.
 - ▣ A bulleted list nests with Tab, and a task item's checkbox checks the item
   (`data-checked` flips, the input is checked).
 - ▣ 引用, 代码块 and 分隔线 insert their block, and the file menu's 清空 empties the
   document and brings the body placeholder back.
 - ▣ The link action sets a link on selected text, reopens with its address prefilled,
   edits it, and removes it.
-- ▣ `/` opens the slash menu with the twelve block commands in the table's order, `标题`
-  filters it to the three headings, the arrow keys move the highlight and Enter
+- ▣ `/` opens the slash menu with the fifteen block commands in the table's order, `标题`
+  filters it to the six headings, the arrow keys move the highlight and Enter
   applies 标题 2, leaves no `/标题` in the document and closes the menu.
 - ▣ Escape closes the slash menu and leaves the slash it opened on as text.
-- ▣ Each Markdown block rule makes its block (`#`/`##`/`###`, `-`, `1.`, `>`, a
-  fenced backtick block, `---`), and each mark rule marks its words (`**`, `*`,
-  `~~`, a backtick pair).
+- ▣ Each Markdown block rule makes its block (`#`/`##`/`###`/`####`/`#####`/`######`,
+  `-`, `1.`, `>`, a fenced backtick block, `---`), and each mark rule marks its words
+  (`**`, `*`, `~~`, a backtick pair).
 - ▣ A paragraph that begins with the same characters but makes no rule stays text
   (`#没有空格`, `>没有空格`, `-没有空格`, `1.没有空格`, an unclosed backtick, an
   unclosed `**`), and a slash inside a sentence is a slash.
@@ -393,25 +496,67 @@ browser and covers the items marked **▣**:
 - ▣ The keyboard shortcuts reach a mark (`Control+B`), the link (`Control+K` opens
   the field and 应用 writes the `a`), a heading (`Control+Alt+1`) and a list
   (`Control+Shift+8`).
-- ▣ 块手柄 opens 块操作 at its coordinates, with 上移 / 下移 / 删除 and the four block
-  types from the command table; the two end rows are disabled and say which end it
-  is, and the rows act on the block the handle names rather than on the caret's.
+- ▣ 块手柄 opens 块操作 at its coordinates, with the six actions 上移 / 下移 / 删除 /
+  复制块 / 拷贝文字 / 清除格式 and one 转换为 row carrying `aria-haspopup="menu"` and
+  a following `aria-expanded`; the three end rows (上移, 下移 and 拷贝文字 on a block
+  with no words) are disabled and say why, and the rows act on the block the
+  handle names rather than on the caret's.
+- ▣ 复制块 puts an identical copy (same text, marks and node type) directly after the
+  named block, and one 撤销 removes it; 清除格式 leaves a plain paragraph with
+  unmarked text and one 撤销 restores the type and the marks; 拷贝文字 puts the
+  block's words on the clipboard, and a refused write paints
+  浏览器拒绝了剪贴板写入，请手动选中文字复制。 on the line an image refusal uses
+  while the document stays untouched.
+- ▣ 下载图片 is there only for an image and its downloaded file's bytes are the node's
+  own `data:` source; 清空表格内容 is there only for a table, empties every cell while
+  the frame and the row/column count stay, and one 撤销 restores the contents. Neither
+  row appears on a paragraph.
+- ▣ 在上方插入 is a 44×44 real button carrying `.touch-target`; it opens the same
+  插入内容 menu `/` opens with the fifteen block commands, and pressing 标题 2 lands an
+  H2 above the block the handle names (the draft's outline reads h1, h2, paragraph,
+  paragraph). The arrow keys move the highlight and Enter applies it, as they do in
+  the slash menu. Escape closes it, the focus returns to the button, and the
+  document's blocks, types and words are exactly what they were — no `/`, no empty
+  paragraph.
+- ▣ 代码语言 appears only when the handle names a code block: the row reads the
+  node's own attribute (代码语言：无 when there is none, 代码语言：ts after the field),
+  opens one label, one input prefilled from that value and one 应用, and the
+  trimmed value survives a reload with the draft and is carried by both exports —
+  the Markdown fence's info string and the HTML `class="language-ts"`; the HTML
+  file imports back with the language on the same block. An empty field clears it,
+  so the fence has no info string and the `code` no class. A paragraph and an image
+  carry no 代码语言 row.
+- ▣ 转换为 opens a second `role="menu"` named 转换为 with the twelve conversion
+  commands in the table's order (正文, 标题 1–6, the three lists, 引用, 代码块); each
+  row is pressed at its coordinates and the block the handle names becomes that
+  construct (the caret stays in another block throughout), the menus close and the
+  caret is back in the canvas. The arrow keys reach and open 转换为 and move through
+  its rows; Escape closes the submenu back into 转换为 and leaves 块操作 open, and a
+  second Escape closes 块操作 to the handle. At 390×844 both menus are open, every
+  row of both is scrolled into view and measured inside the viewport, the bottom row
+  is pressed at its coordinates, and the page gains no horizontal scrollbar.
 - ▣ A pointer drag from 块手柄 reorders the document, one 撤销 restores the order,
   the source block is marked while the drag lasts, the drop line is drawn at the
   boundary and follows the document when the page scrolls under a still pointer,
   and Escape mid-drag changes nothing. A press that moves less than 4px
   opens the menu instead of dragging.
 - ▣ A real Tab walk reaches 块手柄, Enter and Space each open the menu with its first
-  enabled row focused, and Escape closes it. The handle's geometry is the hit-area
-  instrument's `block-handle-clearance`.
+  enabled row focused, and Escape closes it. The rail's geometry — both buttons
+  44×44, clear of the block's text, inside the viewport — is the hit-area instrument's
+  `block-handle-clearance`.
 - ▣ 高亮 toggles from the pinned toolbar and from the selection toolbar at their
   coordinates, reads back as `aria-pressed`, draws a `<mark>` in the canvas, and a
   reload brings the mark back from the draft.
 - ▣ 对齐's trigger names the value in force, its three rows carry `aria-current` on
   the one in force, and each value sets the paragraph's computed alignment; choosing
-  左 leaves no style, and headings 1–3 take the attribute too.
-- ▣ Alignment is offered by neither the slash menu (still the twelve block commands)
-  nor the 块类型 popover (still four rows).
+  左 leaves no style, and headings 1–6 take the attribute too.
+- ▣ A heading typed as `####` is named 标题 4 by the 块类型 trigger, and its row is
+  the one carrying `aria-current`.
+- ▣ An aligned H4, H5 and H6 export as `<h4 style="text-align: center">` and their
+  own level, Markdown keeps the six markers and drops the layout, and importing the
+  HTML file back draws the alignment at every level.
+- ▣ Alignment is offered by neither the slash menu (the fifteen block commands)
+  nor the 块类型 popover (the seven block rows).
 - ▣ The Markdown export writes `<mark>` and drops the alignment; the HTML export
   writes `<mark>`, the stylesheet's `mark` rule and `style="text-align: center"`, and
   importing that file back draws both.
@@ -455,24 +600,45 @@ browser and covers the items marked **▣**:
 `pnpm test` covers the pure layers. The command table: ids are unique, every command
 has a label and keywords, `commandsInGroup` keeps the table's order, `filterCommands`
 matches by keyword and returns the table's order, an empty query returns the whole
-table, and `slashCommands` offers exactly the twelve block commands — filtering by the
+table, and `slashCommands` offers exactly the fifteen block commands — filtering by the
 same keywords and never reaching a mark, the link, an alignment or a whole-document
-command. **The table's data is all a unit test can hold**: applying a command is a
+command. The three heading rows 4–6 are pinned by id, group and order, by
+`commandsInGroup("block")` returning seven, by `slashCommands("")` returning fifteen
+and by the level-to-row mapping the trigger and the block menu share. **The table's
+data is all a unit test can hold**: applying a command is a
 TipTap chain, and TipTap needs a DOM the Node tier does not have, so "the command in
-force produces this document" is the gate's claim (see `rules.md`). Alignment's model:
-the two node types, the three values, and the one canonical HTML form — left and
-anything outside the model answer no style, and both writers read it from there. The
+force produces this document" is the gate's claim (see `rules.md`). The conversion
+predicate: `convertsBlock` is true on exactly the twelve rows the ticket names and
+`conversionCommands()` returns them in the table's order, while the marks, the link,
+the image, the table, the rule, the three alignments and the two history commands
+are all refused; the 块类型 popover is still seven rows and the slash menu still
+fifteen. Alignment's model:
+the two node types, the three values, the one canonical HTML form — left and
+anything outside the model answer no style, and both writers read it from there — and
+the scope constant admitting all six heading levels. The
 save machine: dirty → saving →
 saved, failure and retry, the hidden-page flush, a change during a write, a completion
 for an older revision, a debounce with no window to close, 清空 as a newer operation,
 and the 800ms constant. The copy: the four save sentences, the retry label, the two
-disabled history reasons, the two disabled block reasons, the menus' sentences and
-the banned punctuation. The block handle: the menu's three operations and its two
-names, the 4px drag threshold and the 44px control, the drop boundary at each block's
+disabled history reasons, the three disabled block reasons, the clipboard refusal,
+the menus' sentences and the banned punctuation. The block handle: the menu's six
+operations and its three names (块手柄, 块操作, 转换为), the row plan for a paragraph,
+an image, a table, a rule and a code block — six operations, the hairline and 转换为
+only where the block can become another, the node row each type carries (including
+代码语言's value-in-force words), and the three end rows'
+disabled state (上移, 下移 and 拷贝文字 with no words) — the 4px drag threshold, the
+44px control and the 92px rail (two controls and their 4px gap), the drop boundary at
+each block's
 midpoint (first, last, between, and an empty document), the move's index after the
 source is taken out (including the case where removing it shifts the target), the
 block under a pointer, the drop line's y, the two homes and their 856px crossing, and
-the placement at 390, 768, 856 and 1440px with the text measure it must not reach. The
+the placement at 390, 768, 856 and 1440px with the rail's height as its fourth input,
+the pair clamped together at either viewport edge, and the text measure it must not
+reach. The code block's language: the submitted field's one rule — a trimmed value,
+and the empty or non-string value clearing the attribute — the row's words
+(代码语言：<当前> and 代码语言：无), the node attribute both writers read, and that
+both writers carry the trimmed value and write neither an info string nor a `class`
+once it is cleared. The
 record: the schema version, the timestamp and the ProseMirror document, with malformed
 values refused. The Markdown writer: headings, both kinds of list and their nesting,
 task items and their checked state, quotes, fenced code with its language and backtick
@@ -482,10 +648,12 @@ with its header row and its pipe-escaping, a highlight inside a bold run and ins
 cell, an alignment dropped with its block kept, and the empty document's empty string.
 The standalone-HTML writer: doctype, charset, title, embedded stylesheet, every block
 and mark, a `mark` rule in both schemes, an alignment as a style with left as the
-absence of one, escaping, both fallbacks, and an image that carries its width and a
+absence of one, that style written on a heading 4–6 as well, escaping, both fallbacks,
+and an image that carries its width and a
 semantic table. The filename
 rule: title, date padding, invalid characters, the 40-character cap and the
-empty-title fallback. The document's title and emptiness: the first heading wins, and
+empty-title fallback, and the image's own name: its alt text (or 图片), the day, and
+the extension the `data:` URL's type names. The document's title and emptiness: the first heading wins, and
 the import's question counts text and a rule but not empty blocks or whitespace. The
 import format rule: the two extensions, the extension beating the content, the
 content sniff and the Markdown fallback. The Markdown reader: the writer's constructs
@@ -493,7 +661,7 @@ read back, nested lists and task items, hard and soft breaks, the export's `<u>`
 underline and `<mark>` highlight, an alignment read as its absence, escapes, unknown
 syntax kept as text, and no throw on malformed input. The HTML sanitiser: kept blocks,
 head and scripts dropped, unsafe links unwrapped, the export's task list read back into
-the editor's markup, a kept `<mark>`, a `text-align` read from a p or an h and
+the editor's markup, a kept `<mark>`, a `text-align` read from a p or an h1–h6 and
 re-emitted in its one canonical form, entity round-tripping, and no throw on malformed
 markup. The one structural claim a unit test cannot make, that
 every id has an executor, is the typed executor map in `editor/execute.ts`: `tsc` is
@@ -542,14 +710,20 @@ here re-runs it.
       is pressed from both toolbars and a reload keeps the `<mark>`.
 - [ ] **▣** 对齐's trigger names the value in force, its three rows carry
       `aria-current`, and each value sets the paragraph's or the heading's alignment;
-      左 leaves no style.
-- [ ] **▣** Alignment is offered by neither the slash menu (still twelve rows) nor
-      the 块类型 popover (still four rows).
+      左 leaves no style, and headings 1–6 take the attribute too.
+- [ ] **▣** A heading typed as `####` is named 标题 4 by the 块类型 trigger, and the
+      row carrying `aria-current` is that level's.
+- [ ] **▣** An aligned H4, H5 and H6 export as `<h4 style="text-align: center">` (and
+      so on for 5 and 6), the Markdown file keeps the level's markers and drops the
+      layout, and importing that HTML file back draws the alignment at every level.
+- [ ] **▣** Alignment is offered by neither the slash menu (fifteen rows) nor
+      the 块类型 popover (seven rows).
 - [ ] **▣** The Markdown export writes `<mark>` and drops the alignment; the HTML
       export writes `<mark>`, the stylesheet's `mark` rule and
       `style="text-align: center"`, and importing that file back draws both.
-- [ ] **▣** The block menu names 正文 / 标题 1 / 标题 2 / 标题 3 as the caret moves,
-      and each level turns the paragraph into that heading and back.
+- [ ] **▣** The block menu names 正文 / 标题 1 / 标题 2 / 标题 3 / 标题 4 / 标题 5 /
+      标题 6 as the caret moves, and each level turns the paragraph into that heading
+      and back.
 - [ ] **▣** 项目符号列表 nests a second item with Tab, and 任务列表's checkbox checks
       the item.
 - [ ] **▣** 引用, 代码块 and 分隔线 insert their block; 清空 empties the document.
@@ -588,22 +762,74 @@ here re-runs it.
       reachable; that it is drawn inside the viewport and clear of the picture is the
       hit-area instrument's `image-panel-clearance`.
 - [ ] **▣** 块手柄 is always on the page and in the tab order; pressing it at its
-      coordinates opens the 块操作 menu with 上移, 下移, 删除 and the four block types,
-      and 下移 on the last block / 上移 on the first are disabled with the sentence
-      that says which end it is (`title` and `aria-describedby`).
-- [ ] **▣** The menu's 上移, 下移, 删除 and 标题 2 act on the block the handle names —
-      moved there by hovering it while the caret is in another block — and not on
-      the caret's block.
+      coordinates opens the 块操作 menu with the six actions 上移, 下移, 删除, 复制块,
+      拷贝文字, 清除格式 and one 转换为 row carrying
+      `aria-haspopup="menu"` and a following `aria-expanded`,
+      and 下移 on the last block / 上移 on the first / 拷贝文字 on a block with no
+      words are disabled with the sentence that says why (`title` and
+      `aria-describedby`).
+- [ ] **▣** 复制块 puts a copy with the same text, marks and node type directly after
+      the named block and one 撤销 removes it; 清除格式 leaves a plain paragraph with
+      unmarked text and one 撤销 restores the node type and the marks; 拷贝文字 puts
+      the block's words on the clipboard, and a refused write paints
+      浏览器拒绝了剪贴板写入，请手动选中文字复制。 on the image refusal line with the
+      document unchanged.
+- [ ] **▣** 下载图片 appears only for an image and downloads the node's own `data:`
+      bytes; 清空表格内容 appears only for a table, empties every cell while the
+      frame and the row/column count stay, and one 撤销 restores the contents; a
+      paragraph carries neither row.
+- [ ] **▣** 在上方插入 is a 44×44 real button carrying `.touch-target`; it opens the
+      same 插入内容 menu `/` opens (the fifteen block commands), the arrow keys move
+      the highlight and Enter applies it, 标题 2 lands an H2 above the block the
+      handle names and the draft records h1, h2, paragraph, paragraph, and Escape
+      closes it with the focus back on the button and the document unchanged — no
+      `/`, no empty paragraph.
+- [ ] **▣** 代码语言 appears only on a code block: the row reads 代码语言：无 before
+      the field and 代码语言：ts after it, the field opens prefilled from the node,
+      and 应用 writes the trimmed value to the draft and both exports — the
+      Markdown fence's info string and the HTML `class="language-ts"` — and the
+      HTML file imports back with the language on the same block.
+- [ ] **▣** Submitting an empty 代码语言 field clears the language: the row reads
+      代码语言：无 and neither export carries one (no info string, no `class`, not
+      `class=""`); a paragraph and an image offer no 代码语言 row.
+- [ ] **▣** 转换为 opens a second menu named 转换为 with the twelve conversion
+      commands in the table's order (正文, 标题 1–6, 项目符号列表, 编号列表, 任务列表,
+      引用, 代码块); each row is pressed at its coordinates and turns the block the
+      handle names into that construct while the caret waits in another block, the
+      menus close and the caret is back in the canvas; an image or a table carries no
+      转换为 row.
+- [ ] **▣** The arrow keys reach and open 转换为 and move through its rows; Escape
+      closes the submenu back into 转换为 and leaves 块操作 open, and a second Escape
+      closes 块操作 to the handle. At 390px both menus are open and every row of both
+      is reachable, and the page gains no horizontal scrollbar.
+- [ ] **▣** The menu's 上移, 下移, 删除, 复制块, 拷贝文字, 清除格式 and 标题 2 act on
+      the block the handle names — moved there by hovering it while the caret is in
+      another block — and not on the caret's block.
+- [ ] **▣** With the caret in a table cell and the pointer off the content column,
+      块操作 names the table: 清空表格内容 is present and 转换为 is not; 上移 / 下移
+      move the whole table above and below the heading as one block; 删除 takes the
+      table out in one transaction, and exactly one 撤销 restores it with its cells.
+- [ ] **▣** With the caret in a code block and the pointer off the content column,
+      块操作 names the code block — the row reads 代码语言：无 — and 删除 removes the
+      fence with its content in one transaction that one 撤销 reverses.
+- [ ] **▣** With the caret in a list item two levels deep, the handle names the whole
+      top-level list and not the item: 删除 removes the nested item and its
+      top-level sibling together, and one 撤销 restores the whole list. `rules.md`
+      records the same sentence.
+- [ ] **▣** With the handle over a table while the caret sits in the heading, the menu
+      is the six actions and 清空表格内容 only — the heading's 转换为 and the other
+      node types' 下载图片 and 代码语言 are absent — so the type-specific row follows
+      the named node.
 - [ ] **▣** A pointer drag from 块手柄 reorders the document, a single 撤销 restores
       the order, the source block carries the drag decoration while the pointer is
       down, and the 2px drop line is drawn; scrolling the page without moving the
       pointer moves the line with the document; Escape during the drag changes
       nothing.
 - [ ] **▣** A press that moves less than 4px is a press: the menu opens and nothing
-      reorders. The handle geometry (44×44, clear of the block's text, inside the
-      viewport) is the hit-area instrument's `block-handle-clearance`.
-- [ ] **▣** Tab reaches 块手柄, Enter or Space opens the menu, its first enabled row
-      takes the focus, and Escape closes it.
+      reorders. The rail geometry (both buttons 44×44, clear of the block's text,
+      inside the viewport) is the hit-area instrument's `block-handle-clearance`.
+- [ ] **▣** Tab reaches 块手柄 and 在上方插入, Enter or Space opens each menu, its first
+      enabled row takes the focus, and Escape closes it.
 - [ ] **▣** 表格 opens the grid picker; choosing 2 rows × 3 columns inserts a 2 × 3
       table with a header row, and typing in a cell edits that cell.
 - [ ] **▣** Inside a table the same button opens the seven-row 表格 menu, and each
@@ -614,12 +840,12 @@ here re-runs it.
 - [ ] **▣** 撤销 and 重做 work from the toolbar and from the keyboard; a mark
       (`Control+B`), the link (`Control+K`), a heading (`Control+Alt+1`) and a list
       (`Control+Shift+8`) also work from the keyboard.
-- [ ] **▣** `/` opens the slash menu with the twelve block commands in the table's
-      order; `标题` filters it to three; the arrow keys move the highlighted row and
+- [ ] **▣** `/` opens the slash menu with the fifteen block commands in the table's
+      order; `标题` filters it to six; the arrow keys move the highlighted row and
       Enter applies 标题 2, closes the menu and leaves no `/标题` in the document.
 - [ ] **▣** Escape closes the slash menu and leaves the slash it opened on as text.
-- [ ] **▣** Each Markdown block rule makes its block: `#`, `##`, `###`, `-`, `1.`,
-      `>`, a fenced backtick block and `---`.
+- [ ] **▣** Each Markdown block rule makes its block: `#`, `##`, `###`, `####`, `#####`,
+      `######`, `-`, `1.`, `>`, a fenced backtick block and `---`.
 - [ ] **▣** Each Markdown mark rule marks its words: `**`, `*`, `~~` and a backtick
       pair, with the delimiters gone from the document.
 - [ ] **▣** A paragraph that begins with the same characters but makes no rule stays
@@ -709,25 +935,38 @@ here re-runs it.
       gate types characters, not composition events.
 - [ ] A screen reader announces the editing surface as 文档内容, the toolbar as
       格式工具栏, each icon control by its name, the pressed state of a mark, and the
-      block menu as 块类型：<当前块>; whether it also reads the placeholders (they are
+      block-type trigger as 块类型：<当前块>; whether it also reads the placeholders (they are
       CSS `::before` content, which screen readers are not obliged to announce); and
       whether the slash menu and the floating row are announced by their names.
-- [ ] A screen reader announces 块手柄 as a menu button (`aria-haspopup`), the menu as
-      块操作, each row as a menu item, and the disabled 上移 / 下移 rows with the
-      sentence that says which end it is.
-- [ ] The two homes read as one control: at a wide window the handle sits in the page
-      gutter beside the canvas, and at 390px it sits in the canvas's 52px inset with
+- [ ] A screen reader announces 块手柄 and 在上方插入 as menu buttons (`aria-haspopup`),
+      the handle's menu as 块操作, each row as a menu item, 转换为 as a menu item that
+      opens a menu, the second menu as 转换为 with its twelve rows, and the disabled
+      上移 / 下移 / 拷贝文字 rows with the sentence that says why; Escape in the
+      submenu returns the reader to 转换为 before it closes 块操作, and 在上方插入's
+      menu is announced as 插入内容 with the same fifteen rows as `/`. On a code
+      block the 代码语言 row is announced with the language in force (代码语言：无
+      or 代码语言：ts), and its form's label names the input and the submit is 应用.
+- [ ] The rail reads as one pair: at a wide window both buttons sit in the page
+      gutter beside the canvas, and at 390px they sit in the canvas's 52px inset with
       the text measure narrowed rather than covered. A person checks the crossing at
-      a few widths around 856px, that the handle is never drawn on a glyph, that the
-      hovered block and the caret's block both get it, and that it is back at the
-      caret's block once the pointer leaves the column.
+      a few widths around 856px, that neither button is ever drawn on a glyph and
+      that the pair still reads as this block's controls on a one-line block, that
+      the hovered block and the caret's block both get the rail, and that it is back
+      at the caret's block once the pointer leaves the column.
 - [ ] A drag with a real mouse and on a real phone: the source block dims, the 2px
       line follows the boundary, the drop is one undo step, and a finger that starts
       on the handle reorders rather than scrolling the page. The gate's drag is a
       mouse; the browser's own touch gesture arbitration is not something it can
       simulate, so this is the pointer half a person owns.
 - [ ] The 块操作 menu in both colour schemes: its card, the hairline, the disabled
-      rows' dimming and the focused row read as one surface.
+      rows' dimming and the focused row read as one surface, and the 转换为 column
+      reads as a second menu rather than a wider row of the first — including at a
+      narrow window, where the card may scroll its last rows into view. The rail's
+      two buttons read as one column in both schemes, and 在上方插入's 插入内容 menu
+      reads as the same card the slash menu draws.
+- [ ] The 代码语言 form in both colour schemes: the row that names the value, its
+      label, the prefilled input and 应用 read as one surface with the 块操作 card,
+      and 代码语言：无 reads as a value rather than as a missing control.
 - [ ] Tab reaches the toolbar controls in order, Enter or Space presses a toggle,
       the block menu and the file menu open and close with the keyboard, and Escape
       closes the link popover.

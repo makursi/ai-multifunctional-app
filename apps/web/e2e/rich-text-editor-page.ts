@@ -250,10 +250,15 @@ export function fileTrigger(page: Page): Locator {
  *
  * It is how a claim starts from a clean title, an empty paragraph and nothing else:
  * the alternative is a reload per case, and the draft is not persisted yet.
+ *
+ * It returns only once the menu has unmounted, so the caller's next press is not
+ * racing the closing layer: a press made while the popover's exit is still running
+ * can be consumed as that layer's outside interaction instead of placing a caret.
  */
 export async function clearDocument(page: Page): Promise<void> {
   await pressAt(page, fileTrigger(page));
   await pressAt(page, page.getByRole("button", { name: "清空", exact: true }));
+  await expect(page.getByRole("button", { name: "清空", exact: true })).toHaveCount(0);
 }
 
 /**
@@ -751,9 +756,107 @@ export function blockMenu(page: Page): Locator {
   return page.getByRole("menu", { name: "块操作" });
 }
 
-/** One row of the block menu: 上移, 下移, 删除 or a block type's label. */
+/** One row of the block menu: an operation, 转换为, or a node-specific row. */
 export function blockMenuItem(page: Page, name: string): Locator {
   return blockMenu(page).getByRole("menuitem", { name, exact: true });
+}
+
+/**
+ * Open 块操作 and press one row, both at their coordinates (#229, #236).
+ *
+ * The menu is transient, so the gate opens it through the page's own control each
+ * time; this helper is the one place that sequence is written, and what a row does
+ * to the document is still each case's own assertion.
+ */
+export async function pressBlockMenuItem(page: Page, name: string): Promise<void> {
+  await pressAt(page, blockHandle(page));
+  await pressAt(page, blockMenuItem(page, name));
+}
+
+/**
+ * 代码语言's row inside 块操作 (#237).
+ *
+ * Its accessible name carries the value in force — `代码语言：ts`, or 代码语言：无
+ * for a block with none — so the prefix is the stable part. A case that asserts the
+ * words spells them out and uses `blockMenuItem`; one that only needs the field
+ * finds the row here.
+ */
+export function codeLanguageRow(page: Page): Locator {
+  return blockMenu(page).getByRole("menuitem", { name: /^代码语言：/ });
+}
+
+/** The one-field form's input, named by the label beside it. */
+export function codeLanguageField(page: Page): Locator {
+  return page.getByRole("textbox", { name: "代码语言" });
+}
+
+/**
+ * Open 块操作 and press 代码语言's row, both at their coordinates.
+ *
+ * The form is a second popover anchored to that row, the shape 替代文本 already has:
+ * the caller fills its one field and presses 应用. Both presses go through `pressAt`
+ * because the row is a transient surface the hit-area Instrument deliberately does
+ * not declare, and a row that looks right and is dead to the pointer is the failure
+ * this gate exists to catch.
+ */
+export async function openCodeLanguageForm(page: Page): Promise<void> {
+  await pressAt(page, blockHandle(page));
+  await pressAt(page, codeLanguageRow(page));
+}
+
+/**
+ * 在上方插入: the rail's second control (#236).
+ *
+ * It is a real button like the handle, its name says where the construct lands,
+ * and the gate reaches it at its own coordinates: a second control in the same
+ * rail must be as reachable as the first.
+ */
+export function insertAbove(page: Page): Locator {
+  return page.getByRole("button", { name: "在上方插入", exact: true });
+}
+
+/**
+ * The 插入内容 menu 在上方插入 opens (#236).
+ *
+ * It is the same component — and the same accessible name — the `/` gesture
+ * draws, so the gate finds it by the slash menu's name; what differs is how it was
+ * opened. Kept as its own locator because a case about the insert button should
+ * read as a case about the insert button rather than as one about typing.
+ */
+export function insertAboveMenu(page: Page): Locator {
+  return page.getByRole("menu", { name: "插入内容" });
+}
+
+/** One row of the insert menu, by the label the command table gives it. */
+export function insertAboveItem(page: Page, name: string): Locator {
+  return insertAboveMenu(page).getByRole("menuitem", { name, exact: true });
+}
+
+/** Open 在上方插入's menu by pressing the button where it is drawn. */
+export async function openInsertAboveMenu(page: Page): Promise<void> {
+  await pressAt(page, insertAbove(page));
+}
+
+/** 转换为's own menu: the second menu 块操作 opens (#235). */
+export function blockConvertMenu(page: Page): Locator {
+  return page.getByRole("menu", { name: "转换为" });
+}
+
+/** One row of the 转换为 menu, by the label the command table gives it. */
+export function blockConvertItem(page: Page, name: string): Locator {
+  return blockConvertMenu(page).getByRole("menuitem", { name, exact: true });
+}
+
+/**
+ * Open 块操作 and its 转换为 submenu, the two presses a visitor makes.
+ *
+ * Both are coordinate presses: the submenu is a transient surface the hit-area
+ * instrument deliberately does not declare (it does not exist on load), so this
+ * is the path that proves its rows are reachable with a pointer.
+ */
+export async function openBlockConvertMenu(page: Page): Promise<void> {
+  await pressAt(page, blockHandle(page));
+  await pressAt(page, blockMenuItem(page, "转换为"));
 }
 
 /** The 2px ink line that marks where a dragged block will land. */

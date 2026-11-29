@@ -1,29 +1,59 @@
 /**
- * The block handle's rules (#229): the operations its menu offers, where the
- * control is drawn, and the arithmetic a pointer drag is decided by.
+ * The block handle's rules (#229, #236): the operations its menu offers, where
+ * the rail is drawn, and the arithmetic a pointer drag is decided by.
  *
  * It lives in the pure core for the reason `core/table.ts` and
  * `core/image-panel.ts` do: the block menu is an interface rather than a TipTap
- * chain, so what it offers is data, and the handle's two homes and the drop
+ * chain, so what it offers is data, and the rail's two homes and the drop
  * boundary are arithmetic — the two things a Node test can hold without a DOM.
  * Whether a drag really reorders the document is the browser gate's question, and
- * whether the browser draws the handle clear of the text is the hit-area
+ * whether the browser draws the rail clear of the text is the hit-area
  * Instrument's; both stand on the numbers here.
+ *
+ * Since #235 the menu is also a **row plan**: `blockMenuRows` returns the
+ * operations, the hairline, the 转换为 row and the rows the named node adds, in
+ * the order the menu draws them, computed from the block it names and its
+ * position in the document. The conversion submenu's rows are not here: they are
+ * the command table's own `convertsBlock` filter, because a construct a block can
+ * become is a command, not a second list.
+ *
+ * #236 gave the menu the actions a block's own control needs on a phone — 复制块,
+ * 拷贝文字, 清除格式 — and the two rows that only make sense for the node the
+ * handle names: 下载图片 for an image, 清空表格内容 for a table. They are block
+ * operations rather than command-table rows for the reason the three moves are:
+ * they act on the block the handle names, not on a document-wide selection, and
+ * the toolbar never renders them. `BLOCK_NODE_ROWS` is the one place the
+ * node-specific rows are listed, so #237's 代码语言 is one entry, and its words
+ * carry the value in force (`core/code-language.ts`).
  *
  * The block operations are deliberately **not** rows of the command table. They
  * act on the block a handle names rather than on the document-wide selection the
  * toolbar's commands act on, and the toolbar never renders them. `BlockOperationId`
- * is the union `editor/execute.ts`'s second executor map is keyed by, the shape
- * `TableOperationId` and `TABLE_EXECUTORS` already establish; the four conversions
- * the menu also carries are the command table's own `block` group, not a second
- * list of block types.
+ * is the union `editor/execute.ts`'s second executor map is keyed by — except
+ * 代码语言, which opens a one-field form rather than running a transaction and is
+ * excluded from that map's key the way 链接, 图片 and 表格 are excluded from the
+ * command map's. The shape `TableOperationId` and `TABLE_EXECUTORS` already
+ * establish; the conversion rows the menu also carries are the command table's own
+ * filter, not a second list of block types.
  */
+
+import { CODE_LANGUAGE_LABEL, codeLanguageRowLabel } from "./code-language";
+import { conversionCommands } from "./commands";
 
 /** The handle's accessible name: a button that names the block it acts on. */
 export const BLOCK_HANDLE_LABEL = "块手柄";
 
 /** The menu's accessible name, so a screen reader does not read "a menu". */
 export const BLOCK_MENU_LABEL = "块操作";
+
+/**
+ * The insert button's accessible name (#236).
+ *
+ * It says what pressing it does to the block the rail is beside: a construct
+ * chosen from the menu it opens is inserted *above* that block. The name is
+ * therefore not "插入", which would leave the visitor to guess where.
+ */
+export const BLOCK_INSERT_LABEL = "在上方插入";
 
 /** The site's control floor, and the size of the handle's own box. */
 export const BLOCK_HANDLE_SIZE = 44;
@@ -39,16 +69,80 @@ export const BLOCK_HANDLE_SIZE = 44;
 export const BLOCK_DRAG_THRESHOLD = 4;
 
 /**
- * The operations the menu offers before its hairline, in the order it draws them.
+ * The gap between the rail's two controls: 在上方插入 above 块手柄.
  *
- * The ids are the keys of `editor/execute.ts`'s block executor map, so a row
- * cannot be added without an action: `Record<BlockOperationId, ...>` fails the
- * build. 删除 is last because it ends the block's existence rather than moving it.
+ * Four is the tightest gap that still reads as two separate 44px targets rather
+ * than one 92px block, and it keeps the rail's height at 92px — a pair that fits
+ * beside a block at every width the Tool is measured at.
  */
-export type BlockOperationId = "move-up" | "move-down" | "delete";
+export const BLOCK_RAIL_GAP = 4;
 
+/**
+ * The rail's own height: the two controls and the gap between them.
+ *
+ * It is derived from the control floor rather than measured, because the placement
+ * function and the CSS that draws the rail have to agree about it: a measured
+ * height can be one frame stale, and this number is what keeps the pair inside the
+ * viewport.
+ */
+export const BLOCK_RAIL_HEIGHT = BLOCK_HANDLE_SIZE * 2 + BLOCK_RAIL_GAP;
+
+/**
+ * The operations the menu offers before its hairline, and the ones a node adds.
+ *
+ * The six actions are the keys of `editor/execute.ts`'s block executor map, so a
+ * row cannot be added without an action: `Record<ExecutedBlockOperationId, ...>`
+ * fails the build. 删除 is last of the moves because it ends the block's existence
+ * rather than moving it; the three #236 actions follow in the template's order —
+ * 复制块 (duplicate), 拷贝文字 (copy the words) and 清除格式 (reset the
+ * formatting) — because they are the block's own actions rather than edits to its
+ * position. A node's 代码语言 row is in the union too, but the map leaves it out:
+ * that row opens a form (see `ExecutedBlockOperationId`).
+ */
+export type BlockOperationId =
+  | "move-up"
+  | "move-down"
+  | "delete"
+  | "duplicate"
+  | "copy-text"
+  | "reset-format"
+  | BlockNodeOperationId;
+
+/**
+ * The per-node operations: the rows that appear only for the node the handle
+ * names (#236, #237).
+ *
+ * `download-image` prints the bytes the document already holds, `clear-table`
+ * empties a table's cells, and `code-language` opens the one-field form that sets
+ * a code block's language; all three are block operations like the moves, because
+ * they act on the named block. Only the first two change the document when the row
+ * is pressed; 代码语言's row opens an interface, which is why `ExecutedBlockOperationId`
+ * leaves it out of the executor map.
+ */
+export type BlockNodeOperationId = "download-image" | "clear-table" | "code-language";
+
+/**
+ * The block operations whose press runs a transaction in `editor/execute.ts`.
+ *
+ * Every id but 代码语言: that row opens a one-field form, so pressing it cannot run
+ * an executor. The split is the one the command table already makes — 链接, 图片
+ * and 表格 are an interface rather than a chain — and `setBlockLanguage` is what the
+ * form's 应用 calls.
+ */
+export type ExecutedBlockOperationId = Exclude<BlockOperationId, "code-language">;
+
+/** The six operations every block's menu offers. */
+export type BlockMenuOperationId = Exclude<BlockOperationId, BlockNodeOperationId>;
+
+/**
+ * One of the six operations every block's menu offers: its id and its words.
+ *
+ * The six are the executed operations whose rows every block carries, which is why
+ * this list is typed by `BlockMenuOperationId` rather than by the operation union
+ * that also includes the per-node rows.
+ */
 export interface BlockOperationSpec {
-  readonly id: BlockOperationId;
+  readonly id: BlockMenuOperationId;
   readonly label: string;
 }
 
@@ -62,11 +156,179 @@ export interface BlockOperationSpec {
  */
 export type BlockEndOperationId = Extract<BlockOperationId, "move-up" | "move-down">;
 
+/**
+ * The operations the menu can disable, and therefore owes a reason sentence.
+ *
+ * 拷贝文字 joins the two ends (#236): it is the one action in the menu whose
+ * success is invisible, so a block with no words is a row that has to say why it
+ * cannot be pressed rather than a press that does nothing.
+ */
+export type BlockDisabledReasonId = BlockEndOperationId | "copy-text";
+
 export const BLOCK_OPERATIONS: readonly BlockOperationSpec[] = [
   { id: "move-up", label: "上移" },
   { id: "move-down", label: "下移" },
   { id: "delete", label: "删除" },
+  { id: "duplicate", label: "复制块" },
+  { id: "copy-text", label: "拷贝文字" },
+  { id: "reset-format", label: "清除格式" },
 ];
+
+/**
+ * The rows that only appear for one node type, in the order they are drawn.
+ *
+ * One list rather than a condition inside `blockMenuRows`, so the next slice's
+ * type-specific row is one entry here: a row names its node, its executor id and
+ * its words in the same place. The rows sit *after* 转换为, because a conversion
+ * changes what the block is and a node row does something the block's own type
+ * already makes possible.
+ */
+export interface BlockNodeRowSpec {
+  readonly id: BlockNodeOperationId;
+  readonly label: string;
+  /** The ProseMirror node name the row appears for. */
+  readonly node: string;
+}
+
+export const BLOCK_NODE_ROWS: readonly BlockNodeRowSpec[] = [
+  { id: "download-image", label: "下载图片", node: "image" },
+  { id: "clear-table", label: "清空表格内容", node: "table" },
+  /*
+   * 代码语言's row names the value in force, so the plan draws it with
+   * `codeLanguageRowLabel` rather than with this label; the label here is the
+   * field's own name, which the form's `<label>` shares through the same constant.
+   */
+  { id: "code-language", label: CODE_LANGUAGE_LABEL, node: "codeBlock" },
+];
+
+/** The conversion row's words, and the accessible name of the menu it opens. */
+export const BLOCK_CONVERT_LABEL = "转换为";
+
+/**
+ * The block node names a conversion can replace in place.
+ *
+ * Derived from the command table's own `convertsBlock` rows instead of written out
+ * again: a construct added to that filter is a construct this menu offers to
+ * convert to, and the node name is the row's own `block` field. Image, table and
+ * horizontal rule are absent because no command replaces them in place — the
+ * template this Tool was written against draws its Turn into row only for its own
+ * `CONVERTIBLE_TYPES`, and the row plan keeps that shape.
+ */
+const CONVERTIBLE_NODES: ReadonlySet<string> = new Set(
+  conversionCommands().map((command) => command.block),
+);
+
+/** Whether 转换为 has anything to offer for this node. */
+function convertible(node: string): boolean {
+  return CONVERTIBLE_NODES.has(node);
+}
+
+/**
+ * One row of 块操作, in the order the menu draws it.
+ *
+ * The three operations carry their own disabled state because the ends of the
+ * document are the plan's fact rather than the component's: the row's `title` and
+ * `aria-describedby` sentence come from `core/copy.ts`, keyed by the two ends.
+ *
+ * 代码语言 is a fourth kind rather than an operation: pressing it changes no
+ * document — it opens the one-field form — so calling it an operation would give
+ * the executor map an entry with nothing to run. Its label is the current value and
+ * its `value` is what the form is prefilled with, both read from the named block.
+ */
+export type BlockMenuRow =
+  | {
+      readonly disabled: boolean;
+      readonly id: ExecutedBlockOperationId;
+      readonly kind: "operation";
+      readonly label: string;
+    }
+  | { readonly kind: "separator" }
+  | { readonly kind: "convert"; readonly label: string }
+  | {
+      readonly kind: "language";
+      /** `代码语言：<当前>`, or 代码语言：无 when the block carries none. */
+      readonly label: string;
+      /** The named block's own language, or `null`; the form opens prefilled with it. */
+      readonly value: string | null;
+    };
+
+/** The block the menu is open for: where it sits in the document, and what it is. */
+export interface BlockMenuTarget {
+  /** How many top-level blocks the document has. */
+  readonly blockCount: number;
+  /** Whether the block holds any words; 拷贝文字 is disabled when it does not. */
+  readonly hasText: boolean;
+  /** This block's index among them. */
+  readonly index: number;
+  /**
+   * The language the named node carries, for 代码语言's row.
+   *
+   * `null` for every node that is not a code block and for a code block with no
+   * language; the row plan only reads it on the node row that names it.
+   */
+  readonly language: string | null;
+  /** The block's ProseMirror node name, for the rows its type adds or withholds. */
+  readonly node: string;
+}
+
+/** Whether a row is greyed out because of one of the plan's own facts. */
+function disabledOperation(id: BlockOperationId, target: BlockMenuTarget): boolean {
+  if (id === "move-up") return target.index === 0;
+  if (id === "move-down") return target.index === target.blockCount - 1;
+  if (id === "copy-text") return !target.hasText;
+
+  return false;
+}
+
+/**
+ * The rows 块操作 draws for one block, in order (#235, #236, #237).
+ *
+ * The six operations come first, each disabled by its own fact; then, when the
+ * named block has a tail at all — a conversion it can become or a row its node
+ * type adds — a hairline; then 转换为 when a command replaces its construct; then
+ * the node's own rows (下载图片 on an image, 清空表格内容 on a table, 代码语言 on a
+ * code block). The hairline is drawn only when something follows it, because a
+ * line with nothing after it is a line drawn for no reason: a horizontal rule,
+ * which can neither be converted nor has a row of its own, ends the menu at the six
+ * operations.
+ *
+ * 代码语言 is the one node row that names a value rather than an action, so it is
+ * drawn with the language in force and carries that value for its form to open
+ * prefilled. The conversion submenu's twelve rows are `conversionCommands()`, not
+ * this function's business: the plan says *that* there is a submenu, the command
+ * table says what is in it.
+ */
+export function blockMenuRows(target: BlockMenuTarget): readonly BlockMenuRow[] {
+  const rows: BlockMenuRow[] = BLOCK_OPERATIONS.map((operation) => ({
+    disabled: disabledOperation(operation.id, target),
+    id: operation.id,
+    kind: "operation",
+    label: operation.label,
+  }));
+  const nodeRows: BlockMenuRow[] = [];
+
+  for (const row of BLOCK_NODE_ROWS) {
+    if (row.node !== target.node) continue;
+
+    if (row.id === "code-language") {
+      nodeRows.push({
+        kind: "language",
+        label: codeLanguageRowLabel(target.language),
+        value: target.language,
+      });
+      continue;
+    }
+
+    nodeRows.push({ disabled: false, id: row.id, kind: "operation", label: row.label });
+  }
+
+  if (!convertible(target.node) && nodeRows.length === 0) return rows;
+
+  rows.push({ kind: "separator" });
+  if (convertible(target.node)) rows.push({ kind: "convert", label: BLOCK_CONVERT_LABEL });
+
+  return [...rows, ...nodeRows];
+}
 
 /** A block's vertical band in viewport coordinates, as the DOM gives it. */
 export interface BlockBand {
@@ -98,10 +360,24 @@ export interface Viewport {
 /** Which of the handle's two homes placed it. */
 export type BlockHandleHome = "gutter" | "inset";
 
-/** Where the handle goes, in viewport coordinates, and which home it took. */
+/** Where the rail goes, in viewport coordinates, and which home it took. */
 export interface BlockHandlePlacement {
   readonly home: BlockHandleHome;
+  /**
+   * 块手柄's top edge.
+   *
+   * It is the block's own top whenever the pair fits inside the viewport; only the
+   * clamping at either edge moves it off that line, and then the whole rail moved
+   * rather than one of the two controls.
+   */
+  readonly handleTop: number;
   readonly left: number;
+  /**
+   * The rail's top edge, where 在上方插入 starts.
+   *
+   * The component draws one fixed box at `left`/`top`; the handle is its second
+   * child, which is why `handleTop` is derived rather than written on the control.
+   */
   readonly top: number;
 }
 
@@ -168,25 +444,41 @@ export function blockHandleHome(viewport: Viewport): BlockHandleHome {
 }
 
 /**
- * Where the handle sits beside a block.
+ * Where the rail sits beside a block.
  *
- * Vertically it lines up with the block's top — the first line of the block, the
- * way every editor's handle does — and is clamped inside the viewport so a block
- * half off the screen still has a reachable control. Horizontally the two homes
- * are the whole rule: in the gutter the handle ends 8px left of the canvas, and
- * in the inset it starts at the canvas's own left edge, where the card's 52px of
- * padding leaves 44px for the control and 8px before the text.
+ * Horizontally the two homes are the whole rule and the rail's height does not
+ * move them: in the gutter the rail ends 8px left of the canvas, and in the inset
+ * it starts at the canvas's own left edge, where the card's 52px of padding
+ * leaves 44px for the controls and 8px before the text. The rail is vertical, so
+ * "two controls" costs height, not width.
+ *
+ * Vertically the handle lines up with the block's top — the first line of the
+ * block, the way every editor's handle does — and 在上方插入 sits directly above
+ * it. The pair is clamped *as a pair*: `railHeight` is how tall the two controls
+ * and their gap are, so a block near the top of the viewport moves both down
+ * together rather than leaving the insert button off screen, and a block near the
+ * bottom moves both up. Without this the second control would be the first one
+ * the viewport ever cut off.
+ *
+ * `railHeight` is an input rather than a constant read here so the caller owns
+ * the measurement; `BLOCK_RAIL_HEIGHT` is the number the component and the tests
+ * pass, derived from the same two controls the CSS draws.
  */
 export function placeBlockHandle(
   block: BlockBand,
   canvas: CanvasBox,
   viewport: Viewport,
+  railHeight: number,
 ): BlockHandlePlacement {
   const home = blockHandleHome(viewport);
   const left = home === "gutter" ? canvas.left - BLOCK_HANDLE_SIZE - CLEARANCE : canvas.left;
-  const top = clamp(block.top, EDGE, viewport.height - BLOCK_HANDLE_SIZE - EDGE);
+  const top = clamp(
+    block.top - (railHeight - BLOCK_HANDLE_SIZE),
+    EDGE,
+    viewport.height - railHeight - EDGE,
+  );
 
-  return { home, left, top };
+  return { handleTop: top + railHeight - BLOCK_HANDLE_SIZE, home, left, top };
 }
 
 /**

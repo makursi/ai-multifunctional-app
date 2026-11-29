@@ -67,3 +67,33 @@ export function exportFileName(document: JSONContent, format: ExportFormat, date
 
   return `${title === "" ? FALLBACK_TITLE : title}-${dateStamp(date)}.${EXTENSIONS[format]}`;
 }
+
+/**
+ * The extension a downloaded image carries, from the type its `data:` URL names.
+ *
+ * The four formats admission accepts are the ones the document can hold, and
+ * `jpeg` becomes `jpg` because that is the extension every platform agrees with.
+ * A `data:` URL whose type is not one of them is named from its own subtype, so a
+ * hand-edited draft with an SVG source is still a file that opens in the program
+ * its type names rather than a PNG in disguise.
+ */
+function imageExtension(mime: string): string {
+  const subtype = /^image\/([a-z0-9]+)/u.exec(mime.toLowerCase())?.[1] ?? "png";
+
+  return subtype === "jpeg" ? "jpg" : subtype;
+}
+
+/**
+ * The name 下载图片 gives the file it writes (#236).
+ *
+ * It is the image's own alt text when the visitor gave it one — that is the word
+ * the panel's 替代文本 field holds, so the downloaded file is named the way the
+ * document describes it — and 图片 when it has none, the same fallback the insert
+ * path uses for an unnamed file. The date and the extension are the export rule's:
+ * one filename rule for every file this Tool writes.
+ */
+export function imageFileName(alt: string, mime: string, date: Date): string {
+  const title = safeTitle(alt);
+
+  return `${title === "" ? "图片" : title}-${dateStamp(date)}.${imageExtension(mime)}`;
+}

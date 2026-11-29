@@ -1,7 +1,7 @@
 import type { JSONContent } from "@tiptap/react";
 import { describe, expect, it } from "vitest";
 
-import { exportFileName } from "@/tools/rich-text-editor/core/naming";
+import { exportFileName, imageFileName } from "@/tools/rich-text-editor/core/naming";
 
 /**
  * The filename rule: the document names itself, and no field asks for a name.
@@ -78,5 +78,31 @@ describe("the export filename rule", () => {
     expect(exportFileName(documentWithTitle(long), "markdown", DATE)).toBe(
       `${"长".repeat(40)}-2026-11-27.md`,
     );
+  });
+});
+
+/**
+ * The image's filename (#236): 下载图片 writes the bytes the document holds, and
+ * the name is the alt text the document describes them with.
+ *
+ * The extension comes from the `data:` URL's own type rather than from a fixed
+ * list, because the node can hold any image type the browser draws after a
+ * hand-edited draft; `jpeg` becomes `jpg` so the file opens under the extension
+ * every platform has.
+ */
+describe("the image filename rule", () => {
+  it("is the alt text, the day and the type's extension", () => {
+    expect(imageFileName("照片", "image/png", DATE)).toBe("照片-2026-11-27.png");
+    expect(imageFileName("照片", "image/jpeg", DATE)).toBe("照片-2026-11-27.jpg");
+    expect(imageFileName("照片", "image/webp", DATE)).toBe("照片-2026-11-27.webp");
+    expect(imageFileName("照片", "image/gif", DATE)).toBe("照片-2026-11-27.gif");
+  });
+
+  it("falls back to 图片 when the alt text is empty", () => {
+    expect(imageFileName("", "image/png", DATE)).toBe("图片-2026-11-27.png");
+  });
+
+  it("sanitises the alt text the way an export title is sanitised", () => {
+    expect(imageFileName("照片 / 2026. ", "image/png", DATE)).toBe("照片 2026-2026-11-27.png");
   });
 });

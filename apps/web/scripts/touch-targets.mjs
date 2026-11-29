@@ -374,11 +374,25 @@ const PAGES = [
      * this is where they moved (#215 review).
      *
      * #229's 块手柄 is an always-visible control, so it is declared by name like the
-     * toolbar's buttons, and `block` names the card it is measured against and the
-     * control itself so `block-handle-clearance` can read the handle's box and the
-     * box of the block it names. That claim needs no state of its own: the handle is
-     * on the page from the moment the editor is, and the caret starts in the first
-     * block.
+     * toolbar's buttons, and `block` names the card it is measured against, the
+     * rail's two controls and the two menus `horizontal-overflow` opens before it
+     * reads: the block menu's trigger row, the menu itself and its 转换为 submenu.
+     * That claim needs no state of its own: the handle is on the page from the
+     * moment the editor is, and the caret starts in the first block.
+     *
+     * #236 adds 在上方插入, the rail's second control. It is always visible beside
+     * the handle and carries `.touch-target` on its own button, so it joins the
+     * list and the `block` hook; the claim then reads the whole rail — both
+     * buttons — against the block and the viewport. The 插入内容 menu it opens is a
+     * transient surface like the block menu's rows, so the gate presses it rather
+     * than this Instrument declaring it.
+     *
+     * The rail's own block is found through the caret, not through the handle's
+     * top: the viewport clamp can move the pair up to 48px off the block's top, so
+     * a top-nearest walk can name the neighbour and pass while the rail overlaps
+     * its own block. `block-handle-clearance` puts a caret in the first top-level
+     * block in its own `prepare`, and the reading takes that block — the page's own
+     * `hovered ?? caret`, with no pointer in this Instrument to make it hovered.
      *
      * #230 adds two always-visible controls, so both are declared here: 高亮 is the
      * mark group's sixth toggle, and 对齐 is one popover trigger whose name carries
@@ -408,6 +422,7 @@ const PAGES = [
       "链接",
       "插入图片",
       "表格",
+      "在上方插入",
       "块手柄",
       "文件",
     ],
@@ -416,7 +431,11 @@ const PAGES = [
     path: "/tools/rich-text-editor",
     block: {
       canvas: '[data-slot="rich-text-canvas"]',
+      convert: '[aria-label="块操作"] [aria-haspopup="menu"]',
       handle: '[aria-label="块手柄"]',
+      menu: '[aria-label="块操作"]',
+      plus: '[aria-label="在上方插入"]',
+      submenu: '[role="menu"][aria-label="转换为"]',
     },
     image: {
       input: '[aria-label="插入图片"] + input[type=file]',
@@ -843,21 +862,33 @@ const IMAGE_PANEL = (image) => `(() => {
 assertNoDanglingInterpolation("IMAGE_PANEL", IMAGE_PANEL({ panel: "", picture: "" }));
 
 /**
- * The block handle's box, the box of the block it names, and the viewport (#229).
+ * The rail's boxes, the box of the block it names, and the viewport (#229, #236).
  *
- * The block is found by its top: the handle is drawn at the named block's top and
- * clamped inside the viewport, so the block whose top is nearest the handle's is the
- * one the control currently acts on. Its own box — not a text range — is what the
- * clearance is measured against, because the box contains the text and, unlike a
- * range, still exists for an image, a table or a rule the handle can name. The
- * claim's predicate only decides; this reading does not.
+ * The block is taken from the caret, not from the handle's top. The handle names
+ * `hovered ?? caret`, and this Instrument never moves the pointer, so the table's
+ * own fallback is the caret; its DOM selection is the page's statement of that
+ * block. The top-nearest reading this replaces could name the neighbour whenever
+ * the viewport clamp moved the pair down from a block near the top — the clamp can
+ * shift 块手柄 by up to 48px, and a short block at the viewport's edge then starts
+ * below the handle's top. The midpoint/nearest-top walk stays only as the fallback
+ * for a page that reaches this claim without a caret.
+ *
+ * Its own box — not a text range — is what the clearance is measured against,
+ * because the box contains the text and, unlike a range, still exists for an
+ * image, a table or a rule the handle can name. Both of the rail's controls are
+ * read: a second control must not be the one that starts covering text, and the
+ * claim is about the pair.
+ *
+ * The claim's predicate only decides; this reading does not.
  *
  * No backticks in here: the expression is itself a template literal (#108).
  */
 const BLOCK_HANDLE = (block) => `(() => {
   const handle = document.querySelector(${JSON.stringify(block.handle)});
+  const plus = document.querySelector(${JSON.stringify(block.plus)});
   const canvas = document.querySelector(${JSON.stringify(block.canvas)});
   if (handle === null) return JSON.stringify({ missing: "handle" });
+  if (plus === null) return JSON.stringify({ missing: "plus" });
   if (canvas === null) return JSON.stringify({ missing: "canvas" });
   const editable = canvas.querySelector('[contenteditable="true"]');
   if (editable === null) return JSON.stringify({ missing: "editor" });
@@ -872,23 +903,44 @@ const BLOCK_HANDLE = (block) => `(() => {
     width: Math.round(rect.width),
   });
   const handleBox = box(handle.getBoundingClientRect());
-  let active = blocks[0];
-  let distance = Infinity;
-  for (const candidate of blocks) {
-    const gap = Math.abs(Math.round(candidate.getBoundingClientRect().top) - handleBox.top);
-    if (gap < distance) {
-      distance = gap;
-      active = candidate;
+  const plusBox = box(plus.getBoundingClientRect());
+  // The DOM selection is inside the named block; climb from its node to the
+  // editor's own child, which is the top-level block the rail acts on.
+  const selection = window.getSelection();
+  let tagged = selection === null || selection.anchorNode === null ? null : selection.anchorNode;
+  if (tagged !== null && tagged.nodeType !== Node.ELEMENT_NODE) tagged = tagged.parentElement;
+  while (tagged !== null && tagged.parentElement !== editable) tagged = tagged.parentElement;
+  if (tagged !== null && tagged.parentElement !== editable) tagged = null;
+  let active = tagged;
+  if (active === null) {
+    // No caret on the page: fall back to the handle's midpoint, then to the top
+    // nearest the handle, which is the old reading's answer.
+    const middle = (handleBox.top + handleBox.bottom) / 2;
+    active =
+      blocks.find((candidate) => {
+        const rect = candidate.getBoundingClientRect();
+        return Math.round(rect.top) <= middle && Math.round(rect.bottom) >= middle;
+      }) ?? null;
+    if (active === null) {
+      let distance = Infinity;
+      for (const candidate of blocks) {
+        const gap = Math.abs(Math.round(candidate.getBoundingClientRect().top) - handleBox.top);
+        if (gap < distance) {
+          distance = gap;
+          active = candidate;
+        }
+      }
     }
   }
   return JSON.stringify({
     block: box(active.getBoundingClientRect()),
     handle: handleBox,
+    plus: plusBox,
     viewport: { height: window.innerHeight, width: window.innerWidth },
   });
 })()`;
 
-assertNoDanglingInterpolation("BLOCK_HANDLE", BLOCK_HANDLE({ canvas: "", handle: "" }));
+assertNoDanglingInterpolation("BLOCK_HANDLE", BLOCK_HANDLE({ canvas: "", handle: "", plus: "" }));
 
 /**
  * The toolbar's scrolling region and the control outside it, before and after the
@@ -1232,6 +1284,120 @@ async function waitForElement(client, selector) {
   }
 }
 
+/** Wait until a selector matches nothing, without deciding what the page should have said. */
+async function waitForGone(client, selector) {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if (
+      (await client.evaluate(`document.querySelector(${JSON.stringify(selector)}) === null`)) ===
+      true
+    ) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
+/**
+ * Click one element with the browser's own click event.
+ *
+ * `element.click()` carries `detail: 0`, which is the credential the block handle's
+ * handler reads to tell a keyboard click (a toggle) from a pointer press (which
+ * opens only when the menu was already closed). A click also has no pointerdown,
+ * so it cannot dismiss the very menu it is about to open through Radix's outside
+ * press.
+ */
+async function clickOnce(client, selector) {
+  return client.evaluate(`(() => {
+    const target = document.querySelector(${JSON.stringify(selector)});
+    if (target === null) return false;
+    target.click();
+    return true;
+  })()`);
+}
+
+/**
+ * Put the browser's caret in the page's first top-level block (#236 review).
+ *
+ * The rail names `hovered ?? caret`, and this Instrument never moves the pointer,
+ * so the caret is the block it names. The claim needs that block by identity
+ * rather than by its top: the viewport clamp can move the pair up to 48px off the
+ * block's top, and a top-nearest walk can then measure the neighbour.
+ *
+ * The selection is set through the browser's own range and announced the way a
+ * real one is, which is how ProseMirror's document listener reads it.
+ */
+async function caretInFirstBlock(client, block) {
+  const placed = await client.evaluate(`(() => {
+    const canvas = document.querySelector(${JSON.stringify(block.canvas)});
+    if (canvas === null) return "canvas";
+    const editable = canvas.querySelector('[contenteditable="true"]');
+    if (editable === null) return "editor";
+    const first = editable.firstElementChild;
+    if (first === null) return "block";
+    editable.focus();
+    const range = document.createRange();
+    range.selectNodeContents(first);
+    range.collapse(true);
+    const selection = window.getSelection();
+    if (selection === null) return "selection";
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+    return "placed";
+  })()`);
+
+  if (placed !== "placed") {
+    throw new Error(`the block-handle claim has no ${placed} to put the caret in`);
+  }
+}
+
+/**
+ * The page's width with 块操作 and its 转换为 submenu open (#236 review).
+ *
+ * The two menus only exist after presses, so this reaches the state the way a
+ * visitor does: the handle, then 转换为. The presses are the browser's own click
+ * events rather than injected styles, and the state is waited for by its named
+ * element instead of a sleep. A second press on the handle closes both menus, so
+ * the hit-area claim and the page claims after this one read the page they expect.
+ *
+ * `missing` is the menu that did not open: a declaration that cannot reach its own
+ * state is a failure, not silence. The caller reads the width before and after.
+ */
+async function measureBlockMenuOverflow(client, block) {
+  if ((await clickOnce(client, block.handle)) !== true) return { missing: "块手柄" };
+
+  await waitForElement(client, block.menu);
+  const menuOpen = await client.evaluate(
+    `document.querySelector(${JSON.stringify(block.menu)}) !== null`,
+  );
+  if (menuOpen !== true) {
+    return { missing: "块操作" };
+  }
+
+  if ((await clickOnce(client, block.convert)) !== true) {
+    await clickOnce(client, block.handle);
+    return { missing: "转换为" };
+  }
+
+  await waitForElement(client, block.submenu);
+  const submenuOpen = await client.evaluate(
+    `document.querySelector(${JSON.stringify(block.submenu)}) !== null`,
+  );
+  if (submenuOpen !== true) {
+    await clickOnce(client, block.handle);
+    return { missing: "转换为" };
+  }
+
+  const overflow = await client.evaluate(
+    "document.documentElement.scrollWidth - document.documentElement.clientWidth",
+  );
+
+  await clickOnce(client, block.handle);
+  await waitForGone(client, block.menu);
+
+  return { overflow };
+}
+
 /**
  * The claims, in the order the report reads them.
  *
@@ -1392,18 +1558,46 @@ const CLAIMS = [
   },
   {
     name: "horizontal-overflow",
-    about: "the page does not scroll sideways",
+    about: "the page does not scroll sideways, with 块操作 and 转换为 open where the page has them",
     falsification: {
       source: "give a row a fixed width wider than the narrowest case — the shape #54's 938px was",
     },
     per: "section",
-    read: (ctx) => ctx.read("measure", MEASURE),
+    // The base state is the page's own reading. A page that declares the block
+    // hook is then read again with the two menus open: their rows are transient,
+    // and the page's width is a claim about every state a visitor can put it in,
+    // not only the one it loads in (#236's 390px case moved here from the gate).
+    read: async (ctx) => {
+      const measured = await ctx.read("measure", MEASURE);
+      if (ctx.page.block === undefined) return { base: measured.overflow };
+
+      return {
+        base: measured.overflow,
+        menu: await measureBlockMenuOverflow(ctx.client, ctx.page.block),
+      };
+    },
     // Only the failure has a line: a page that does not overflow has nothing to say,
     // and that silence is part of the report this must not change.
-    judge: (measured) =>
-      measured.overflow > 0
-        ? [{ line: `  FAIL  horizontal overflow: ${measured.overflow}px`, ok: false }]
-        : [],
+    judge: (reading) => {
+      const results = [];
+      if (reading.base > 0) {
+        results.push({ line: `  FAIL  horizontal overflow: ${reading.base}px`, ok: false });
+      }
+      if (reading.menu !== undefined) {
+        if (reading.menu.missing !== undefined) {
+          results.push({
+            line: `  FAIL  the page declares 块操作, and ${reading.menu.missing} did not open for the page-width reading`,
+            ok: false,
+          });
+        } else if (reading.menu.overflow > 0) {
+          results.push({
+            line: `  FAIL  horizontal overflow with 块操作 and 转换为 open: ${reading.menu.overflow}px`,
+            ok: false,
+          });
+        }
+      }
+      return results;
+    },
   },
   {
     name: "hit-areas",
@@ -1821,18 +2015,24 @@ const CLAIMS = [
   {
     name: "block-handle-clearance",
     about:
-      "块手柄 sits beside the block it names, clear of that block's text, and inside the viewport",
+      "在上方插入 and 块手柄 sit beside the block they name, clear of that block's text, and inside the viewport",
     falsification: {
       source:
-        "use `canvas.left` for the gutter home too, instead of only for the inset — one line in core/block.ts (placeBlockHandle). The handle then sits on the text measure where the gutter should keep it clear, and the position is React's inline style, so an injected rule cannot move it; this is the image panel's route for the same reason",
+        "use `canvas.left` for the gutter home too, instead of only for the inset — one line in core/block.ts (placeBlockHandle). The rail then sits on the text measure where the gutter should keep it clear, and the position is React's inline style, so an injected rule cannot move it; this is the image panel's route for the same reason",
     },
     per: "page",
     only: (ctx) => ctx.page.block !== undefined,
     prepare: async (ctx) => {
       ctx.reset();
       await waitForElement(ctx.client, ctx.page.block.handle);
+      await waitForElement(ctx.client, ctx.page.block.plus);
+      // The rail names the caret's block when no pointer is on the page, and the
+      // reading takes that block from the DOM selection. Put the caret in the first
+      // top-level block first, so the identification is the page's own statement
+      // rather than a guess from a top the viewport clamp may have moved.
+      await caretInFirstBlock(ctx.client, ctx.page.block);
       // The page is scrolled by the hit-area walk before this claim runs; the
-      // handle is `position: fixed` and follows the caret's block, so a reading
+      // rail is `position: fixed` and follows the caret's block, so a reading
       // taken mid-scroll would name a block that is no longer on screen.
       await ctx.client.evaluate("window.scrollTo(0, 0)");
       await new Promise((resolve) => setTimeout(resolve, 300));
@@ -1843,24 +2043,30 @@ const CLAIMS = [
         return [
           {
             ok: false,
-            line: `  FAIL  the block handle's claim has no ${reading.missing} to read — the page never drew the handle beside a block`,
+            line: `  FAIL  the block rail's claim has no ${reading.missing} to read — the page never drew the rail beside a block`,
           },
         ];
       }
-      const { block, handle, viewport } = reading;
-      const clear = handle.right <= block.left || handle.left >= block.right;
-      const inside =
-        handle.left >= 0 &&
-        handle.top >= 0 &&
-        handle.right <= viewport.width &&
-        handle.bottom <= viewport.height &&
-        handle.width > 0 &&
-        handle.height > 0;
+      const { block, handle, plus, viewport } = reading;
+      const boxes = [
+        { box: plus, name: "在上方插入" },
+        { box: handle, name: "块手柄" },
+      ];
+      const clear = boxes.every(({ box }) => box.right <= block.left || box.left >= block.right);
+      const inside = boxes.every(
+        ({ box }) =>
+          box.left >= 0 &&
+          box.top >= 0 &&
+          box.right <= viewport.width &&
+          box.bottom <= viewport.height &&
+          box.width > 0 &&
+          box.height > 0,
+      );
       const ok = clear && inside;
       return [
         {
           ok,
-          line: `  ${ok ? "PASS" : "FAIL"}  the handle is ${clear ? "clear of" : "across"} the block it names and ${inside ? "inside" : "outside"} the viewport — handle ${handle.top}..${handle.bottom} x ${handle.left}..${handle.right}, block ${block.top}..${block.bottom} x ${block.left}..${block.right}, viewport ${viewport.width}x${viewport.height}`,
+          line: `  ${ok ? "PASS" : "FAIL"}  the rail is ${clear ? "clear of" : "across"} the block it names and ${inside ? "inside" : "outside"} the viewport — 在上方插入 ${plus.top}..${plus.bottom} x ${plus.left}..${plus.right}, 块手柄 ${handle.top}..${handle.bottom} x ${handle.left}..${handle.right}, block ${block.top}..${block.bottom} x ${block.left}..${block.right}, viewport ${viewport.width}x${viewport.height}`,
         },
       ];
     },

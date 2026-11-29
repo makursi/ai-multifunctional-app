@@ -1,5 +1,5 @@
 import type { ImageRefusal } from "./admission";
-import type { BlockEndOperationId } from "./block";
+import type { BlockDisabledReasonId } from "./block";
 import type { SaveStatus } from "./save";
 
 /**
@@ -44,23 +44,47 @@ export const HISTORY_DISABLED_REASON = {
 } as const;
 
 /**
- * Why 上移 or 下移 is greyed out in the block menu (#229).
+ * Why a block row is greyed out (#229, #236).
  *
  * A disabled row that says nothing is the same dead end the history controls
- * avoid: the visitor is left to guess whether the block is already first or the
- * control is broken. Each sentence says which end it is, so the two cases cannot
- * quietly become one generic "nothing to do", and they live in this layer rather
- * than the component for the reason every sentence here does — the wording is a
- * rule a unit test can hold, and the gate spells the same words out.
+ * avoid: the visitor is left to guess whether the block is already first, the
+ * clipboard is broken, or the control is dead. Each sentence names its own case,
+ * so the three cannot quietly become one generic "nothing to do", and they live
+ * in this layer rather than the component for the reason every sentence here does
+ * — the wording is a rule a unit test can hold, and the gate spells the same
+ * words out.
+ *
+ * 拷贝文字 is the third (#236): it is the one action in the menu whose success is
+ * invisible, so a block with no words has to say that the row cannot do anything
+ * rather than leaving a press that silently copies nothing.
  *
  * They are carried on the row itself (`title` plus an associated description)
  * rather than in a line beside the menu, which is transient and would grow a
  * second row of scrollable height for every cursor position.
  */
 export const BLOCK_DISABLED_REASON = {
+  "copy-text": "这个块没有文字可复制。",
   "move-down": "这已经是最后一个块，不能再下移。",
   "move-up": "这已经是第一个块，不能再上移。",
-} as const satisfies Record<BlockEndOperationId, string>;
+} as const satisfies Record<BlockDisabledReasonId, string>;
+
+/**
+ * What a refused clipboard write says (#236).
+ *
+ * 拷贝文字 writes through the browser's clipboard API, and that write can be
+ * refused — by a permission prompt the visitor dismissed, or by an insecure
+ * context, where the API does not exist at all. A refused copy that says nothing
+ * is a press that appears to have worked, which is worse than one that explains
+ * itself: copying is invisible even when it succeeds, so the failure is the only
+ * moment the interface can say anything at all.
+ *
+ * It is painted on the line an image refusal already uses — the site's one place
+ * for "the browser refused this" (`RichTextEditor.tsx`) — rather than in a toast,
+ * because it is the same kind of answer and a toast would be a second channel for
+ * it. The sentence also names the fallback a visitor still has, since a refusal
+ * leaves the document untouched and the words are still on screen.
+ */
+export const CLIPBOARD_REFUSAL_TEXT = "浏览器拒绝了剪贴板写入，请手动选中文字复制。";
 
 /**
  * The words the two keyboard-first surfaces carry, in one place.

@@ -2,8 +2,7 @@ import { Extension, ReactRenderer } from "@tiptap/react";
 import { Suggestion } from "@tiptap/suggestion";
 
 import { slashCommands, type CommandSpec } from "../core/commands";
-import { TABLE_DEFAULT_SIZE } from "../core/table";
-import { insertTable, runCommand } from "../editor/execute";
+import { applySlashCommand } from "./apply-slash-command";
 import { SlashMenu, type SlashMenuHandle } from "./slash-menu";
 
 /**
@@ -65,26 +64,14 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
           editor.chain().focus().deleteRange(range).run();
 
           /*
-           * 表格 is one of the commands whose behaviour is an interface rather than a
-           * chain (#217), and this is where the two surfaces part company: the
-           * toolbar opens the grid picker, while the slash menu is a keyboard gesture
-           * that ends on Enter and has no second step. So it applies the documented
-           * default (`TABLE_DEFAULT_SIZE`, 3 × 3) through the same insert the picker
-           * commits. The command says a table arrives; the surface decides at what
-           * size. 链接 has no such branch: it is not a slash command at all.
+           * The rows are applied by `applySlashCommand`, which is the same
+           * function 在上方插入 calls (#236). 表格 and 图片 are the two
+           * interface-shaped rows: 表格 has no second step and inserts the
+           * documented default (`TABLE_DEFAULT_SIZE`, 3 × 3), while 图片 runs no
+           * chain and asks this surface to open the file input it owns. 链接 has
+           * no such branch: it is not a slash command at all.
            */
-          if (props.id === "table") {
-            insertTable(editor, TABLE_DEFAULT_SIZE);
-            return;
-          }
-
-          const ran = runCommand(editor, props.id);
-
-          // 图片 is the other interface-shaped row that is a slash command, and it
-          // runs no chain: the caller owns the interface and opens its picker. Every
-          // other row left here is a real chain, which is why this is the only
-          // `false` branch.
-          if (!ran && props.id === "image") requestImagePicker?.();
+          applySlashCommand(editor, props, requestImagePicker);
         },
         render: () => {
           let component: ReactRenderer<SlashMenuHandle, SlashMenuPropsForRenderer> | null = null;

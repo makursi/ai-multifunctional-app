@@ -11,6 +11,8 @@ import {
   answerImportDialog,
   beginBlockDrag,
   blockBottomPoint,
+  blockConvertItem,
+  blockConvertMenu,
   blockDropLine,
   blockHandle,
   blockMenu,
@@ -20,6 +22,8 @@ import {
   bodyParagraph,
   canvas,
   clearDocument,
+  codeLanguageField,
+  codeLanguageRow,
   deleteImage,
   documentBlocks,
   downloadFromFileMenu,
@@ -34,18 +38,25 @@ import {
   imagesInCanvas,
   importDialog,
   importFromFileMenu,
+  insertAbove,
+  insertAboveItem,
+  insertAboveMenu,
   insertImageFromToolbar,
   insertTableOfSize,
   linkField,
   notAnImage,
   open,
   openAltPopover,
+  openBlockConvertMenu,
+  openCodeLanguageForm,
+  openInsertAboveMenu,
   oversizedPng,
   paintedPlaceholder,
   pasteImage,
   pngFile,
   pointAt,
   pressAt,
+  pressBlockMenuItem,
   pressTableMenuItem,
   refusalNotice,
   replaceImage,
@@ -77,8 +88,10 @@ import {
  * the two exports (#210), the local draft with its save status (#209), the import
  * (#211), the images and tables that travel with the document (#216, #217), the
  * two formats that carry them (#219), the same two formats read back (#220), the
- * block handle and its menu (#229), and the sixth mark with block alignment
- * (#230).
+ * block handle and its menu (#229), the sixth mark with block alignment
+ * (#230), the block's own actions with the rail's insert button (#236), a code
+ * block's language (#237), and what the handle names inside a table, a code block
+ * and a nested list (#239).
  *
  * What this holds is the document's *external* behaviour: the two sentences an
  * empty document paints, the text a visitor typed read back out of the browser,
@@ -308,13 +321,19 @@ test("each inline mark toggles from its toolbar control at its coordinates", asy
   }
 });
 
-test("the block menu names the block and turns a paragraph into headings 1-3 and back", async ({
+test("the block menu names the block and turns a paragraph into headings 1-6 and back", async ({
   page,
 }) => {
   await open(page);
   await writeInBody(page, "块测试。");
 
-  for (const level of [1, 2, 3] as const) {
+  /*
+   * All six levels, 4–6 included (#234): the three new rows are the same gesture as
+   * the first three, so a level that names its block but does not convert it — or
+   * converts it and leaves the trigger saying 正文 — has to be red here rather than
+   * in the surface that draws it.
+   */
+  for (const level of [1, 2, 3, 4, 5, 6] as const) {
     await bodyParagraph(page).click();
     await pressAt(page, blockTrigger(page));
     await pressAt(page, page.getByRole("button", { name: `标题 ${level}`, exact: true }));
@@ -489,7 +508,7 @@ test("the keyboard shortcuts reach a mark, a heading, a list and the link action
  * The rows are the command table's block commands, so the count and the first row
  * are asserted against what a visitor sees rather than against the table: a table
  * that grew an extra row without the menu drawing it would be invisible here, which
- * is why the count is spelled out (twelve: 正文, three headings, three lists, 引用,
+ * is why the count is spelled out (fifteen: 正文, 标题 1–6, three lists, 引用,
  * 代码块, 分隔线, 图片 and 表格).
  */
 test("the slash menu filters by typing, moves with the arrow keys and applies with Enter", async ({
@@ -500,11 +519,11 @@ test("the slash menu filters by typing, moves with the arrow keys and applies wi
   await page.keyboard.type("/");
 
   await expect(slashMenu(page)).toBeVisible();
-  await expect(slashMenuItems(page)).toHaveCount(12);
+  await expect(slashMenuItems(page)).toHaveCount(15);
   await expect(slashMenuItems(page).first()).toHaveText("正文");
 
   await page.keyboard.type("标题");
-  await expect(slashMenuItems(page)).toHaveCount(3);
+  await expect(slashMenuItems(page)).toHaveCount(6);
   await expect(slashItem(page, "标题 1")).toHaveAttribute("aria-current", "true");
 
   await page.keyboard.press("ArrowDown");
@@ -688,6 +707,12 @@ test("each Markdown block rule makes its block", async ({ page }) => {
     { typed: "# 一级标题", level: 1 },
     { typed: "## 二级标题", level: 2 },
     { typed: "### 三级标题", level: 3 },
+    // Levels 4–6 (#234) are the blocks a visitor could type before any row named
+    // them: the input rule has always made them, so it is the same rule under test
+    // and the level is the one thing that used to be unnameable.
+    { typed: "#### 四级标题", level: 4 },
+    { typed: "##### 五级标题", level: 5 },
+    { typed: "###### 六级标题", level: 6 },
   ] as const;
 
   for (const heading of headings) {
@@ -1652,11 +1677,19 @@ test("块手柄 opens 块操作, and each end's row says which end it is", async
     "上移",
     "下移",
     "删除",
-    "正文",
-    "标题 1",
-    "标题 2",
-    "标题 3",
+    "复制块",
+    "拷贝文字",
+    "清除格式",
+    "转换为",
   ]);
+
+  // 转换为 is one row that opens the table's conversion list, not the seven block
+  // types laid out under the actions (#235). The row says it has a menu and
+  // whether that menu is open, which is what a screen reader reads before the
+  // press and after it.
+  const convert = blockMenuItem(page, "转换为");
+  await expect(convert).toHaveAttribute("aria-haspopup", "menu");
+  await expect(convert).toHaveAttribute("aria-expanded", "false");
 
   // The caret is in the last block, so 下移 is disabled and says which end it is.
   // The sentence is carried on the row for the pointer (`title`) and for a screen
@@ -1706,12 +1739,15 @@ test("the block menu's rows act on the block the handle names, not on the caret"
   await pressAt(page, blockMenuItem(page, "下移"));
   await expect.poll(() => blockTexts(page)).toEqual(["第一块", "第二块", "第三块"]);
 
-  // 转换为 is the table's own block group, applied to the named block. The caret
-  // is still in 第三块; the handle is moved to 第二块 (index 1), and that is what
-  // turns into a heading 2 — neither the caret's block nor the title changes type.
+  // 转换为 is the table's own conversion list, applied to the named block. The
+  // caret is still in 第三块; the handle is moved to 第二块 (index 1), and that is
+  // what turns into a heading 2 — neither the caret's block nor the title changes
+  // type.
   await documentBlocks(page).nth(1).hover();
   await pressAt(page, blockHandle(page));
-  await pressAt(page, blockMenuItem(page, "标题 2"));
+  await pressAt(page, blockMenuItem(page, "转换为"));
+  await expect(blockConvertMenu(page)).toBeVisible();
+  await pressAt(page, blockConvertItem(page, "标题 2"));
   await expect(documentBlocks(page).nth(1)).toHaveJSProperty("tagName", "H2");
   await expect(documentBlocks(page).nth(2)).toHaveJSProperty("tagName", "P");
   expect(await blockTexts(page)).toEqual(["第一块", "第二块", "第三块"]);
@@ -1876,12 +1912,22 @@ test("Tab reaches 块手柄, and Enter or Space opens the menu", async ({ page }
   // walk is bounded, and the bounded count is the assertion: a handle that is not in
   // the order never arrives.
   let steps = 0;
+  let sawInsertAbove = false;
   while (steps < 60 && !(await handle.evaluate((element) => element === document.activeElement))) {
     await page.keyboard.press("Tab");
     steps += 1;
+    if (
+      !sawInsertAbove &&
+      (await insertAbove(page).evaluate((element) => element === document.activeElement))
+    ) {
+      sawInsertAbove = true;
+    }
   }
   expect(steps, "the number of Tab presses that reached 块手柄").toBeLessThan(60);
   await expect(handle).toBeFocused();
+  // The rail's other button is the step before the handle (#236): both are real
+  // buttons in the document's own tab order, not a roving `tabindex`.
+  expect(sawInsertAbove, "在上方插入 is in the tab order before 块手柄").toBe(true);
 
   await page.keyboard.press("Enter");
   await expect(blockMenu(page)).toBeVisible();
@@ -1892,6 +1938,14 @@ test("Tab reaches 块手柄, and Enter or Space opens the menu", async ({ page }
   await page.keyboard.press("Escape");
   await expect(blockMenu(page)).toHaveCount(0);
 
+  // The menu's absence is not the state this step needs: Radix hands the focus back
+  // to the handle one frame after the popover unmounts, so pressing Space right after
+  // "the menu is gone" can land on `<body>` and do nothing (measured on #235: `<body>`
+  // at +0ms, the handle at +16ms). Waiting for the focus is the state transition; the
+  // absence was the wrong signal, and this is the site's own "wait for a transition,
+  // not for an absence" rule.
+  await expect(handle).toBeFocused();
+
   // Space is the other key user story 11 promises. A `<button>` reports Space as a
   // click on release, which is why this proves the menu's own toggle rather than a
   // key the component listens for.
@@ -1901,6 +1955,975 @@ test("Tab reaches 块手柄, and Enter or Space opens the menu", async ({ page }
 
   await page.keyboard.press("Escape");
   await expect(blockMenu(page)).toHaveCount(0);
+});
+
+/*
+ * The conversion menu (#235).
+ *
+ * 转换为 is the block menu's second menu, holding every construct a block can
+ * become. Its rows are the command table's `convertsBlock` filter, so the gate
+ * presses the twelve the ticket names, in the table's order. (The ticket calls the
+ * set thirteen and then names twelve; the twelfth is 代码块, and a thirteenth
+ * would have to be a construct no command replaces in place. The twelve are what
+ * exists.)
+ *
+ * Every press happens at the row's own coordinates, with the caret in the title
+ * block and the handle moved to the body block by hovering it: a row that quietly
+ * acted on the caret would turn the title into the heading and fail the tag
+ * assertion, which is the bug the existing block-menu case was written for.
+ */
+test.describe("the conversion menu (#235)", () => {
+  const CONVERSION_LABELS = [
+    "正文",
+    "标题 1",
+    "标题 2",
+    "标题 3",
+    "标题 4",
+    "标题 5",
+    "标题 6",
+    "项目符号列表",
+    "编号列表",
+    "任务列表",
+    "引用",
+    "代码块",
+  ];
+
+  /** The rows and the block each one produces from a paragraph. */
+  const CONVERSIONS = [
+    { label: "正文", tag: "P" },
+    { label: "标题 1", tag: "H1" },
+    { label: "标题 2", tag: "H2" },
+    { label: "标题 3", tag: "H3" },
+    { label: "标题 4", tag: "H4" },
+    { label: "标题 5", tag: "H5" },
+    { label: "标题 6", tag: "H6" },
+    { label: "项目符号列表", tag: "UL" },
+    { label: "编号列表", tag: "OL" },
+    { dataType: "taskList", label: "任务列表", tag: "UL" },
+    { label: "引用", tag: "BLOCKQUOTE" },
+    { label: "代码块", tag: "PRE" },
+  ] as const;
+
+  test("转换为 lists the table's conversion commands and each row converts the named block", async ({
+    page,
+  }) => {
+    await open(page);
+
+    for (const [index, conversion] of CONVERSIONS.entries()) {
+      await clearDocument(page);
+
+      // Wait for the clear to be the document the next keystroke lands in, then
+      // reach the body with the keyboard: a press into an empty paragraph right
+      // after 清空 leaves the caret in the title, which is the clear path's own
+      // timing rather than this menu's. The body's own text is the signal — the
+      // old one still has the previous row's words in it.
+      await expect(bodyParagraph(page)).toHaveText("");
+      await titleBlock(page).click();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.type(`第 ${index + 1} 段。`);
+
+      // 正文 is the one row that changes nothing on a paragraph, so that case
+      // starts from a heading; the rest convert a paragraph.
+      if (conversion.label === "正文") await page.keyboard.press("Control+Alt+2");
+
+      // The caret is in the title from here on; the handle names the body because
+      // the pointer is hovered over it.
+      await titleBlock(page).click();
+      await documentBlocks(page).nth(1).hover();
+      await openBlockConvertMenu(page);
+
+      if (index === 0) {
+        // The row opens a second named menu: seven rows in 块操作 (the six actions
+        // and 转换为), twelve in 转换为, in the command table's order. The parent
+        // stays open under it.
+        await expect(blockMenu(page)).toBeVisible();
+        await expect(blockMenuItem(page, "转换为")).toHaveAttribute("aria-expanded", "true");
+        await expect(blockConvertMenu(page).getByRole("menuitem")).toHaveText(CONVERSION_LABELS);
+      }
+
+      const target = documentBlocks(page).nth(1);
+      await pressAt(page, blockConvertItem(page, conversion.label));
+
+      await expect(target, conversion.label).toHaveJSProperty("tagName", conversion.tag);
+      if ("dataType" in conversion) {
+        await expect(target, conversion.label).toHaveAttribute("data-type", conversion.dataType);
+      }
+      await expect(blockMenu(page), conversion.label).toHaveCount(0);
+      await expect(blockConvertMenu(page), conversion.label).toHaveCount(0);
+      await expect(editor(page), conversion.label).toBeFocused();
+      await expect(titleBlock(page)).toHaveJSProperty("tagName", "H1");
+    }
+  });
+
+  test("the arrow keys and Tab reach 转换为, and Escape closes only the submenu", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInBody(page, "一段。");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("二段。");
+    await titleBlock(page).click();
+    await documentBlocks(page).nth(1).hover();
+
+    // A real Tab walk: the handle is in the tab order, Enter opens 块操作, and Tab
+    // walks the root rows to 转换为. The handle names the first body block,
+    // which is neither the first nor the last block, so 下移 is enabled and the
+    // root menu has all seven rows (#236 added the block's own three actions).
+    await blockHandle(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(blockMenu(page)).toBeVisible();
+    await expect(blockMenuItem(page, "上移")).toBeFocused();
+
+    const convertFocused = (): Promise<boolean> =>
+      blockMenuItem(page, "转换为").evaluate((element) => element === document.activeElement);
+
+    let steps = 0;
+    while (steps < 10 && !(await convertFocused())) {
+      await page.keyboard.press("Tab");
+      steps += 1;
+    }
+    expect(steps, "the number of Tab presses that reached 转换为").toBeLessThan(10);
+    await expect(blockMenuItem(page, "转换为")).toBeFocused();
+
+    // Enter opens the submenu and puts the keyboard in its first row.
+    await page.keyboard.press("Enter");
+    await expect(blockConvertMenu(page)).toBeVisible();
+    await expect(blockMenuItem(page, "转换为")).toHaveAttribute("aria-expanded", "true");
+    await expect(blockConvertItem(page, "正文")).toBeFocused();
+
+    // ArrowDown moves through the rows; ArrowLeft leaves the submenu into the
+    // parent, with the focus back on 转换为 and 块操作 still open.
+    await page.keyboard.press("ArrowDown");
+    await expect(blockConvertItem(page, "标题 1")).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await expect(blockConvertMenu(page)).toHaveCount(0);
+    await expect(blockMenu(page)).toBeVisible();
+    await expect(blockMenuItem(page, "转换为")).toBeFocused();
+
+    // ArrowRight opens it again; Escape closes the submenu and leaves the parent
+    // open, then a second Escape is the root's own close, back to the handle.
+    await page.keyboard.press("ArrowRight");
+    await expect(blockConvertItem(page, "正文")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(blockConvertMenu(page)).toHaveCount(0);
+    await expect(blockMenu(page)).toBeVisible();
+    await expect(blockMenuItem(page, "转换为")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(blockMenu(page)).toHaveCount(0);
+    await expect(blockHandle(page)).toBeFocused();
+
+    // The arrows reach 转换为 and Enter applies a row from the keyboard: the
+    // caret is still in the title and the handle still names the body, so 标题 4
+    // converts the body and the caret comes back to the canvas.
+    await page.keyboard.press("Enter");
+    await expect(blockMenuItem(page, "上移")).toBeFocused();
+    for (let index = 0; index < 6; index += 1) await page.keyboard.press("ArrowDown");
+    await expect(blockMenuItem(page, "转换为")).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    for (let index = 0; index < 4; index += 1) await page.keyboard.press("ArrowDown");
+    await expect(blockConvertItem(page, "标题 4")).toBeFocused();
+    await page.keyboard.press("Enter");
+
+    await expect(blockMenu(page)).toHaveCount(0);
+    await expect(blockConvertMenu(page)).toHaveCount(0);
+    await expect(documentBlocks(page).nth(1)).toHaveJSProperty("tagName", "H4");
+    await expect(documentBlocks(page).nth(0)).toHaveJSProperty("tagName", "H1");
+    await expect(editor(page)).toBeFocused();
+  });
+});
+
+test.describe("the conversion menu at 390px (#235)", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  /*
+   * A menu taller than the viewport is a menu that hides rows, which is why the
+   * conversion list is a second menu rather than twelve flat rows. With both
+   * open, every row of both is measurable inside the 390×844 viewport — the same
+   * guard `pointAt` makes before it presses one. The last press proves the pointer
+   * can land on a row at the bottom.
+   *
+   * Page width is not read here: `horizontal-overflow` in `scripts/touch-targets.mjs`
+   * owns that reading, and it opens these two menus before taking it.
+   */
+  test("every row of both menus is reachable", async ({ page }) => {
+    await open(page);
+    await writeInBody(page, "一段。");
+    await titleBlock(page).click();
+    await documentBlocks(page).nth(1).hover();
+    await openBlockConvertMenu(page);
+    await expect(blockMenu(page)).toBeVisible();
+    await expect(blockConvertMenu(page)).toBeVisible();
+
+    const rows = [
+      ...(await blockMenu(page).getByRole("menuitem").all()),
+      ...(await blockConvertMenu(page).getByRole("menuitem").all()),
+    ];
+    expect(rows, "both menus' rows are drawn while the submenu is open").toHaveLength(19);
+
+    /*
+     * Reachable, not all visible at once: the card caps itself to the space the
+     * popover has and scrolls inside that cap, so a row near the bottom is reached
+     * the same way `pointAt` reaches any control — by scrolling it into view
+     * first. What this asserts is that the scroll can put each row inside the
+     * viewport, which is what a coordinate press needs.
+     */
+    for (const row of rows) {
+      const label = (await row.textContent())?.trim() ?? "";
+      await row.scrollIntoViewIfNeeded();
+      const box = await row.boundingBox();
+      if (box === null) throw new Error(`${label} has no geometry at 390px`);
+
+      expect(box.x, label).toBeGreaterThanOrEqual(0);
+      expect(box.y, label).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, label).toBeLessThanOrEqual(390);
+      expect(box.y + box.height, label).toBeLessThanOrEqual(844);
+    }
+
+    // The bottom row is pressed at its coordinates: reachable is a pointer claim,
+    // not only a measurement.
+    await pressAt(page, blockConvertItem(page, "代码块"));
+    await expect(documentBlocks(page).nth(1)).toHaveJSProperty("tagName", "PRE");
+    await expect(blockMenu(page)).toHaveCount(0);
+  });
+});
+
+/**
+ * One top-level node's outline name, from the draft's JSON as `unknown`.
+ *
+ * The stored record's `document` is deliberately not given a type by the page
+ * object (an expectation derived from the code under test would agree with a
+ * renamed field), so the walk reads the two fields it needs and answers an empty
+ * name rather than throwing on a shape it does not recognise.
+ */
+function outlineOf(node: unknown): string {
+  if (typeof node !== "object" || node === null || !("type" in node)) return "";
+  if (typeof node.type !== "string") return "";
+  if (node.type !== "heading") return node.type;
+
+  const attrs =
+    "attrs" in node && typeof node.attrs === "object" && node.attrs !== null ? node.attrs : null;
+  const level = attrs !== null && "level" in attrs ? Number(attrs.level) : 1;
+
+  return `h${Number.isInteger(level) ? level : 1}`;
+}
+
+/** The saved draft's top-level outline, as `h1,h2,paragraph`. */
+async function storedOutline(page: Page): Promise<string> {
+  const record = await storedDraft(page);
+  const document = record?.document;
+  const content =
+    typeof document === "object" &&
+    document !== null &&
+    "content" in document &&
+    Array.isArray(document.content)
+      ? document.content
+      : [];
+
+  return content.map(outlineOf).join(",");
+}
+
+/**
+ * The block menu's actions and the insert button (#236).
+ *
+ * 块操作 grew the block's own actions — 复制块, 拷贝文字, 清除格式 — and the two
+ * rows a node type adds: 下载图片 on an image and 清空表格内容 on a table. 在上方
+ * 插入 is the rail's second control: it opens the command table's own 插入内容
+ * menu, and a construct chosen there lands above the block the handle names.
+ *
+ * Every press is at a coordinate, as the rest of this page's controls are, and
+ * every row acts on the block the handle names rather than on the caret's: the
+ * caret is deliberately put in another block in these cases, because that is what
+ * tells the two apart. The geometry of the pair — both controls 44×44, clear of
+ * the block's text, inside the viewport — is the hit-area Instrument's
+ * `block-handle-clearance`, not this file's.
+ */
+test.describe("the block menu's actions and 在上方插入 (#236)", () => {
+  /*
+   * 拷贝文字's success is invisible, so one case reads the clipboard back through
+   * the browser's own API. The permission is the browser's, granted per context:
+   * without it `readText` rejects and the case would prove nothing about the page.
+   */
+  test.use({ permissions: ["clipboard-read", "clipboard-write"] });
+
+  test("复制块 duplicates the named block after itself, and one 撤销 removes it", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInTitle(page, "第一块");
+    await writeInBody(page, "第二块");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("第三块");
+
+    // 第二块 gets a node type and a mark the copy has to carry too, so the
+    // duplicate is compared by what it is rather than by its words alone.
+    await bodyParagraph(page).click();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Shift+End");
+    await pressAt(page, toolbarControl(page, "加粗"));
+    await page.keyboard.press("Control+Alt+2");
+    await expect(documentBlocks(page).nth(1)).toHaveJSProperty("tagName", "H2");
+
+    // The caret is put in the title, and the pointer names 第二块: the row has to
+    // act on the named block, not on the caret's.
+    await titleBlock(page).click();
+    await documentBlocks(page).nth(1).hover();
+    await pressBlockMenuItem(page, "复制块");
+
+    await expect.poll(() => blockTexts(page)).toEqual(["第一块", "第二块", "第二块", "第三块"]);
+    for (const index of [1, 2]) {
+      await expect(documentBlocks(page).nth(index), "the copy's node type").toHaveJSProperty(
+        "tagName",
+        "H2",
+      );
+      await expect(
+        documentBlocks(page).nth(index).locator("strong"),
+        "the copy's marks",
+      ).toHaveText("第二块");
+    }
+
+    // One 撤销, and only the duplicate goes.
+    await pressAt(page, toolbarControl(page, "撤销"));
+    await expect.poll(() => blockTexts(page)).toEqual(["第一块", "第二块", "第三块"]);
+  });
+
+  test("拷贝文字 writes the named block's words, and a refusal is painted", async ({ page }) => {
+    await writeThreeBlocks(page);
+
+    await documentBlocks(page).nth(1).hover();
+    await pressBlockMenuItem(page, "拷贝文字");
+
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("第二块");
+    await expect(refusalNotice(page)).toHaveCount(0);
+
+    /*
+     * The browser refuses the write: the sentence goes on the line an image
+     * refusal already uses, and the document is untouched. `writeText` is replaced
+     * on the clipboard object the page holds, which is the same seam the refused
+     * draft write uses.
+     */
+    await page.evaluate(() => {
+      Object.defineProperty(navigator.clipboard, "writeText", {
+        configurable: true,
+        value: () => Promise.reject(new DOMException("denied", "NotAllowedError")),
+      });
+    });
+
+    await documentBlocks(page).nth(1).hover();
+    await pressBlockMenuItem(page, "拷贝文字");
+
+    await expect(refusalNotice(page)).toHaveText("浏览器拒绝了剪贴板写入，请手动选中文字复制。");
+    await expect.poll(() => blockTexts(page)).toEqual(["第一块", "第二块", "第三块"]);
+  });
+
+  test("拷贝文字 is disabled on a block with no words, and says why", async ({ page }) => {
+    await open(page);
+    await clearDocument(page);
+    await expect(bodyParagraph(page)).toHaveText("");
+
+    // The title block is empty after 清空: it is the block the handle names.
+    await titleBlock(page).hover();
+    await pressAt(page, blockHandle(page));
+
+    const row = blockMenuItem(page, "拷贝文字");
+    await expect(row).toBeDisabled();
+    await expect(row).toHaveAttribute("title", "这个块没有文字可复制。");
+
+    const describedBy = await row.getAttribute("aria-describedby");
+    expect(describedBy, "a disabled row carries the reason a screen reader reads").not.toBeNull();
+    await expect(page.locator(`[id="${describedBy}"]`)).toHaveText("这个块没有文字可复制。");
+  });
+
+  test("清除格式 turns a styled block plain, and one 撤销 restores the type and the marks", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInTitle(page, "第一块");
+    await writeInBody(page, "第二块");
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Shift+End");
+    await pressAt(page, toolbarControl(page, "加粗"));
+    await page.keyboard.press("Control+Alt+2");
+    await expect(documentBlocks(page).nth(1)).toHaveJSProperty("tagName", "H2");
+
+    await titleBlock(page).click();
+    await documentBlocks(page).nth(1).hover();
+    await pressBlockMenuItem(page, "清除格式");
+
+    const target = documentBlocks(page).nth(1);
+    await expect(target).toHaveJSProperty("tagName", "P");
+    await expect(target.locator("strong")).toHaveCount(0);
+    await expect(documentBlocks(page).nth(0)).toHaveJSProperty("tagName", "H1");
+
+    // One 撤销 restores the node type and the marks together.
+    await pressAt(page, toolbarControl(page, "撤销"));
+    await expect(target).toHaveJSProperty("tagName", "H2");
+    await expect(target.locator("strong")).toHaveText("第二块");
+  });
+
+  test("下载图片 appears only on an image and writes the document's own bytes", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInTitle(page, "图片下载");
+    await writeInBody(page, "一段正文。");
+    await insertImageFromToolbar(page, pngFile("照片.png"));
+    await expect(imagesInCanvas(page)).toHaveCount(1);
+
+    await imagesInCanvas(page).first().hover();
+    await pressAt(page, blockHandle(page));
+    await expect(blockMenuItem(page, "清空表格内容")).toHaveCount(0);
+
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      pressAt(page, blockMenuItem(page, "下载图片")),
+    ]);
+
+    const path = await download.path();
+    if (path === null) throw new Error("the image download produced no file to read");
+    const bytes = await readFile(path);
+    const src = await imagesInCanvas(page).first().getAttribute("src");
+    expect(src, "the node's own source is a data URL").toMatch(/^data:image\/png;base64,/);
+    const payload = (src ?? "").split(",")[1] ?? "";
+    expect(bytes.equals(Buffer.from(payload, "base64")), "the file is the node's bytes").toBe(true);
+    expect(download.suggestedFilename()).toBe(`照片-${todayStamp()}.png`);
+
+    // A block with no node row carries neither type-specific row.
+    await titleBlock(page).click();
+    await pressAt(page, blockHandle(page));
+    await expect(blockMenuItem(page, "下载图片")).toHaveCount(0);
+    await expect(blockMenuItem(page, "清空表格内容")).toHaveCount(0);
+  });
+
+  test("清空表格内容 empties every cell, keeps the frame, and one 撤销 restores it", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInTitle(page, "表格清空");
+    await insertTableOfSize(page, 2, 3);
+
+    const table = canvas(page).locator("table");
+    await expect(table).toHaveCount(1);
+
+    const cells = table.locator("th, td");
+    await cells.nth(0).click();
+    await page.keyboard.type("甲");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("乙");
+    await expect.poll(() => cells.nth(0).textContent()).toBe("甲");
+
+    await titleBlock(page).click();
+    await table.hover();
+    await pressAt(page, blockHandle(page));
+    // The node's own row is the one its type adds: a table has no 下载图片.
+    await expect(blockMenuItem(page, "下载图片")).toHaveCount(0);
+    await pressAt(page, blockMenuItem(page, "清空表格内容"));
+
+    await expect
+      .poll(() => cells.evaluateAll((all) => all.map((cell) => cell.textContent ?? "")))
+      .toEqual(["", "", "", "", "", ""]);
+    await expect(table.locator("tr")).toHaveCount(2);
+    await expect(table.locator("tr").first().locator("th")).toHaveCount(3);
+
+    // One 撤销 brings every cell's contents back together.
+    await pressAt(page, toolbarControl(page, "撤销"));
+    await expect
+      .poll(() => cells.evaluateAll((all) => all.map((cell) => cell.textContent ?? "")))
+      .toContain("甲");
+  });
+
+  test("在上方插入 opens 插入内容 and the chosen construct lands above the named block", async ({
+    page,
+  }) => {
+    await writeThreeBlocks(page);
+
+    const plus = insertAbove(page);
+    await expect(plus).toHaveAttribute("aria-haspopup", "menu");
+    await expect(plus).toHaveAttribute("aria-expanded", "false");
+    await expect(plus).toHaveClass(/touch-target/);
+
+    // The caret stays in 第三块; the pointer names 第二块.
+    await documentBlocks(page).nth(1).hover();
+    await openInsertAboveMenu(page);
+
+    await expect(insertAboveMenu(page)).toBeVisible();
+    await expect(insertAbove(page)).toHaveAttribute("aria-expanded", "true");
+    // The same rows `/` opens: the command table's block commands, not a second list.
+    await expect(insertAboveMenu(page).getByRole("menuitem")).toHaveCount(15);
+
+    await pressAt(page, insertAboveItem(page, "标题 2"));
+    await expect(insertAboveMenu(page)).toHaveCount(0);
+
+    await expect(documentBlocks(page)).toHaveCount(4);
+    await expect(documentBlocks(page).nth(0)).toHaveJSProperty("tagName", "H1");
+    await expect(
+      documentBlocks(page).nth(1),
+      "the construct above the named block",
+    ).toHaveJSProperty("tagName", "H2");
+    await expect(documentBlocks(page).nth(2), "the named block stays where it was").toHaveText(
+      "第二块",
+    );
+
+    // The insert is a document change, so the draft records it: the outline the
+    // store holds is h1 then the new h2, read after the debounce has closed.
+    await expect.poll(() => storedOutline(page)).toBe("h1,h2,paragraph,paragraph");
+  });
+
+  test("the insert menu answers the arrow keys and Enter, as the slash menu does", async ({
+    page,
+  }) => {
+    await writeThreeBlocks(page);
+    await documentBlocks(page).nth(1).hover();
+    await openInsertAboveMenu(page);
+    await expect(insertAboveMenu(page)).toBeVisible();
+
+    // The menu is the slash menu's own component: its first row takes the focus,
+    // the arrows move the highlight (not the focus, which stays in the list), and
+    // Enter applies the highlighted row.
+    await expect(insertAboveItem(page, "正文")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(insertAboveItem(page, "标题 2")).toHaveAttribute("aria-current", "true");
+
+    await page.keyboard.press("Enter");
+    await expect(insertAboveMenu(page)).toHaveCount(0);
+    await expect(documentBlocks(page).nth(1)).toHaveJSProperty("tagName", "H2");
+    await expect(documentBlocks(page).nth(2)).toHaveText("第二块");
+  });
+
+  test("dismissing 在上方插入 changes nothing", async ({ page }) => {
+    await writeThreeBlocks(page);
+    await documentBlocks(page).nth(1).hover();
+
+    const before = await blockTexts(page);
+    const types = await documentBlocks(page).evaluateAll((blocks) =>
+      blocks.map((block) => block.tagName),
+    );
+
+    await openInsertAboveMenu(page);
+    await expect(insertAboveMenu(page)).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(insertAboveMenu(page)).toHaveCount(0);
+
+    // The focus is the state transition: Radix hands it back to the button on the
+    // frame after the popover unmounts, and waiting for the absence would press
+    // into a different document state than the one this asserts.
+    await expect(insertAbove(page)).toBeFocused();
+
+    await expect.poll(() => blockTexts(page)).toEqual(before);
+    await expect(documentBlocks(page)).toHaveCount(3);
+    expect(
+      await documentBlocks(page).evaluateAll((blocks) => blocks.map((block) => block.tagName)),
+      "no block was inserted and none was retyped",
+    ).toEqual(types);
+    expect(await editor(page).textContent(), "no stray slash was written").not.toContain("/");
+  });
+});
+
+/**
+ * Put the pointer in the code block's upper half.
+ *
+ * `hover()` aims at an element's centre, and the handle names a block by the
+ * midpoints the drop boundary uses: the centre of a one-line `pre`, measured with
+ * its padding, can fall a pixel below the block's own midpoint and name the empty
+ * paragraph after it. The upper edge is unambiguously this block.
+ */
+async function hoverCodeBlock(page: Page): Promise<void> {
+  await canvas(page)
+    .locator("pre")
+    .hover({ position: { x: 8, y: 4 } });
+}
+
+/**
+ * A code block's language (#237).
+ *
+ * The document has carried `language` since the export slice: both writers write it
+ * — the Markdown fence's info string and the HTML `class="language-…"` — and both
+ * readers read it, but a block typed on the canvas could never gain one. 代码语言 is
+ * the row that adds the surface: one label, one input prefilled from the node's own
+ * attribute, one 应用, and the empty string as the legal "no language". No list of
+ * languages, no detector and no highlighting, and neither writer's format changes.
+ *
+ * The row names the value in force (`代码语言：ts`, or 代码语言：无), so the gate reads
+ * its words before the field and after the round trip. Every press is at a
+ * coordinate, as the rest of the page's controls are; the field is focused by a
+ * press too, because setting a language is a pointer gesture before it is a form.
+ */
+test.describe("a code block's language (#237)", () => {
+  test("代码语言 sets a language both exports carry, and the HTML imports again", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInTitle(page, "代码语言");
+    await writeInBody(page, "const answer = 42;");
+
+    // A paragraph's menu carries no language row. Converting the paragraph is what
+    // adds it, and the plan decides that from the node the handle names.
+    await bodyParagraph(page).hover();
+    await pressAt(page, blockHandle(page));
+    await expect(codeLanguageRow(page)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(blockHandle(page)).toBeFocused();
+
+    await pressAt(page, toolbarControl(page, "代码块"));
+    await expect(canvas(page).locator("pre code")).toHaveText("const answer = 42;");
+
+    // The row reads the node's own attribute; a block typed on the canvas has none.
+    await pressAt(page, blockHandle(page));
+    await expect(codeLanguageRow(page)).toHaveText("代码语言：无");
+
+    // The field opens prefilled from that value — empty here because there is none
+    // — and 应用 is pressed where it is drawn.
+    await pressAt(page, codeLanguageRow(page));
+    await expect(codeLanguageField(page)).toHaveValue("");
+    await pressAt(page, codeLanguageField(page));
+    await page.keyboard.type("  ts  ");
+    await pressAt(page, page.getByRole("button", { name: "应用", exact: true }));
+
+    // The value is document content, stored trimmed: the field's surrounding space
+    // is not part of the language.
+    await expect(saveStatus(page)).toHaveText("未保存");
+    await expect(saveStatus(page)).toHaveText("已保存到本机");
+    expect(JSON.stringify((await storedDraft(page))?.document)).toContain('"language":"ts"');
+
+    // 应用 closes the form and the menu it was opened from: the commit is done.
+    await expect(codeLanguageField(page)).toHaveCount(0);
+    await expect(blockMenu(page)).toHaveCount(0);
+    // The form has no close hand-back of its own; `setBlockLanguage` put the focus
+    // in the canvas before the menus unmounted, and this is the rule's proof.
+    await expect(editor(page)).toBeFocused();
+
+    // A reload keeps it and the row names it, because the draft is the document.
+    await page.reload();
+    await expect(canvas(page).locator("pre code")).toHaveText("const answer = 42;");
+    await hoverCodeBlock(page);
+    await pressAt(page, blockHandle(page));
+    await expect(codeLanguageRow(page)).toHaveText("代码语言：ts");
+    await page.keyboard.press("Escape");
+    await expect(blockHandle(page)).toBeFocused();
+
+    // Both writers carry it, each in the form it already had: the fence's info
+    // string and the `language-…` class.
+    const markdown = await readDownload(await downloadFromFileMenu(page, "导出 Markdown"));
+    expect(markdown).toContain("```ts\nconst answer = 42;\n```");
+
+    const standalone = await readDownload(await downloadFromFileMenu(page, "导出 HTML"));
+    expect(standalone).toContain('<pre><code class="language-ts">const answer = 42;</code></pre>');
+
+    // The HTML file imports back with the language on the same block, through the
+    // sanitiser the import slice already wrote.
+    await clearDocument(page);
+    await importFromFileMenu(page, fileOf("代码语言.html", "text/html", standalone));
+    await expect(canvas(page).locator("pre code")).toHaveText("const answer = 42;");
+    await hoverCodeBlock(page);
+    await pressAt(page, blockHandle(page));
+    await expect(codeLanguageRow(page)).toHaveText("代码语言：ts");
+  });
+
+  test("an empty field clears the language, and neither export carries one", async ({ page }) => {
+    await open(page);
+    await writeInTitle(page, "清空语言");
+    await writeInBody(page, "const answer = 42;");
+    await pressAt(page, toolbarControl(page, "代码块"));
+    await expect(canvas(page).locator("pre code")).toHaveText("const answer = 42;");
+
+    // Set one through the row first, so 应用 has something to remove.
+    await openCodeLanguageForm(page);
+    await codeLanguageField(page).fill("ts");
+    await pressAt(page, page.getByRole("button", { name: "应用", exact: true }));
+    await expect(saveStatus(page)).toHaveText("未保存");
+    await expect(saveStatus(page)).toHaveText("已保存到本机");
+
+    // Reopening is an edit, not a reset: the field holds what the node says now.
+    await openCodeLanguageForm(page);
+    await expect(codeLanguageField(page)).toHaveValue("ts");
+    await codeLanguageField(page).fill("");
+    await pressAt(page, page.getByRole("button", { name: "应用", exact: true }));
+    await expect(saveStatus(page)).toHaveText("未保存");
+    await expect(saveStatus(page)).toHaveText("已保存到本机");
+
+    // The empty submit closed the form and the menu, as the filled one does.
+    await expect(codeLanguageField(page)).toHaveCount(0);
+    await expect(blockMenu(page)).toHaveCount(0);
+
+    // The cleared attribute is absent rather than empty: the fence has no info
+    // string and the code element no class, not `class=""` and not ` ``` `.
+    await page.reload();
+    await expect(canvas(page).locator("pre code")).toHaveText("const answer = 42;");
+    await hoverCodeBlock(page);
+    await pressAt(page, blockHandle(page));
+    await expect(codeLanguageRow(page)).toHaveText("代码语言：无");
+    await page.keyboard.press("Escape");
+    await expect(blockHandle(page)).toBeFocused();
+
+    const markdown = await readDownload(await downloadFromFileMenu(page, "导出 Markdown"));
+    expect(markdown).toContain("```\nconst answer = 42;\n```");
+    expect(markdown).not.toContain("```ts");
+    expect(markdown).not.toContain("``` ");
+
+    const standalone = await readDownload(await downloadFromFileMenu(page, "导出 HTML"));
+    expect(standalone).toContain("<pre><code>const answer = 42;</code></pre>");
+    expect(standalone).not.toContain('class="language-');
+  });
+
+  test("代码语言 is absent on the nodes that are not code blocks", async ({ page }) => {
+    await open(page);
+    await writeInTitle(page, "没有语言");
+    await writeInBody(page, "一段正文。");
+
+    await bodyParagraph(page).hover();
+    await pressAt(page, blockHandle(page));
+    await expect(blockMenu(page)).toBeVisible();
+    await expect(codeLanguageRow(page)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(blockHandle(page)).toBeFocused();
+
+    // An image carries the row its own type adds, and not this one.
+    await insertImageFromToolbar(page, pngFile("照片.png"));
+    await imagesInCanvas(page).first().hover();
+    await pressAt(page, blockHandle(page));
+    await expect(blockMenuItem(page, "下载图片")).toBeVisible();
+    await expect(codeLanguageRow(page)).toHaveCount(0);
+  });
+});
+
+/**
+ * Park the pointer outside the page's content column, where no block is hovered.
+ *
+ * The handle names `hovered ?? caret`; the component clears the hover on the
+ * content column's `pointerleave` (#229). A case about the caret has to take the
+ * pointer off the column, or it would be proving the hover instead.
+ */
+async function parkPointerOffCanvas(page: Page): Promise<void> {
+  await page.mouse.move(2, 2);
+}
+
+/**
+ * Wait until the toolbar reports the caret in a body block (#239).
+ *
+ * Moving the caret from the heading into a table cell, a code block or a list item
+ * turns 块类型 from 标题 1 into 正文; the toolbar and the handle subscribe to the
+ * same editor transaction, so when the trigger's name has changed, the handle's own
+ * render — and with it its placement — has committed. That is the state transition
+ * a press at the handle's coordinates needs; where the handle is drawn is the
+ * hit-area instrument's `block-handle-clearance`, not this file's.
+ */
+async function waitForCaretInBody(page: Page): Promise<void> {
+  await expect(blockTrigger(page)).toHaveAttribute("aria-label", "块类型：正文");
+}
+
+/**
+ * What the handle names inside a table, a code block and a nested list (#239).
+ *
+ * #229 established the contract for two sibling paragraphs: the handle names the
+ * top-level block the caret is in, so 上移 / 下移 / 删除 act on that block and not on
+ * a neighbour. The same contract was assumed — and never probed — for a caret
+ * inside a construct that is not itself a top-level paragraph. These cases turn the
+ * assumption into a claim, read through the menu: the type-specific row exists only
+ * for the node the handle names (清空表格内容 on a table, 代码语言 on a code
+ * block), so the row's presence is the menu's statement of which node was named.
+ *
+ * The caret is put into each construct from the heading with the pointer already
+ * parked off the content column, so the handle cannot be following a hover — the
+ * heading it came from carries 转换为 and neither node row, and a hover that named
+ * it would fail on the row assertion rather than pass by accident.
+ *
+ * The nested-list answer is the open branch the V4 spec left: the plan function
+ * names the **whole top-level list**, not the item. The case records it as a
+ * claim — 删除 from an item two levels deep takes the nested item and its
+ * top-level sibling away together, and one 撤销 restores the whole tree — and
+ * `rules.md` says the same thing in one sentence.
+ */
+test.describe("what the handle names inside a table, a code block and a list (#239)", () => {
+  /** The table document: a heading, a two-row table and a paragraph after it. */
+  const TABLE_DOCUMENT = [
+    "# 表格",
+    "",
+    "| 项目 | 数量 |",
+    "| --- | --- |",
+    "| 甲 | 1 |",
+    "| 乙 | 2 |",
+    "",
+    "表后一段。",
+    "",
+  ].join("\n");
+
+  /** Import the table document and wait for its three top-level blocks. */
+  async function importTableDocument(page: Page): Promise<void> {
+    await open(page);
+    await importFromFileMenu(page, fileOf("表格.md", "text/markdown", TABLE_DOCUMENT));
+    await expect.poll(() => blockTexts(page)).toEqual(["表格", "项目数量甲1乙2", "表后一段。"]);
+  }
+
+  test("a caret in a table cell names the table, and the table moves and deletes as one block", async ({
+    page,
+  }) => {
+    await importTableDocument(page);
+
+    // The caret starts in the heading, the pointer is parked off the content
+    // column, and one ArrowDown moves the caret into the table's first cell. The
+    // pointer never comes back to the canvas, so nothing but the caret can name the
+    // block.
+    await titleBlock(page).click();
+    await expect(blockTrigger(page)).toHaveAttribute("aria-label", "块类型：标题 1");
+    await parkPointerOffCanvas(page);
+    await page.keyboard.press("ArrowDown");
+    await waitForCaretInBody(page);
+
+    const table = canvas(page).locator("table");
+    await pressAt(page, blockHandle(page));
+    // 清空表格内容 exists only for a table node, so this row is the menu's way of
+    // naming the table: the heading the caret came from would carry 转换为 instead.
+    await expect(blockMenuItem(page, "清空表格内容")).toBeVisible();
+
+    // 上移 moves the whole table — every cell with it — above the heading, as one
+    // block; the blocks around it keep their own text.
+    await pressAt(page, blockMenuItem(page, "上移"));
+    await expect.poll(() => blockTexts(page)).toEqual(["项目数量甲1乙2", "表格", "表后一段。"]);
+    await expect(documentBlocks(page).nth(0).locator("table")).toHaveCount(1);
+    await expect(documentBlocks(page).nth(1)).toHaveJSProperty("tagName", "H1");
+    await expect(table.locator("td").first()).toHaveText("甲");
+
+    // 下移 puts the whole table back below the heading.
+    await pressAt(page, blockHandle(page));
+    await pressAt(page, blockMenuItem(page, "下移"));
+    await expect.poll(() => blockTexts(page)).toEqual(["表格", "项目数量甲1乙2", "表后一段。"]);
+    await expect(documentBlocks(page).nth(0)).toHaveJSProperty("tagName", "H1");
+    await expect(documentBlocks(page).nth(1).locator("table")).toHaveCount(1);
+
+    // 删除 takes the table out in one transaction: the blocks around it stay, and
+    // exactly one 撤销 brings the table back with its words.
+    await pressAt(page, blockHandle(page));
+    await pressAt(page, blockMenuItem(page, "删除"));
+    await expect(canvas(page).locator("table")).toHaveCount(0);
+    await expect(documentBlocks(page)).toHaveCount(2);
+    await expect.poll(() => blockTexts(page)).toEqual(["表格", "表后一段。"]);
+
+    await pressAt(page, toolbarControl(page, "撤销"));
+    await expect(canvas(page).locator("table")).toHaveCount(1);
+    await expect(documentBlocks(page)).toHaveCount(3);
+    await expect(canvas(page).locator("table td").first()).toHaveText("甲");
+  });
+
+  test("a caret in a code block names it, and 删除 takes the fence and its words in one transaction", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInTitle(page, "代码");
+    await writeInBody(page, "const answer = 42;");
+    await pressAt(page, toolbarControl(page, "代码块"));
+    await expect(canvas(page).locator("pre code")).toHaveText("const answer = 42;");
+
+    // From the heading, with the pointer off the column, one ArrowDown puts the
+    // caret in the fence.
+    await titleBlock(page).click();
+    await expect(blockTrigger(page)).toHaveAttribute("aria-label", "块类型：标题 1");
+    await parkPointerOffCanvas(page);
+    await page.keyboard.press("ArrowDown");
+    await waitForCaretInBody(page);
+
+    await pressAt(page, blockHandle(page));
+    // 代码语言 exists only for a code block: the row names the node and the value
+    // in force, and a paragraph or a heading offers no such row.
+    await expect(codeLanguageRow(page)).toHaveText("代码语言：无");
+
+    await pressAt(page, blockMenuItem(page, "删除"));
+    await expect(canvas(page).locator("pre")).toHaveCount(0);
+    await expect(documentBlocks(page)).toHaveCount(2);
+    await expect.poll(() => blockTexts(page)).toEqual(["代码", ""]);
+
+    // One 撤销 restores the fence with its content, so the delete was one transaction.
+    await pressAt(page, toolbarControl(page, "撤销"));
+    await expect(canvas(page).locator("pre code")).toHaveText("const answer = 42;");
+    await expect(documentBlocks(page)).toHaveCount(3);
+  });
+
+  test("a caret two levels deep in a list names the whole list, and one 撤销 restores it", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInTitle(page, "列表");
+    await bodyParagraph(page).click();
+    await pressAt(page, toolbarControl(page, "项目符号列表"));
+    await page.keyboard.type("第一项");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("第二层");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.type("第三项");
+    await expect.poll(() => blockTexts(page)).toEqual(["列表", "第一项第二层第三项", ""]);
+
+    /*
+     * The caret comes from the heading with the pointer off the column. The first
+     * ArrowDown lands in the list's first item; the second lands in the nested
+     * item. Typing proves the depth by putting a character in that item's own text,
+     * and Backspace takes it back out, so the document under test is unchanged.
+     */
+    await titleBlock(page).click();
+    await expect(blockTrigger(page)).toHaveAttribute("aria-label", "块类型：标题 1");
+    await parkPointerOffCanvas(page);
+    await page.keyboard.press("ArrowDown");
+    await waitForCaretInBody(page);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.type("X");
+    await expect(canvas(page).locator("ul ul li")).toContainText("X");
+    await page.keyboard.press("Backspace");
+    await expect(canvas(page).locator("ul ul li")).toHaveText("第二层");
+
+    await pressAt(page, blockHandle(page));
+    // The plan the menu draws is the list's: a convertible construct with 转换为 and
+    // no node row of its own.
+    await expect(blockMenuItem(page, "转换为")).toBeVisible();
+    await expect(blockMenuItem(page, "清空表格内容")).toHaveCount(0);
+    await expect(blockMenuItem(page, "下载图片")).toHaveCount(0);
+    await expect(codeLanguageRow(page)).toHaveCount(0);
+
+    /*
+     * The answer the ticket asks to record: the handle names the whole top-level
+     * list, not the item the caret is in. 删除 therefore takes the nested item and
+     * the top-level sibling away together — an item-scoped deletion would leave
+     * 第三项 behind — and one 撤销 puts the whole tree back.
+     */
+    await pressAt(page, blockMenuItem(page, "删除"));
+    await expect(canvas(page).locator("ul")).toHaveCount(0);
+    await expect.poll(() => blockTexts(page)).toEqual(["列表", ""]);
+
+    await pressAt(page, toolbarControl(page, "撤销"));
+    await expect(canvas(page).locator("ul")).toHaveCount(2);
+    await expect(canvas(page).locator("ul ul li")).toHaveText("第二层");
+    await expect.poll(() => blockTexts(page)).toEqual(["列表", "第一项第二层第三项", ""]);
+  });
+
+  test("the type-specific row follows the named table, not the caret's heading", async ({
+    page,
+  }) => {
+    await importTableDocument(page);
+
+    // The caret is put in the heading, whose plan carries 转换为, and the pointer is
+    // left over the table: this is the hover-one-block-while-the-caret-is-in-another
+    // setup the #229 cases use, applied to a node that adds a row of its own.
+    await titleBlock(page).click();
+    await expect(blockTrigger(page)).toHaveAttribute("aria-label", "块类型：标题 1");
+    await canvas(page).locator("table").hover();
+
+    await pressAt(page, blockHandle(page));
+
+    // The menu is exactly the six actions and the table's own row: no 转换为 from
+    // the heading under the caret, and neither row the other node types add.
+    await expect(blockMenu(page).getByRole("menuitem")).toHaveText([
+      "上移",
+      "下移",
+      "删除",
+      "复制块",
+      "拷贝文字",
+      "清除格式",
+      "清空表格内容",
+    ]);
+    await expect(blockMenuItem(page, "下载图片")).toHaveCount(0);
+    await expect(codeLanguageRow(page)).toHaveCount(0);
+    await expect(blockMenuItem(page, "转换为")).toHaveCount(0);
+  });
 });
 
 test.describe("highlight and alignment (#230)", () => {
@@ -1941,15 +2964,16 @@ test.describe("highlight and alignment (#230)", () => {
   });
 
   /*
-   * 对齐's one trigger and its three rows (#230).
+   * 对齐's one trigger and its three rows (#230), on a paragraph and on every
+   * heading level (#234).
    *
    * The list's own no-`aria-current` assertion is part of the state claim: the
    * value in force is the one the trigger names and the one row that says it is
-   * current, so a row that merely looks selected cannot pass. The loop over the
-   * three heading levels is the ticket's "for a paragraph and for headings 1–3",
-   * read off each element's computed alignment rather than off a class.
+   * current, so a row that merely looks selected cannot pass. The loop over the six
+   * levels is the ticket's "a paragraph and headings 1–6", read off each element's
+   * computed alignment rather than off a class.
    */
-  test("对齐 names the value in force, and sets it on a paragraph and on headings 1-3", async ({
+  test("对齐 names the value in force, and sets it on a paragraph and on headings 1-6", async ({
     page,
   }) => {
     await open(page);
@@ -1957,7 +2981,9 @@ test.describe("highlight and alignment (#230)", () => {
     await selectBodyText(page);
 
     const trigger = alignTrigger(page);
-    const block = canvas(page).locator("h1, h2, h3, p").filter({ hasText: "对齐这一段。" });
+    const block = canvas(page)
+      .locator("h1, h2, h3, h4, h5, h6, p")
+      .filter({ hasText: "对齐这一段。" });
 
     await block.click();
     await expect(trigger).toHaveAttribute("aria-label", "对齐：左");
@@ -1983,7 +3009,7 @@ test.describe("highlight and alignment (#230)", () => {
     await expect(trigger).toHaveAttribute("aria-label", "对齐：左");
     expect(await block.getAttribute("style")).toBeNull();
 
-    for (const level of [1, 2, 3] as const) {
+    for (const level of [1, 2, 3, 4, 5, 6] as const) {
       await block.click();
 
       // 左 before every level, so the 居中 press below is that level's own act:
@@ -2007,15 +3033,15 @@ test.describe("highlight and alignment (#230)", () => {
   });
 
   /*
-   * Alignment is not a block command (#230).
-   *
-   * The command table's new `align` group carries a `block` value outside the
-   * slash menu's set, and the 块类型 popover reads the same `block` group. What
-   * this case proves is the outcome both surfaces have to show: the menu is still
-   * the twelve block commands and the popover is still four rows, with no
-   * alignment offered by either.
+   * Alignment is not a block command (#230), and #235's 转换为 is the third menu
+   * that reads the command table. The command table's `align` group carries a
+   * `block` value outside the slash menu's set, and the 块类型 popover reads the
+   * same `block` group. What this case proves is the outcome every surface has to
+   * show: the slash menu is the fifteen block commands, the popover is 正文 plus
+   * 标题 1–6 — seven rows, since #234 named every level — and 转换为 is the twelve
+   * conversion rows, with no alignment offered by any of the three.
    */
-  test("alignment is offered by neither the slash menu nor the block-type popover", async ({
+  test("alignment is offered by neither the slash menu, the block-type popover nor 转换为", async ({
     page,
   }) => {
     await open(page);
@@ -2026,21 +3052,41 @@ test.describe("highlight and alignment (#230)", () => {
       "标题 1",
       "标题 2",
       "标题 3",
+      "标题 4",
+      "标题 5",
+      "标题 6",
     ]);
     await page.keyboard.press("Escape");
 
     await bodyParagraph(page).click();
     await page.keyboard.type("/");
     await expect(slashMenu(page)).toBeVisible();
-    await expect(slashMenuItems(page)).toHaveCount(12);
+    await expect(slashMenuItems(page)).toHaveCount(15);
 
-    const labels = await slashMenuItems(page).evaluateAll((items) =>
+    const slashLabels = await slashMenuItems(page).evaluateAll((items) =>
       items.map((item) => (item.textContent ?? "").trim()),
     );
-    expect(labels).not.toContain("居中");
-    expect(labels).not.toContain("左");
-    expect(labels).not.toContain("右");
+    expect(slashLabels).not.toContain("居中");
+    expect(slashLabels).not.toContain("左");
+    expect(slashLabels).not.toContain("右");
 
+    await page.keyboard.press("Escape");
+
+    // 转换为 is the third surface (#235): the command table's conversion rows, and
+    // the same absence has to hold there, not only in the unit test.
+    await bodyParagraph(page).click();
+    await documentBlocks(page).nth(1).hover();
+    await openBlockConvertMenu(page);
+    await expect(blockConvertMenu(page)).toBeVisible();
+
+    const convertLabels = await blockConvertMenu(page)
+      .getByRole("menuitem")
+      .evaluateAll((items) => items.map((item) => (item.textContent ?? "").trim()));
+    expect(convertLabels).not.toContain("居中");
+    expect(convertLabels).not.toContain("左");
+    expect(convertLabels).not.toContain("右");
+
+    await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
   });
 
@@ -2086,6 +3132,113 @@ test.describe("highlight and alignment (#230)", () => {
       "text-align",
       "center",
     );
+  });
+});
+
+/**
+ * Headings 4–6, and alignment's widened scope (#234).
+ *
+ * The document could already hold every level — StarterKit's input rule types an
+ * H4, both imports keep `h1`–`h6`, a draft is JSON — but only 正文 and 标题 1–3 were
+ * named, so an H4 reported 正文 and an aligned one lost its layout in the HTML file.
+ * The three rows and the one opening of alignment's scope are the whole fix; what a
+ * browser can prove is that a typed `####` is named and current, and that an aligned
+ * H4, H5 and H6 keep their alignment through the export and the import the page
+ * itself performs.
+ */
+test.describe("headings 4-6 (#234)", () => {
+  test("a heading the visitor typed as #### is named, and its row is the one in force", async ({
+    page,
+  }) => {
+    await open(page);
+    await bodyParagraph(page).click();
+    await page.keyboard.type("#### 四级标题");
+
+    // The input rule, not a command: the block exists before any row names it,
+    // which is the state the ticket is about.
+    const heading = canvas(page).locator("h4").filter({ hasText: "四级标题" });
+    await expect(heading).toBeVisible();
+    await expect(blockTrigger(page)).toHaveAttribute("aria-label", "块类型：标题 4");
+
+    await pressAt(page, blockTrigger(page));
+
+    // `aria-current` on the level in force, and on nothing else: the trigger's
+    // name alone would pass on a menu whose rows marked none of them.
+    await expect(page.getByRole("button", { name: "标题 4", exact: true })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await expect(page.getByRole("button", { name: "正文", exact: true })).not.toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await expect(page.getByRole("button", { name: "标题 3", exact: true })).not.toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+  });
+
+  test("an aligned H4, H5 and H6 keep their alignment in the HTML export and import again", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInTitle(page, "四级对齐");
+
+    const headings = [
+      { level: 4, word: "四级。" },
+      { level: 5, word: "五级。" },
+      { level: 6, word: "六级。" },
+    ] as const;
+
+    // Typed at the start of a paragraph, one per block, so the blocks under test are
+    // the levels the input rule makes rather than three conversions of one block.
+    await bodyParagraph(page).click();
+    for (const heading of headings) {
+      await page.keyboard.type(`${"#".repeat(heading.level)} ${heading.word}`);
+      await page.keyboard.press("Enter");
+    }
+
+    for (const { level, word } of headings) {
+      const heading = canvas(page)
+        .locator(`h${String(level)}`)
+        .filter({ hasText: word });
+      await heading.click();
+      await pressAt(page, alignTrigger(page));
+      await pressAt(page, alignRow(page, "居中"));
+      await expect(heading).toHaveCSS("text-align", "center");
+    }
+
+    const markdown = await readDownload(await downloadFromFileMenu(page, "导出 Markdown"));
+
+    // Markdown keeps the words and drops the layout, at every level: the six `#`
+    // markers are the level, and there is no block-alignment syntax to write.
+    for (const { level, word } of headings) {
+      expect(markdown).toContain(`${"#".repeat(level)} ${word}`);
+    }
+    expect(markdown).not.toContain("text-align");
+
+    const standalone = await readDownload(await downloadFromFileMenu(page, "导出 HTML"));
+
+    // The style the canvas paints is the style the file carries: before #234 these
+    // three lines were written without a `style` at all.
+    for (const { level, word } of headings) {
+      expect(standalone).toContain(
+        `<h${String(level)} style="text-align: center">${word}</h${String(level)}>`,
+      );
+    }
+
+    await clearDocument(page);
+    await importFromFileMenu(page, fileOf("四级对齐.html", "text/html", standalone));
+
+    // The round trip: the sanitiser read `text-align` back off each `h4`–`h6`, and
+    // the editor's own parser put it on the heading's attributes.
+    for (const { level, word } of headings) {
+      const heading = canvas(page)
+        .locator(`h${String(level)}`)
+        .filter({ hasText: word });
+      await expect(heading).toBeVisible();
+      await expect(heading).toHaveCSS("text-align", "center");
+    }
   });
 });
 

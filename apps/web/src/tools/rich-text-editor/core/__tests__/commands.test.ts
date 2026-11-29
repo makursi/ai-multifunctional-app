@@ -4,7 +4,9 @@ import {
   COMMANDS,
   commandById,
   commandsInGroup,
+  conversionCommands,
   filterCommands,
+  headingCommand,
   slashCommands,
   type CommandGroup,
 } from "@/tools/rich-text-editor/core/commands";
@@ -55,6 +57,9 @@ describe("the command table", () => {
       "heading-1",
       "heading-2",
       "heading-3",
+      "heading-4",
+      "heading-5",
+      "heading-6",
     ]);
     expect(filterCommands("列表").map((command) => command.id)).toEqual([
       "bullet-list",
@@ -117,6 +122,9 @@ describe("the slash menu's commands", () => {
       "heading-1",
       "heading-2",
       "heading-3",
+      "heading-4",
+      "heading-5",
+      "heading-6",
       "bullet-list",
       "ordered-list",
       "task-list",
@@ -166,7 +174,14 @@ describe("the slash menu's commands", () => {
 
   it("keeps the table's order and returns nothing for a miss", () => {
     const ids = slashCommands("标题").map((command) => command.id);
-    expect(ids).toEqual(["heading-1", "heading-2", "heading-3"]);
+    expect(ids).toEqual([
+      "heading-1",
+      "heading-2",
+      "heading-3",
+      "heading-4",
+      "heading-5",
+      "heading-6",
+    ]);
 
     // The menu keeps the table's order, which is what makes a filtered list read
     // the same way as the whole one.
@@ -297,5 +312,161 @@ describe("the alignment commands", () => {
       "align-center",
       "align-right",
     ]);
+  });
+});
+
+/**
+ * The heading levels 4–6 (#234).
+ *
+ * The document has always been able to hold every level: StarterKit's input rule
+ * turns `####` into an H4 as it is typed, both imports keep `h1`–`h6`, and a
+ * hand-edited draft is JSON. What was missing was a row that names one. The fix is
+ * these three rows and not `Heading.configure({ levels })`, which is a renderer
+ * rather than a validator — an out-of-range level comes out as `levels[0]`, and a
+ * JSON path never passes through `parseHTML` to be normalised on the way in.
+ *
+ * The counts are spelled out rather than derived: seven block rows and fifteen
+ * slash commands are what the four surfaces draw, and a table that grew a row
+ * nobody renders has to be a red test rather than an invisible one.
+ */
+describe("the heading level commands 4-6", () => {
+  it("adds levels 4, 5 and 6 to the block group, in the table's order", () => {
+    expect(commandsInGroup("block").map((command) => command.id)).toEqual([
+      "paragraph",
+      "heading-1",
+      "heading-2",
+      "heading-3",
+      "heading-4",
+      "heading-5",
+      "heading-6",
+    ]);
+
+    for (const level of [4, 5, 6] as const) {
+      expect(commandById(`heading-${level}`)).toMatchObject({
+        block: "heading",
+        group: "block",
+        label: `标题 ${level}`,
+      });
+    }
+  });
+
+  it("is reachable by its label, its Chinese keyword and its English one", () => {
+    expect(filterCommands("四级标题").map((command) => command.id)).toEqual(["heading-4"]);
+    expect(filterCommands("五级标题").map((command) => command.id)).toEqual(["heading-5"]);
+    expect(filterCommands("h6").map((command) => command.id)).toEqual(["heading-6"]);
+  });
+
+  it("makes the slash menu fifteen rows, six of them headings", () => {
+    expect(slashCommands("")).toHaveLength(15);
+    expect(slashCommands("标题").map((command) => command.id)).toEqual([
+      "heading-1",
+      "heading-2",
+      "heading-3",
+      "heading-4",
+      "heading-5",
+      "heading-6",
+    ]);
+  });
+
+  /**
+   * The level-to-row mapping the two readers share. It is what lets the 块类型
+   * trigger name a heading the visitor typed as `####` and the block menu mark its
+   * row, so every level the table has a row for maps to it and nothing else.
+   */
+  it("maps every level to its own row and answers null outside 1-6", () => {
+    for (const level of [1, 2, 3, 4, 5, 6] as const) {
+      expect(headingCommand(level)).toBe(`heading-${level}`);
+    }
+
+    expect(headingCommand(0)).toBeNull();
+    expect(headingCommand(7)).toBeNull();
+  });
+});
+
+/**
+ * The conversion list (#235): one more predicate over the same table.
+ *
+ * 转换为 is not a second list of block types. The table gains one boolean per row
+ * — "this command replaces a block's construct in place" — and
+ * `conversionCommands()` is the one filter that reads it. The other two surfaces
+ * keep their own predicates: the 块类型 popover reads `commandsInGroup("block")`
+ * and the slash menu reads `SLASH_BLOCKS`, so the same table feeds three surfaces
+ * without any of them disagreeing.
+ *
+ * The ticket says "thirteen rows" and then names twelve. The named list is the
+ * rule: 正文, 标题 1–6, the three lists, 引用 and 代码块. The template this Tool was
+ * written against offers ten conversions at four heading levels (its own
+ * `CONVERTIBLE_TYPES` children), and naming every level makes twelve, not
+ * thirteen. 分隔线 is an insert rather than a replacement of the named block's
+ * construct, and it is not one of the template's ten either, so it stays out; a
+ * thirteenth row would have to be invented.
+ */
+describe("the conversion commands", () => {
+  /**
+   * The set spelled out in the ticket's own list, in the table's order. Written
+   * out rather than derived from the table, so a row that starts converting
+   * without a decision here is a red test rather than a quiet widening.
+   */
+  const CONVERTING_IDS = [
+    "paragraph",
+    "heading-1",
+    "heading-2",
+    "heading-3",
+    "heading-4",
+    "heading-5",
+    "heading-6",
+    "bullet-list",
+    "ordered-list",
+    "task-list",
+    "blockquote",
+    "code-block",
+  ] as const;
+
+  it("pins the boolean on exactly the constructs a block can become", () => {
+    const converting = COMMANDS.filter((command) => command.convertsBlock);
+
+    expect(converting.map((command) => command.id)).toEqual([...CONVERTING_IDS]);
+    expect(conversionCommands()).toEqual(converting);
+  });
+
+  it("keeps the table's order in both the boolean and the filter", () => {
+    const tableOrder = COMMANDS.map((command) => command.id);
+    let previous = -1;
+
+    for (const id of conversionCommands().map((command) => command.id)) {
+      const index = tableOrder.indexOf(id);
+      expect(index, id).toBeGreaterThan(previous);
+      previous = index;
+    }
+  });
+
+  it("never returns a mark, a link, an interface command, an alignment or a history command", () => {
+    const offered = conversionCommands().map((command) => command.id);
+
+    for (const excluded of [
+      "bold",
+      "italic",
+      "underline",
+      "strike",
+      "code",
+      "highlight",
+      "link",
+      "image",
+      "table",
+      "horizontal-rule",
+      "align-left",
+      "align-center",
+      "align-right",
+      "undo",
+      "redo",
+    ]) {
+      expect(offered, `${excluded} leaked into 转换为`).not.toContain(excluded);
+    }
+  });
+
+  it("adds no row to the 块类型 popover or to the slash menu", () => {
+    expect(commandsInGroup("block")).toHaveLength(7);
+    expect(slashCommands("")).toHaveLength(15);
+    expect(conversionCommands()).toHaveLength(12);
   });
 });

@@ -1,6 +1,5 @@
 "use client";
 
-import type { SuggestionKeyDownProps } from "@tiptap/suggestion";
 import { forwardRef, useImperativeHandle, useState } from "react";
 
 import type { CommandSpec } from "../core/commands";
@@ -16,18 +15,29 @@ import { SLASH_MENU_EMPTY, SLASH_MENU_LABEL } from "../core/copy";
  * caret never leaves the document, which is what keeps a menu you drive with arrow
  * keys from stealing the typing.
  *
+ * #236 gave it a second entry: 在上方插入 (`block-handle/block-handle.tsx`) draws
+ * this same component in a popover it opens itself. That is why the handle's key
+ * event is a bare `{ event }` rather than the suggestion plugin's whole
+ * `SuggestionKeyDownProps`: both callers have a keyboard event and nothing else
+ * this component needs, so the two entries run the same arrow/Enter code rather
+ * than growing a second copy of it.
+ *
  * The list is the command table's, in the table's order (`core/commands.ts`), so it
  * cannot disagree with the pinned toolbar about what exists or what a command is
  * called. What this component adds is the one thing a table cannot: which row the
  * arrow keys are on.
  */
+export interface SlashMenuKeyDown {
+  readonly event: KeyboardEvent;
+}
+
 export interface SlashMenuHandle {
   /**
    * Handle one key while the menu is open. `true` means the menu used it, and the
    * editor must not also act on it — Enter would otherwise insert a paragraph as
    * well as apply a command.
    */
-  onKeyDown: (props: SuggestionKeyDownProps) => boolean;
+  onKeyDown: (props: SlashMenuKeyDown) => boolean;
 }
 
 export interface SlashMenuProps {
