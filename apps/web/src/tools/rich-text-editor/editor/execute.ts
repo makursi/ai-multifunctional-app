@@ -4,8 +4,9 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { NodeSelection, Selection, TextSelection } from "@tiptap/pm/state";
 import type { Editor } from "@tiptap/react";
 
-import type { BlockOperationId } from "../core/block";
+import type { ExecutedBlockOperationId } from "../core/block";
 import { moveBlockIndex } from "../core/block";
+import { CODE_LANGUAGE_ATTRIBUTE } from "../core/code-language";
 import type { CommandId } from "../core/commands";
 import type { TableOperationId, TableSize } from "../core/table";
 import { downloadImageSource } from "./download";
@@ -600,8 +601,13 @@ function copyBlockText(editor: Editor, pos: number, handlers: BlockOperationHand
  * It is a second executor map for the reason the table's seven are: these act on
  * one block rather than on the document-wide selection the command table's
  * commands act on, they are reachable from the block menu alone, and the toolbar
- * never renders them. `Record<BlockOperationId, ...>` is the exhaustiveness check
- * the menu relies on: a row can never be drawn with no action behind it.
+ * never renders them. `Record<ExecutedBlockOperationId, ...>` is the
+ * exhaustiveness check the menu relies on: a row can never be drawn with no action
+ * behind it. 代码语言 is the one block row that is an interface rather than a
+ * transaction — pressing it opens the one-field form whose 应用 calls
+ * `setBlockLanguage` below — so it is excluded from this map's key the way 链接,
+ * 图片 and 表格 are excluded from the command map's, rather than entered here with
+ * nothing to run.
  *
  * The two moves are one arithmetic with a direction — 上移 drops the block at its
  * own index (before the previous block) and 下移 at its index plus two (after the
@@ -611,7 +617,7 @@ function copyBlockText(editor: Editor, pos: number, handlers: BlockOperationHand
  * caret happens to be.
  */
 const BLOCK_EXECUTORS: Record<
-  BlockOperationId,
+  ExecutedBlockOperationId,
   (editor: Editor, pos: number, handlers: BlockOperationHandlers) => void
 > = {
   "move-up": (editor, pos) => {
@@ -643,10 +649,37 @@ const BLOCK_EXECUTORS: Record<
   "clear-table": (editor, pos) => clearTableCells(editor, pos),
 };
 
+/**
+ * 代码语言's 应用: the named code block's language set to the field's answer, in
+ * one transaction (#237).
+ *
+ * `language` is `core/code-language.ts`'s `canonicalCodeLanguage` answer, not the
+ * raw field: its `null` for an empty or blank field is what **clears** the
+ * attribute, so the Markdown fence carries no info string and the HTML `code` no
+ * class rather than an empty one. The row only exists on a code block, but a
+ * position that has stopped naming one is guarded here too — the same second-line
+ * check the other block operations make.
+ *
+ * The history group is opened first for the reason the moves open one: a language
+ * set right after the code was typed would otherwise fold into the typing's undo
+ * step, and one 撤销 would take the code with it.
+ */
+export function setBlockLanguage(editor: Editor, pos: number, language: string | null): void {
+  const source = blockAt(editor.state.doc, pos);
+  if (source === null || source.node.type.name !== "codeBlock") return;
+
+  const { state, view } = editor;
+  const tr = state.tr;
+  closeHistory(tr);
+  tr.setNodeAttribute(pos, CODE_LANGUAGE_ATTRIBUTE, language);
+  view.dispatch(tr);
+  view.focus();
+}
+
 /** Run one block-menu operation on the block at `pos`. */
 export function runBlockOperation(
   editor: Editor,
-  id: BlockOperationId,
+  id: ExecutedBlockOperationId,
   pos: number,
   handlers: BlockOperationHandlers,
 ): void {

@@ -9,6 +9,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
@@ -16,7 +17,9 @@ import {
 } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 import {
   BLOCK_CONVERT_LABEL,
@@ -35,7 +38,14 @@ import {
   type BlockBand,
   type BlockHandlePlacement,
   type BlockOperationId,
+  type ExecutedBlockOperationId,
 } from "../core/block";
+import {
+  CODE_LANGUAGE_APPLY_LABEL,
+  CODE_LANGUAGE_LABEL,
+  canonicalCodeLanguage,
+  codeLanguageOf,
+} from "../core/code-language";
 import {
   conversionCommands,
   headingCommand,
@@ -52,6 +62,7 @@ import {
   moveBlockToBoundary,
   runBlockOperation,
   runCommandOnBlock,
+  setBlockLanguage,
   topLevelBlocks,
 } from "../editor/execute";
 import { useViewportReposition } from "../hooks/use-viewport-reposition/use-viewport-reposition";
@@ -86,13 +97,17 @@ import { SlashMenu, type SlashMenuHandle } from "../slash-menu/slash-menu";
  * returned.
  *
  * The menu is the command table's second surface for block types plus the block's
- * own actions (#236): 上移 / 下移 / 删除, 复制块 / 拷贝文字 / 清除格式, then a
- * hairline, then one 转换为 row (#235) where the block can become another, and
- * the row a node type adds — 下载图片 for an image, 清空表格内容 for a table. The
- * six actions and the two node rows are a second executor map keyed by
- * `BlockOperationId` because they act on the block the handle names rather than on
- * a document-wide selection; the conversion rows run the table's own commands,
- * moved into the named block first (`runCommandOnBlock`).
+ * own actions (#236, #237): 上移 / 下移 / 删除, 复制块 / 拷贝文字 / 清除格式, then
+ * a hairline, then one 转换为 row (#235) where the block can become another, and
+ * the rows a node type adds — 下载图片 for an image, 清空表格内容 for a table, and
+ * 代码语言 for a code block, which names the value in force and opens the
+ * one-field form (#237). The six actions and the two transactional node rows are
+ * a second executor map keyed by `ExecutedBlockOperationId` because they act on
+ * the block the handle names rather than on a document-wide selection; 代码语言 is
+ * excluded from it for the reason 链接, 图片 and 表格 are excluded from the command
+ * map's: pressing it opens an interface, so there is no transaction to run until
+ * 应用. The conversion rows run the table's own commands, moved into the named
+ * block first (`runCommandOnBlock`).
  *
  * A pointer drag is the same handle: a press that moves less than 4px is a click
  * that opens the menu, and a press that moves further is a drag. During the drag
@@ -146,6 +161,8 @@ interface MenuBlock {
   /** Whether the block holds words; 拷贝文字's disabled state depends on it. */
   readonly hasText: boolean;
   readonly index: number;
+  /** The code block's language for 代码语言's row, or `null`; every other node answers null. */
+  readonly language: string | null;
   /** The ProseMirror node name, which decides whether the plan draws 转换为. */
   readonly node: string;
   readonly pos: number;
@@ -303,7 +320,12 @@ export function BlockHandle({
   const convertMenu = useRef<HTMLDivElement | null>(null);
   /** Whether the next submenu close is a close *into* the parent menu. */
   const convertReturn = useRef(false);
+  /** The 代码语言 form's open state, its field, and whether 应用 committed it (#237). */
+  const [languageOpen, setLanguageOpen] = useState(false);
+  const [languageDraft, setLanguageDraft] = useState("");
+  const languageCommitted = useRef(false);
   const reasonId = useId();
+  const languageFieldId = useId();
 
   /*
    * The caret's block, through TipTap's selector: the component re-renders when
@@ -518,6 +540,7 @@ export function BlockHandle({
     openRef.current = next;
     convertReturn.current = false;
     setConvertOpen(false);
+    setLanguageOpen(false);
     if (next) setMenuBlock(snapshotMenuBlock(editor, blockPosRef.current));
     setOpen(next);
   };
@@ -673,20 +696,48 @@ export function BlockHandle({
   };
 
   /*
-   * The menu's two kinds of row, named for what they do rather than for the type of
-   * control they are: one runs a block operation (上移 / 下移 / 删除) through the
-   * block executor map, the other converts the block's type through the command
-   * table's own executor. Both act on the block the menu was opened for, and both
-   * close the menu — the submenu included, because a conversion applies to the
-   * same named block the parent was opened for; the flag tells the close that this
-   * was a commit, so the focus is left where the command put it rather than pulled
-   * back to the handle.
+   * A row that changes the document, named for what it does rather than for the
+   * type of control it is: one runs a block operation (上移 / 下移 / 删除, or a
+   * node's 下载图片 / 清空表格内容) through the block executor map, the other
+   * converts the block's type through the command table's own executor. Both act on
+   * the block the menu was opened for, and both close the menu — the submenu
+   * included, because a conversion applies to the same named block the parent was
+   * opened for; the flag tells the close that this was a commit, so the focus is
+   * left where the command put it rather than pulled back to the handle.
+   *
+   * 代码语言 is the third kind and does not come through here: its row opens the
+   * form whose 应用 is `applyLanguage` below.
    */
-  const applyBlockOperation = (id: BlockOperationId) => {
+  const applyBlockOperation = (id: ExecutedBlockOperationId) => {
     if (menuBlock === null) return;
 
     committed.current = true;
     runBlockOperation(editor, id, menuBlock.pos, { onClipboardResult });
+    showMenu(false);
+  };
+
+  /*
+   * 代码语言's 应用 (#237).
+   *
+   * The value written is `core/code-language.ts`'s `canonicalCodeLanguage` answer,
+   * not the raw field: trimmed, and `null` for an empty field — which is what
+   * clears the attribute, so the fence has no info string and the `code` no class.
+   * `setBlockLanguage` writes that answer, so the row, the node and both writers
+   * cannot drift.
+   *
+   * The commit closes both menus. `languageCommitted` keeps the form's close from
+   * handing the focus back to the row it opened from, because `setBlockLanguage` has
+   * already put it in the canvas; the root's `committed` does the same for the
+   * handle. A close that is not a commit — Escape, or a press outside — leaves
+   * Radix's own hand-back alone.
+   */
+  const applyLanguage = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (menuBlock === null) return;
+
+    languageCommitted.current = true;
+    committed.current = true;
+    setBlockLanguage(editor, menuBlock.pos, canonicalCodeLanguage(languageDraft));
     showMenu(false);
   };
 
@@ -741,6 +792,7 @@ export function BlockHandle({
           blockCount: menuBlock.childCount,
           hasText: menuBlock.hasText,
           index: menuBlock.index,
+          language: menuBlock.language,
           node: menuBlock.node,
         });
 
@@ -964,8 +1016,60 @@ export function BlockHandle({
                       }
 
                       /*
+                       * 代码语言 (#237): the node row that names a value. Its words are
+                       * `代码语言：<当前>`, and pressing it opens one label, one input
+                       * prefilled from that same value, and 应用 — the shape 替代文本
+                       * already has. The form is a second popover anchored to the row,
+                       * not a second row of the root menu: the row is what the plan
+                       * draws, and the field needs a surface of its own.
+                       *
+                       * The form's label and input share an accessible name through
+                       * `useId`, as 替代文本's do.
+                       */
+                      if (row.kind === "language") {
+                        return (
+                          <Popover
+                            key="code-language"
+                            onOpenChange={(next) => {
+                              if (next) {
+                                languageCommitted.current = false;
+                                setLanguageDraft(row.value ?? "");
+                              }
+                              setLanguageOpen(next);
+                            }}
+                            open={languageOpen}
+                          >
+                            <PopoverTrigger asChild>
+                              <Button
+                                className="touch-target h-11 w-full justify-start px-3 text-sm font-normal"
+                                role="menuitem"
+                                variant="ghost"
+                              >
+                                {row.label}
+                              </Button>
+                            </PopoverTrigger>
+                            <PopoverContent align="start" className="w-72 p-3">
+                              <form className="flex flex-col gap-3" onSubmit={applyLanguage}>
+                                <Label htmlFor={languageFieldId}>{CODE_LANGUAGE_LABEL}</Label>
+                                <Input
+                                  id={languageFieldId}
+                                  onChange={(event) => setLanguageDraft(event.target.value)}
+                                  value={languageDraft}
+                                />
+                                <div className="flex items-center justify-end">
+                                  <Button className="touch-target h-11" type="submit">
+                                    {CODE_LANGUAGE_APPLY_LABEL}
+                                  </Button>
+                                </div>
+                              </form>
+                            </PopoverContent>
+                          </Popover>
+                        );
+                      }
+
+                      /*
                        * 转换为 is a menu item that opens the second menu, not a
-                       * heading for the rows below it: the root keeps its four rows
+                       * heading for the rows below it: the root keeps its six actions
                        * at every width, and the twelve conversion rows live in their
                        * own named menu so the root does not become a scroll.
                        */
@@ -1056,6 +1160,7 @@ function snapshotMenuBlock(editor: Editor, pos: number): MenuBlock | null {
     childCount: blocks.length,
     hasText: blockText(found.node).trim() !== "",
     index,
+    language: codeLanguageOf(found.node),
     node: found.node.type.name,
     pos,
     type: blockTypeCommand(found.node),

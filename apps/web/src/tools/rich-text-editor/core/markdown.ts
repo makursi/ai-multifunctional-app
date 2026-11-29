@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/react";
 
+import { codeLanguageOf } from "./code-language";
 import { codeText, headingLevel } from "./document";
 
 /**
@@ -201,12 +202,16 @@ function renderInline(nodes: readonly JSONContent[] | undefined, atLineStart = f
 /**
  * A fenced code block, with its language when the document carries one.
  *
+ * The language is `core/code-language.ts`'s answer, so the word 代码语言 wrote, the
+ * word across a reload with the draft and the word this fence says are one value;
+ * a cleared language is no info string at all rather than a trailing space.
+ *
  * The fence is grown past any backtick run in the body so the block cannot close
  * itself early; a body without a final newline gets one, because the closing
  * fence has to start its own line.
  */
 function fencedCode(node: JSONContent): string {
-  const language = typeof node.attrs?.language === "string" ? node.attrs.language.trim() : "";
+  const language = codeLanguageOf(node) ?? "";
   const text = codeText(node);
   const runs = text.match(/`+/gu) ?? [];
   const fence = "`".repeat(Math.max(3, ...runs.map((run) => run.length + 1)));

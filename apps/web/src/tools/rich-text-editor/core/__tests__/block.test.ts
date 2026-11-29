@@ -62,10 +62,11 @@ describe("the block menu's words", () => {
     ]);
   });
 
-  it("puts the two node-specific rows on the node they belong to", () => {
+  it("puts the three node-specific rows on the node they belong to", () => {
     expect(BLOCK_NODE_ROWS).toEqual([
       { id: "download-image", label: "下载图片", node: "image" },
       { id: "clear-table", label: "清空表格内容", node: "table" },
+      { id: "code-language", label: "代码语言", node: "codeBlock" },
     ]);
   });
 
@@ -296,7 +297,7 @@ describe("placeBlockHandle", () => {
  * and their own row. A paragraph carries neither.
  */
 describe("blockMenuRows", () => {
-  const TARGET = { blockCount: 3, hasText: true, index: 1, node: "paragraph" };
+  const TARGET = { blockCount: 3, hasText: true, index: 1, language: null, node: "paragraph" };
 
   const OPERATIONS: readonly BlockMenuRow[] = [
     { disabled: false, id: "move-up", kind: "operation", label: "上移" },
@@ -341,7 +342,6 @@ describe("blockMenuRows", () => {
       "orderedList",
       "taskList",
       "blockquote",
-      "codeBlock",
     ]) {
       expect(blockMenuRows({ ...TARGET, node }).at(-1), node).toEqual({
         kind: "convert",
@@ -350,15 +350,57 @@ describe("blockMenuRows", () => {
     }
   });
 
-  it("adds neither node row to a paragraph or a heading", () => {
+  it("adds the language row to a code block, after 转换为", () => {
+    // #237: the code block was already in the conversion list, so its own row is a
+    // fourth row after the one 转换为 draws — not a replacement for it.
+    expect(blockMenuRows({ ...TARGET, node: "codeBlock" })).toEqual([
+      ...OPERATIONS,
+      { kind: "separator" },
+      { kind: "convert", label: BLOCK_CONVERT_LABEL },
+      { kind: "language", label: "代码语言：无", value: null },
+    ]);
+  });
+
+  it("names the language in force on that row", () => {
+    expect(blockMenuRows({ ...TARGET, language: "ts", node: "codeBlock" }).at(-1)).toEqual({
+      kind: "language",
+      label: "代码语言：ts",
+      value: "ts",
+    });
+  });
+
+  it("draws no language row for any node that is not a code block", () => {
+    for (const node of [
+      "paragraph",
+      "heading",
+      "image",
+      "table",
+      "horizontalRule",
+      "bulletList",
+      "orderedList",
+      "taskList",
+      "blockquote",
+    ]) {
+      const rows = blockMenuRows({ ...TARGET, language: "ts", node });
+
+      expect(
+        rows.some((row) => row.kind === "language"),
+        node,
+      ).toBe(false);
+    }
+  });
+
+  it("adds no node row to a paragraph or a heading", () => {
     for (const node of ["paragraph", "heading"]) {
       const ids: string[] = [];
       for (const row of blockMenuRows({ ...TARGET, node })) {
         if (row.kind === "operation") ids.push(row.id);
+        if (row.kind === "language") ids.push("code-language");
       }
 
       expect(ids, node).not.toContain("download-image");
       expect(ids, node).not.toContain("clear-table");
+      expect(ids, node).not.toContain("code-language");
     }
   });
 

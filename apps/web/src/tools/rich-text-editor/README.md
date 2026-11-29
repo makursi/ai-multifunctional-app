@@ -112,6 +112,20 @@ function takes the rail's height as an input and clamps the pair inside the view
 the 856px crossing and the canvas's 52px inset do not move, because the rail is
 vertical.
 
+This slice (#237) gives a code block's language an entry in the interface. The
+document has carried `language` since the exports landed, and both readers and both
+writers already handled it, but a block typed on the canvas could never gain one.
+With the handle on a code block, 块操作 carries `代码语言：<当前>` — `代码语言：无`
+when there is none — and pressing it opens one label, one input prefilled from the
+node's own attribute, and 应用. The value is trimmed, and the empty field clears the
+attribute: the Markdown fence carries no info string and the HTML `code` carries no
+`class`, rather than an empty one. It is document content, so the draft keeps it, a
+reload brings it back, and both exports carry it in the form they already had — the
+fence's info string and `class="language-…"`. There is no list of languages, no
+language detector and no highlighting: GFM's fence info string is free text, the
+canvas draws code as plain text, and one rule in `core/code-language.ts` is what the
+row, the node's attribute and both writers read. The format of neither file changed.
+
 This slice (#208) adds the three ways to write without leaving the keyboard. Typing
 `/` at the start of a paragraph opens a menu of the block commands; typing after the
 slash filters it, the arrow keys move the choice, Enter applies it and Escape closes
@@ -212,9 +226,9 @@ link-control/link-control.tsx            the link action's trigger, field, 应�
 image-insert/image-insert.tsx            插入图片: the button and the hidden file input it opens
 image-panel/image-panel.tsx              the panel an image gets while selected: 替换, 替代文本, 删除, and the four width presets
 table-control/table-control.tsx          the 表格 button: the grid picker outside a table, the contextual row/column menu inside one
-block-handle/block-handle.tsx            the rail: 在上方插入 and 块手柄, the 块操作 menu with its actions and 转换为 submenu, the insert menu, the pointer drag, the drop line
+block-handle/block-handle.tsx            the rail: 在上方插入 and 块手柄, the 块操作 menu with its actions, 转换为 submenu and 代码语言 form, the insert menu, the pointer drag, the drop line
 align-control/align-control.tsx          对齐: the one trigger, the three rows, and the value in force
-editor/execute.ts                        what each command does: one executor for all four surfaces, the table's seven, and the block's eight operations
+editor/execute.ts                        what each command does: one executor for all four surfaces, the table's seven, and the block's eight transactional operations plus 代码语言's setBlockLanguage
 editor/download.ts                       the one blob-and-anchor download: the two exports and 下载图片's own bytes
 editor/align-extension.ts                TextAlign configured for the two node types and three values, with its four key bindings removed
 editor/block-drag.ts                     the decoration that dims the block a drag is moving
@@ -225,7 +239,8 @@ hooks/use-selected-image/…               the image the selection is on, as the
 hooks/use-viewport-reposition/…          the one-per-frame redraw a fixed-position row needs on scroll and resize
 core/commands.ts                         the one command table, its filters, the slash menu's subset and the conversion predicate
 core/align.ts                            alignment's model: the two node types, the three values, and the one canonical HTML form both directions share
-core/block.ts                            the block handle's rules: its words, the row plan with the six operations and the node rows, the rail's height, the 44px and 4px constants, the two homes' placement, and the drop arithmetic
+core/block.ts                            the block handle's rules: its words, the row plan with the six operations and the node rows (下载图片, 清空表格内容, 代码语言), the rail's height, the 44px and 4px constants, the two homes' placement, and the drop arithmetic
+core/code-language.ts                    a code block's language: the field's one rule, the row's words and the value both writers read
 core/table.ts                            the table's rules: the grid's extent, the one-click default, and the seven actions' words
 core/image-panel.ts                      the panel's rules: the four presets, the four controls' words, and where the bar sits
 core/admission.ts                        what an image may be: the sniffed type, the two per-file limits, the count and the total, and what a replacement is measured against
@@ -247,6 +262,7 @@ core/__tests__/admission.test.ts         the image rules: each sniff, each limit
 core/__tests__/table.test.ts             the table's rules: the grid, the default size, the seven actions
 core/__tests__/image-panel.test.ts       the panel's rules: the four presets, its words, and where the bar goes
 core/__tests__/block.test.ts             the block handle's rules: the menu's words, the row plan per node type, the rail's placement, the drop boundary and move
+core/__tests__/code-language.test.ts     the language field's rule, the row's words, and the form both writers read
 core/__tests__/save.test.ts              the state machine's transitions in Vitest
 core/__tests__/copy.test.ts              the save status's wording, the menus' and the disabled reasons' words, and the punctuation in Vitest
 core/__tests__/draft.test.ts             the stored record's guard in Vitest
@@ -325,7 +341,10 @@ one.
    复制块 / 拷贝文字 / 清除格式, a hairline, 转换为 — a second menu holding the
    constructs a block can become (正文, 标题 1–6, the three lists, 引用, 代码块), from
    the command table's own predicate and in its order — and, where the node adds one,
-   下载图片 on an image or 清空表格内容 on a table. The actions run the block's own
+   下载图片 on an image, 清空表格内容 on a table, or 代码语言 on a code block. 代码语言
+   names the language in force (代码语言：无 when there is none) and opens one field
+   prefilled from the node's attribute; 应用 writes the trimmed value and an empty
+   field clears it. The actions run the block's own
    executor map on the block the handle names, and the conversion rows run the
    table's block commands there. 复制块 puts an identical copy after the original and
    one 撤销 removes it; 拷贝文字 writes the block's words to the clipboard, says so on
@@ -419,7 +438,10 @@ rather than that plugin's element. #229 added no dependency either: the drag is 
 Tool's own pointer handling, the dimmed source is a `Plugin` from `@tiptap/pm` (already
 a dependency), and `@tiptap/extension-drag-handle` was **rejected** by the spec because
 it would put a collaboration stack into an editor that has none. #230 adds the two
-TipTap packages above, at the tree's `^3.35.0` line, and nothing else.
+TipTap packages above, at the tree's `^3.35.0` line, and nothing else. #237 adds no
+dependency either: the language is one node attribute the extension already had, and
+the field is the component layer's own `Input` and `Label`; neither writer's format
+nor either reader changed.
 
 ## What CI covers, and what is still yours
 
@@ -486,6 +508,14 @@ browser and covers the items marked **▣**:
   the slash menu. Escape closes it, the focus returns to the button, and the
   document's blocks, types and words are exactly what they were — no `/`, no empty
   paragraph.
+- ▣ 代码语言 appears only when the handle names a code block: the row reads the
+  node's own attribute (代码语言：无 when there is none, 代码语言：ts after the field),
+  opens one label, one input prefilled from that value and one 应用, and the
+  trimmed value survives a reload with the draft and is carried by both exports —
+  the Markdown fence's info string and the HTML `class="language-ts"`; the HTML
+  file imports back with the language on the same block. An empty field clears it,
+  so the fence has no info string and the `code` no class. A paragraph and an image
+  carry no 代码语言 row.
 - ▣ 转换为 opens a second `role="menu"` named 转换为 with the twelve conversion
   commands in the table's order (正文, 标题 1–6, the three lists, 引用, 代码块); each
   row is pressed at its coordinates and the block the handle names becomes that
@@ -583,8 +613,9 @@ and the 800ms constant. The copy: the four save sentences, the retry label, the 
 disabled history reasons, the three disabled block reasons, the clipboard refusal,
 the menus' sentences and the banned punctuation. The block handle: the menu's six
 operations and its three names (块手柄, 块操作, 转换为), the row plan for a paragraph,
-an image, a table and a rule — six operations, the hairline and 转换为 only where the
-block can become another, the node row each type carries, and the three end rows'
+an image, a table, a rule and a code block — six operations, the hairline and 转换为
+only where the block can become another, the node row each type carries (including
+代码语言's value-in-force words), and the three end rows'
 disabled state (上移, 下移 and 拷贝文字 with no words) — the 4px drag threshold, the
 44px control and the 92px rail (two controls and their 4px gap), the drop boundary at
 each block's
@@ -593,7 +624,11 @@ source is taken out (including the case where removing it shifts the target), th
 block under a pointer, the drop line's y, the two homes and their 856px crossing, and
 the placement at 390, 768, 856 and 1440px with the rail's height as its fourth input,
 the pair clamped together at either viewport edge, and the text measure it must not
-reach. The
+reach. The code block's language: the submitted field's one rule — a trimmed value,
+and the empty or non-string value clearing the attribute — the row's words
+(代码语言：<当前> and 代码语言：无), the node attribute both writers read, and that
+both writers carry the trimmed value and write neither an info string nor a `class`
+once it is cleared. The
 record: the schema version, the timestamp and the ProseMirror document, with malformed
 values refused. The Markdown writer: headings, both kinds of list and their nesting,
 task items and their checked state, quotes, fenced code with its language and backtick
@@ -739,6 +774,14 @@ here re-runs it.
       handle names and the draft records h1, h2, paragraph, paragraph, and Escape
       closes it with the focus back on the button and the document unchanged — no
       `/`, no empty paragraph.
+- [ ] **▣** 代码语言 appears only on a code block: the row reads 代码语言：无 before
+      the field and 代码语言：ts after it, the field opens prefilled from the node,
+      and 应用 writes the trimmed value to the draft and both exports — the
+      Markdown fence's info string and the HTML `class="language-ts"` — and the
+      HTML file imports back with the language on the same block.
+- [ ] **▣** Submitting an empty 代码语言 field clears the language: the row reads
+      代码语言：无 and neither export carries one (no info string, no `class`, not
+      `class=""`); a paragraph and an image offer no 代码语言 row.
 - [ ] **▣** 转换为 opens a second menu named 转换为 with the twelve conversion
       commands in the table's order (正文, 标题 1–6, 项目符号列表, 编号列表, 任务列表,
       引用, 代码块); each row is pressed at its coordinates and turns the block the
@@ -875,7 +918,9 @@ here re-runs it.
       opens a menu, the second menu as 转换为 with its twelve rows, and the disabled
       上移 / 下移 / 拷贝文字 rows with the sentence that says why; Escape in the
       submenu returns the reader to 转换为 before it closes 块操作, and 在上方插入's
-      menu is announced as 插入内容 with the same fifteen rows as `/`.
+      menu is announced as 插入内容 with the same fifteen rows as `/`. On a code
+      block the 代码语言 row is announced with the language in force (代码语言：无
+      or 代码语言：ts), and its form's label names the input and the submit is 应用.
 - [ ] The rail reads as one pair: at a wide window both buttons sit in the page
       gutter beside the canvas, and at 390px they sit in the canvas's 52px inset with
       the text measure narrowed rather than covered. A person checks the crossing at
@@ -894,6 +939,9 @@ here re-runs it.
       narrow window, where the card may scroll its last rows into view. The rail's
       two buttons read as one column in both schemes, and 在上方插入's 插入内容 menu
       reads as the same card the slash menu draws.
+- [ ] The 代码语言 form in both colour schemes: the row that names the value, its
+      label, the prefilled input and 应用 read as one surface with the 块操作 card,
+      and 代码语言：无 reads as a value rather than as a missing control.
 - [ ] Tab reaches the toolbar controls in order, Enter or Space presses a toggle,
       the block menu and the file menu open and close with the keyboard, and Escape
       closes the link popover.

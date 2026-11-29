@@ -774,6 +774,37 @@ export async function pressBlockMenuItem(page: Page, name: string): Promise<void
 }
 
 /**
+ * 代码语言's row inside 块操作 (#237).
+ *
+ * Its accessible name carries the value in force — `代码语言：ts`, or 代码语言：无
+ * for a block with none — so the prefix is the stable part. A case that asserts the
+ * words spells them out and uses `blockMenuItem`; one that only needs the field
+ * finds the row here.
+ */
+export function codeLanguageRow(page: Page): Locator {
+  return blockMenu(page).getByRole("menuitem", { name: /^代码语言：/ });
+}
+
+/** The one-field form's input, named by the label beside it. */
+export function codeLanguageField(page: Page): Locator {
+  return page.getByRole("textbox", { name: "代码语言" });
+}
+
+/**
+ * Open 块操作 and press 代码语言's row, both at their coordinates.
+ *
+ * The form is a second popover anchored to that row, the shape 替代文本 already has:
+ * the caller fills its one field and presses 应用. Both presses go through `pressAt`
+ * because the row is a transient surface the hit-area Instrument deliberately does
+ * not declare, and a row that looks right and is dead to the pointer is the failure
+ * this gate exists to catch.
+ */
+export async function openCodeLanguageForm(page: Page): Promise<void> {
+  await pressAt(page, blockHandle(page));
+  await pressAt(page, codeLanguageRow(page));
+}
+
+/**
  * 在上方插入: the rail's second control (#236).
  *
  * It is a real button like the handle, its name says where the construct lands,

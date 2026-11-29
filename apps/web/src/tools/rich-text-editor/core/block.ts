@@ -23,17 +23,21 @@
  * operations rather than command-table rows for the reason the three moves are:
  * they act on the block the handle names, not on a document-wide selection, and
  * the toolbar never renders them. `BLOCK_NODE_ROWS` is the one place the
- * node-specific rows are listed, so slice 4's 代码语言 is one entry.
+ * node-specific rows are listed, so #237's 代码语言 is one entry, and its words
+ * carry the value in force (`core/code-language.ts`).
  *
  * The block operations are deliberately **not** rows of the command table. They
  * act on the block a handle names rather than on the document-wide selection the
  * toolbar's commands act on, and the toolbar never renders them. `BlockOperationId`
- * is the union `editor/execute.ts`'s second executor map is keyed by, the shape
- * `TableOperationId` and `TABLE_EXECUTORS` already establish; the conversion rows
- * the menu also carries are the command table's own filter, not a second list of
- * block types.
+ * is the union `editor/execute.ts`'s second executor map is keyed by — except
+ * 代码语言, which opens a one-field form rather than running a transaction and is
+ * excluded from that map's key the way 链接, 图片 and 表格 are excluded from the
+ * command map's. The shape `TableOperationId` and `TABLE_EXECUTORS` already
+ * establish; the conversion rows the menu also carries are the command table's own
+ * filter, not a second list of block types.
  */
 
+import { CODE_LANGUAGE_LABEL, codeLanguageRowLabel } from "./code-language";
 import { conversionCommands } from "./commands";
 
 /** The handle's accessible name: a button that names the block it acts on. */
@@ -84,15 +88,16 @@ export const BLOCK_RAIL_GAP = 4;
 export const BLOCK_RAIL_HEIGHT = BLOCK_HANDLE_SIZE * 2 + BLOCK_RAIL_GAP;
 
 /**
- * The operations the menu offers before its hairline, in the order it draws them.
+ * The operations the menu offers before its hairline, and the ones a node adds.
  *
- * The ids are the keys of `editor/execute.ts`'s block executor map, so a row
- * cannot be added without an action: `Record<BlockOperationId, ...>` fails the
- * build. 删除 is last of the moves because it ends the block's existence rather
- * than moving it; the three #236 actions follow in the template's order —
+ * The six actions are the keys of `editor/execute.ts`'s block executor map, so a
+ * row cannot be added without an action: `Record<ExecutedBlockOperationId, ...>`
+ * fails the build. 删除 is last of the moves because it ends the block's existence
+ * rather than moving it; the three #236 actions follow in the template's order —
  * 复制块 (duplicate), 拷贝文字 (copy the words) and 清除格式 (reset the
  * formatting) — because they are the block's own actions rather than edits to its
- * position.
+ * position. A node's 代码语言 row is in the union too, but the map leaves it out:
+ * that row opens a form (see `ExecutedBlockOperationId`).
  */
 export type BlockOperationId =
   | "move-up"
@@ -105,14 +110,26 @@ export type BlockOperationId =
 
 /**
  * The per-node operations: the rows that appear only for the node the handle
- * names (#236).
+ * names (#236, #237).
  *
- * `download-image` prints the bytes the document already holds and `clear-table`
- * empties a table's cells; both are block operations like the moves, because they
- * act on the named block. Slice 4's 代码语言 is the third entry this union and
- * `BLOCK_NODE_ROWS` gain, and nothing else about the plan changes for it.
+ * `download-image` prints the bytes the document already holds, `clear-table`
+ * empties a table's cells, and `code-language` opens the one-field form that sets
+ * a code block's language; all three are block operations like the moves, because
+ * they act on the named block. Only the first two change the document when the row
+ * is pressed; 代码语言's row opens an interface, which is why `ExecutedBlockOperationId`
+ * leaves it out of the executor map.
  */
-export type BlockNodeOperationId = "download-image" | "clear-table";
+export type BlockNodeOperationId = "download-image" | "clear-table" | "code-language";
+
+/**
+ * The block operations whose press runs a transaction in `editor/execute.ts`.
+ *
+ * Every id but 代码语言: that row opens a one-field form, so pressing it cannot run
+ * an executor. The split is the one the command table already makes — 链接, 图片
+ * and 表格 are an interface rather than a chain — and `setBlockLanguage` is what the
+ * form's 应用 calls.
+ */
+export type ExecutedBlockOperationId = Exclude<BlockOperationId, "code-language">;
 
 /** The six operations every block's menu offers. */
 export type BlockMenuOperationId = Exclude<BlockOperationId, BlockNodeOperationId>;
@@ -169,6 +186,12 @@ export interface BlockNodeRowSpec {
 export const BLOCK_NODE_ROWS: readonly BlockNodeRowSpec[] = [
   { id: "download-image", label: "下载图片", node: "image" },
   { id: "clear-table", label: "清空表格内容", node: "table" },
+  /*
+   * 代码语言's row names the value in force, so the plan draws it with
+   * `codeLanguageRowLabel` rather than with this label; the label here is the
+   * field's own name, which the form's `<label>` shares through the same constant.
+   */
+  { id: "code-language", label: CODE_LANGUAGE_LABEL, node: "codeBlock" },
 ];
 
 /** The conversion row's words, and the accessible name of the menu it opens. */
@@ -199,16 +222,28 @@ function convertible(node: string): boolean {
  * The three operations carry their own disabled state because the ends of the
  * document are the plan's fact rather than the component's: the row's `title` and
  * `aria-describedby` sentence come from `core/copy.ts`, keyed by the two ends.
+ *
+ * 代码语言 is a fourth kind rather than an operation: pressing it changes no
+ * document — it opens the one-field form — so calling it an operation would give
+ * the executor map an entry with nothing to run. Its label is the current value and
+ * its `value` is what the form is prefilled with, both read from the named block.
  */
 export type BlockMenuRow =
   | {
       readonly disabled: boolean;
-      readonly id: BlockOperationId;
+      readonly id: ExecutedBlockOperationId;
       readonly kind: "operation";
       readonly label: string;
     }
   | { readonly kind: "separator" }
-  | { readonly kind: "convert"; readonly label: string };
+  | { readonly kind: "convert"; readonly label: string }
+  | {
+      readonly kind: "language";
+      /** `代码语言：<当前>`, or 代码语言：无 when the block carries none. */
+      readonly label: string;
+      /** The named block's own language, or `null`; the form opens prefilled with it. */
+      readonly value: string | null;
+    };
 
 /** The block the menu is open for: where it sits in the document, and what it is. */
 export interface BlockMenuTarget {
@@ -218,6 +253,13 @@ export interface BlockMenuTarget {
   readonly hasText: boolean;
   /** This block's index among them. */
   readonly index: number;
+  /**
+   * The language the named node carries, for 代码语言's row.
+   *
+   * `null` for every node that is not a code block and for a code block with no
+   * language; the row plan only reads it on the node row that names it.
+   */
+  readonly language: string | null;
   /** The block's ProseMirror node name, for the rows its type adds or withholds. */
   readonly node: string;
 }
@@ -232,19 +274,22 @@ function disabledOperation(id: BlockOperationId, target: BlockMenuTarget): boole
 }
 
 /**
- * The rows 块操作 draws for one block, in order (#235, #236).
+ * The rows 块操作 draws for one block, in order (#235, #236, #237).
  *
  * The six operations come first, each disabled by its own fact; then, when the
  * named block has a tail at all — a conversion it can become or a row its node
  * type adds — a hairline; then 转换为 when a command replaces its construct; then
- * the node's own rows (下载图片 on an image, 清空表格内容 on a table). The
- * hairline is drawn only when something follows it, because a line with nothing
- * after it is a line drawn for no reason: a horizontal rule, which can neither be
- * converted nor has a row of its own, ends the menu at the six operations.
+ * the node's own rows (下载图片 on an image, 清空表格内容 on a table, 代码语言 on a
+ * code block). The hairline is drawn only when something follows it, because a
+ * line with nothing after it is a line drawn for no reason: a horizontal rule,
+ * which can neither be converted nor has a row of its own, ends the menu at the six
+ * operations.
  *
- * The conversion submenu's twelve rows are `conversionCommands()`, not this
- * function's business: the plan says *that* there is a submenu, the command table
- * says what is in it.
+ * 代码语言 is the one node row that names a value rather than an action, so it is
+ * drawn with the language in force and carries that value for its form to open
+ * prefilled. The conversion submenu's twelve rows are `conversionCommands()`, not
+ * this function's business: the plan says *that* there is a submenu, the command
+ * table says what is in it.
  */
 export function blockMenuRows(target: BlockMenuTarget): readonly BlockMenuRow[] {
   const rows: BlockMenuRow[] = BLOCK_OPERATIONS.map((operation) => ({
@@ -253,14 +298,22 @@ export function blockMenuRows(target: BlockMenuTarget): readonly BlockMenuRow[] 
     kind: "operation",
     label: operation.label,
   }));
-  const nodeRows: BlockMenuRow[] = BLOCK_NODE_ROWS.filter((row) => row.node === target.node).map(
-    (row) => ({
-      disabled: false,
-      id: row.id,
-      kind: "operation",
-      label: row.label,
-    }),
-  );
+  const nodeRows: BlockMenuRow[] = [];
+
+  for (const row of BLOCK_NODE_ROWS) {
+    if (row.node !== target.node) continue;
+
+    if (row.id === "code-language") {
+      nodeRows.push({
+        kind: "language",
+        label: codeLanguageRowLabel(target.language),
+        value: target.language,
+      });
+      continue;
+    }
+
+    nodeRows.push({ disabled: false, id: row.id, kind: "operation", label: row.label });
+  }
 
   if (!convertible(target.node) && nodeRows.length === 0) return rows;
 

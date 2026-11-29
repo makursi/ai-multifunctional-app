@@ -22,6 +22,8 @@ import {
   bodyParagraph,
   canvas,
   clearDocument,
+  codeLanguageField,
+  codeLanguageRow,
   deleteImage,
   documentBlocks,
   downloadFromFileMenu,
@@ -46,6 +48,7 @@ import {
   open,
   openAltPopover,
   openBlockConvertMenu,
+  openCodeLanguageForm,
   openInsertAboveMenu,
   oversizedPng,
   paintedPlaceholder,
@@ -86,7 +89,8 @@ import {
  * (#211), the images and tables that travel with the document (#216, #217), the
  * two formats that carry them (#219), the same two formats read back (#220), the
  * block handle and its menu (#229), the sixth mark with block alignment
- * (#230), and the block's own actions with the rail's insert button (#236).
+ * (#230), the block's own actions with the rail's insert button (#236), and a code
+ * block's language (#237).
  *
  * What this holds is the document's *external* behaviour: the two sentences an
  * empty document paints, the text a visitor typed read back out of the browser,
@@ -2515,6 +2519,170 @@ test.describe("the block menu's actions and 在上方插入 (#236)", () => {
       "no block was inserted and none was retyped",
     ).toEqual(types);
     expect(await editor(page).textContent(), "no stray slash was written").not.toContain("/");
+  });
+});
+
+/**
+ * Put the pointer in the code block's upper half.
+ *
+ * `hover()` aims at an element's centre, and the handle names a block by the
+ * midpoints the drop boundary uses: the centre of a one-line `pre`, measured with
+ * its padding, can fall a pixel below the block's own midpoint and name the empty
+ * paragraph after it. The upper edge is unambiguously this block.
+ */
+async function hoverCodeBlock(page: Page): Promise<void> {
+  await canvas(page)
+    .locator("pre")
+    .hover({ position: { x: 8, y: 4 } });
+}
+
+/**
+ * A code block's language (#237).
+ *
+ * The document has carried `language` since the export slice: both writers write it
+ * — the Markdown fence's info string and the HTML `class="language-…"` — and both
+ * readers read it, but a block typed on the canvas could never gain one. 代码语言 is
+ * the row that adds the surface: one label, one input prefilled from the node's own
+ * attribute, one 应用, and the empty string as the legal "no language". No list of
+ * languages, no detector and no highlighting, and neither writer's format changes.
+ *
+ * The row names the value in force (`代码语言：ts`, or 代码语言：无), so the gate reads
+ * its words before the field and after the round trip. Every press is at a
+ * coordinate, as the rest of the page's controls are; the field is focused by a
+ * press too, because setting a language is a pointer gesture before it is a form.
+ */
+test.describe("a code block's language (#237)", () => {
+  test("代码语言 sets a language both exports carry, and the HTML imports again", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInTitle(page, "代码语言");
+    await writeInBody(page, "const answer = 42;");
+
+    // A paragraph's menu carries no language row. Converting the paragraph is what
+    // adds it, and the plan decides that from the node the handle names.
+    await bodyParagraph(page).hover();
+    await pressAt(page, blockHandle(page));
+    await expect(codeLanguageRow(page)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(blockHandle(page)).toBeFocused();
+
+    await pressAt(page, toolbarControl(page, "代码块"));
+    await expect(canvas(page).locator("pre code")).toHaveText("const answer = 42;");
+
+    // The row reads the node's own attribute; a block typed on the canvas has none.
+    await pressAt(page, blockHandle(page));
+    await expect(codeLanguageRow(page)).toHaveText("代码语言：无");
+
+    // The field opens prefilled from that value — empty here because there is none
+    // — and 应用 is pressed where it is drawn.
+    await pressAt(page, codeLanguageRow(page));
+    await expect(codeLanguageField(page)).toHaveValue("");
+    await pressAt(page, codeLanguageField(page));
+    await page.keyboard.type("  ts  ");
+    await pressAt(page, page.getByRole("button", { name: "应用", exact: true }));
+
+    // The value is document content, stored trimmed: the field's surrounding space
+    // is not part of the language.
+    await expect(saveStatus(page)).toHaveText("未保存");
+    await expect(saveStatus(page)).toHaveText("已保存到本机");
+    expect(JSON.stringify((await storedDraft(page))?.document)).toContain('"language":"ts"');
+
+    // 应用 closes the form and the menu it was opened from: the commit is done.
+    await expect(codeLanguageField(page)).toHaveCount(0);
+    await expect(blockMenu(page)).toHaveCount(0);
+
+    // A reload keeps it and the row names it, because the draft is the document.
+    await page.reload();
+    await expect(canvas(page).locator("pre code")).toHaveText("const answer = 42;");
+    await hoverCodeBlock(page);
+    await pressAt(page, blockHandle(page));
+    await expect(codeLanguageRow(page)).toHaveText("代码语言：ts");
+    await page.keyboard.press("Escape");
+    await expect(blockHandle(page)).toBeFocused();
+
+    // Both writers carry it, each in the form it already had: the fence's info
+    // string and the `language-…` class.
+    const markdown = await readDownload(await downloadFromFileMenu(page, "导出 Markdown"));
+    expect(markdown).toContain("```ts\nconst answer = 42;\n```");
+
+    const standalone = await readDownload(await downloadFromFileMenu(page, "导出 HTML"));
+    expect(standalone).toContain('<pre><code class="language-ts">const answer = 42;</code></pre>');
+
+    // The HTML file imports back with the language on the same block, through the
+    // sanitiser the import slice already wrote.
+    await clearDocument(page);
+    await importFromFileMenu(page, fileOf("代码语言.html", "text/html", standalone));
+    await expect(canvas(page).locator("pre code")).toHaveText("const answer = 42;");
+    await hoverCodeBlock(page);
+    await pressAt(page, blockHandle(page));
+    await expect(codeLanguageRow(page)).toHaveText("代码语言：ts");
+  });
+
+  test("an empty field clears the language, and neither export carries one", async ({ page }) => {
+    await open(page);
+    await writeInTitle(page, "清空语言");
+    await writeInBody(page, "const answer = 42;");
+    await pressAt(page, toolbarControl(page, "代码块"));
+    await expect(canvas(page).locator("pre code")).toHaveText("const answer = 42;");
+
+    // Set one through the row first, so 应用 has something to remove.
+    await openCodeLanguageForm(page);
+    await codeLanguageField(page).fill("ts");
+    await pressAt(page, page.getByRole("button", { name: "应用", exact: true }));
+    await expect(saveStatus(page)).toHaveText("未保存");
+    await expect(saveStatus(page)).toHaveText("已保存到本机");
+
+    // Reopening is an edit, not a reset: the field holds what the node says now.
+    await openCodeLanguageForm(page);
+    await expect(codeLanguageField(page)).toHaveValue("ts");
+    await codeLanguageField(page).fill("");
+    await pressAt(page, page.getByRole("button", { name: "应用", exact: true }));
+    await expect(saveStatus(page)).toHaveText("未保存");
+    await expect(saveStatus(page)).toHaveText("已保存到本机");
+
+    // The empty submit closed the form and the menu, as the filled one does.
+    await expect(codeLanguageField(page)).toHaveCount(0);
+    await expect(blockMenu(page)).toHaveCount(0);
+
+    // The cleared attribute is absent rather than empty: the fence has no info
+    // string and the code element no class, not `class=""` and not ` ``` `.
+    await page.reload();
+    await expect(canvas(page).locator("pre code")).toHaveText("const answer = 42;");
+    await hoverCodeBlock(page);
+    await pressAt(page, blockHandle(page));
+    await expect(codeLanguageRow(page)).toHaveText("代码语言：无");
+    await page.keyboard.press("Escape");
+    await expect(blockHandle(page)).toBeFocused();
+
+    const markdown = await readDownload(await downloadFromFileMenu(page, "导出 Markdown"));
+    expect(markdown).toContain("```\nconst answer = 42;\n```");
+    expect(markdown).not.toContain("```ts");
+    expect(markdown).not.toContain("``` ");
+
+    const standalone = await readDownload(await downloadFromFileMenu(page, "导出 HTML"));
+    expect(standalone).toContain("<pre><code>const answer = 42;</code></pre>");
+    expect(standalone).not.toContain('class="language-');
+  });
+
+  test("代码语言 is absent on the nodes that are not code blocks", async ({ page }) => {
+    await open(page);
+    await writeInTitle(page, "没有语言");
+    await writeInBody(page, "一段正文。");
+
+    await bodyParagraph(page).hover();
+    await pressAt(page, blockHandle(page));
+    await expect(blockMenu(page)).toBeVisible();
+    await expect(codeLanguageRow(page)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(blockHandle(page)).toBeFocused();
+
+    // An image carries the row its own type adds, and not this one.
+    await insertImageFromToolbar(page, pngFile("照片.png"));
+    await imagesInCanvas(page).first().hover();
+    await pressAt(page, blockHandle(page));
+    await expect(blockMenuItem(page, "下载图片")).toBeVisible();
+    await expect(codeLanguageRow(page)).toHaveCount(0);
   });
 });
 
