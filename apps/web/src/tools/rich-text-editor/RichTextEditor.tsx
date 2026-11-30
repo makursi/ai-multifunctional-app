@@ -29,7 +29,8 @@ import {
 import { useDraft } from "./hooks/use-draft/use-draft";
 import type { ImageOpenRequest } from "./image-insert/image-insert";
 import { ImagePanel } from "./image-panel/image-panel";
-import { SelectionToolbar } from "./selection-toolbar/selection-toolbar";
+import { PinnedRow } from "./pinned-row/pinned-row";
+import { SelectionToolbar, type LinkRequest } from "./selection-toolbar/selection-toolbar";
 import { SlashMenuExtension } from "./slash-menu/slash-menu-extension";
 import { EditorToolbar } from "./toolbar/toolbar";
 
@@ -180,8 +181,10 @@ function handleCanvasDragOver(event: DragEvent<HTMLDivElement>) {
  * missing or broken record is just the empty document.
  *
  * The toolbar's own placeholder is the height the toolbar will have, so the canvas
- * does not jump when the editor arrives: the row is 44px of controls plus two 4px
- * paddings, and the placeholder is that box and nothing else.
+ * does not jump when the editor arrives: the row is 44px of controls, 3px of the
+ * middle region's padding above and below, 4px of the card's padding above and
+ * below, and the card's two 1px hairlines — 60px, which is the placeholder's box and
+ * nothing else.
  */
 export function RichTextEditor() {
   const draft = useDraft();
@@ -233,15 +236,23 @@ function EditorSurface({
   onClear,
 }: EditorSurfaceProps) {
   /*
-   * The link action's keyboard request (#207).
+   * The link action's keyboard request (#207, re-wired by #251).
    *
    * The address field is React's (`link-control/link-control.tsx`), so TipTap's
    * keymap cannot open it: a shortcut that only ran a chain would have nowhere to put
    * the address. `handleKeyDown` is the seam that sees the key before the keymap and
    * can hand the request to React; the counter is what makes a second `Mod-K` a
    * second open rather than a no-op.
+   *
+   * The counter is consumed by the selection toolbar, which is where the link
+   * control now lives: #251 removed the row's formatting commands, and the floating
+   * toolbar draws the same control, so the writing surface keeps the counter and the
+   * row receives it. The counter is bumped whether or not a selection exists, because
+   * `Mod-K` at a caret is a request too (#253's review of #251): the row mounts in its
+   * link-only state anchored at the caret's rectangle, so a caret inside a link can
+   * edit that address without selecting its words first.
    */
-  const [linkRequest, setLinkRequest] = useState(0);
+  const [linkRequest, setLinkRequest] = useState<LinkRequest>({ atCaret: false, count: 0 });
 
   /*
    * 插入图片 (#216, #242).
@@ -289,6 +300,14 @@ function EditorSurface({
    * effect catches up.
    */
   const canvas = useRef<HTMLDivElement | null>(null);
+  /*
+   * The pinned row's wrapper (#252), which is the one element the three fixed
+   * surfaces read their usable top from, and which reserves the caret's own scroll
+   * padding while it is mounted. It is a ref rather than a `data-slot`: the
+   * fingerprint's anchor is the card inside, and a second anchor would be a name the
+   * instrument does not declare.
+   */
+  const pinnedRow = useRef<HTMLDivElement | null>(null);
   const [inset, setInset] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -492,12 +511,16 @@ function EditorSurface({
        * above. This is that key. It runs before the keymap so the `k` never reaches
        * the document.
        */
-      handleKeyDown: (_view, event) => {
+      handleKeyDown: (view, event) => {
         if (!(event.metaKey || event.ctrlKey) || event.altKey) return false;
         if (event.key.toLowerCase() !== "k") return false;
 
         event.preventDefault();
-        setLinkRequest((count) => count + 1);
+        // The press is the only moment the selection's emptiness is the request's
+        // own fact (#253): the row reads it from here rather than guessing later
+        // whether the caret it is drawn at is the one the key was pressed in.
+        const atCaret = view.state.selection.empty;
+        setLinkRequest((current) => ({ atCaret, count: current.count + 1 }));
 
         return true;
       },
@@ -643,22 +666,29 @@ function EditorSurface({
      * blocks inside it are ProseMirror's own children, so the card is the thing a
      * change moves. The toolbar carries its own anchor, so a move of the bar is a
      * move of the bar rather than of the canvas under it.
+     *
+     * The toolbar sits in `PinnedRow` (#252): the wrapper pins the card to the
+     * viewport's top once the page has scrolled past it, paints the page's own
+     * background behind its corners, and keeps it under the floating layer. It adds
+     * no box, so the pre-hydration placeholder above is still the row's height and
+     * the canvas does not move when the editor arrives.
      */
     <div className="mx-auto mt-10 w-full max-w-[960px] sm:mt-12">
       {editor === null ? (
         <div aria-hidden className="h-[60px] rounded-lg border border-border bg-background" />
       ) : (
         <>
-          <EditorToolbar
-            editor={editor}
-            imageRequest={imageRequest}
-            linkRequest={linkRequest}
-            onClear={handleClear}
-            onImportRefusal={announceImageRefusal}
-            onInsertImage={insertImage}
-            onRetry={onRetry}
-            saveStatus={saveStatus}
-          />
+          <PinnedRow rowRef={pinnedRow}>
+            <EditorToolbar
+              editor={editor}
+              imageRequest={imageRequest}
+              onClear={handleClear}
+              onImportRefusal={announceImageRefusal}
+              onInsertImage={insertImage}
+              onRetry={onRetry}
+              saveStatus={saveStatus}
+            />
+          </PinnedRow>
           {notice === null ? null : (
             /*
              * The refusal sentence sits between the toolbar and the canvas, where
@@ -682,8 +712,8 @@ function EditorSurface({
            * drawn only while the selection is an image, and it is placed from the
            * picture's own box, so it sits here for the same reason.
            */}
-          <SelectionToolbar editor={editor} />
-          <ImagePanel editor={editor} onReplaceImage={replaceImage} />
+          <SelectionToolbar editor={editor} linkRequest={linkRequest} pinnedRow={pinnedRow} />
+          <ImagePanel editor={editor} onReplaceImage={replaceImage} pinnedRow={pinnedRow} />
         </>
       )}
 
@@ -713,6 +743,7 @@ function EditorSurface({
           editor={editor}
           onClipboardResult={announceClipboardResult}
           onImageRequest={requestImagePicker}
+          pinnedRow={pinnedRow}
         />
       )}
     </div>

@@ -2,71 +2,37 @@ import { describe, expect, it } from "vitest";
 
 import {
   TABLE_DEFAULT_SIZE,
-  TABLE_GRID_HINT,
-  TABLE_GRID_LABEL,
-  TABLE_MAX_COLUMNS,
-  TABLE_MAX_ROWS,
   TABLE_MENU_LABEL,
   TABLE_OPERATIONS,
-  tableGridCellLabel,
-  tableSizeLabel,
 } from "@/tools/rich-text-editor/core/table";
 
 /**
  * The table's rules, held where a table does not need a browser.
  *
- * A table is the one construct this Tool inserts through an interface rather than a
- * chain (#217), so what a unit test can own is the data behind that interface: how
- * far the grid goes, what size a one-click insert uses, the words each action
- * carries, and the name every cell of the grid has. Whether an action really adds a
- * row is the gate's question, because only ProseMirror can answer it.
+ * What a unit test can own is the data behind the table's surfaces: the one size an
+ * insert uses and the words each contextual action carries. Whether an action
+ * really adds a row is the gate's question, because only ProseMirror can answer it.
+ * The 10 × 10 grid's extent and its cell names left this file with the picker
+ * (#250); the size it offered is recorded as a degradation in `rules.md` instead.
  */
-describe("the table grid's rules", () => {
-  it("offers one to ten rows and one to ten columns", () => {
-    expect(TABLE_MAX_ROWS).toBe(10);
-    expect(TABLE_MAX_COLUMNS).toBe(10);
-  });
-
+describe("the table's rules", () => {
   it("defaults to the 3 × 3 the slash menu inserts", () => {
     expect(TABLE_DEFAULT_SIZE).toEqual({ columns: 3, rows: 3 });
-  });
-
-  it("names the size the pointer is over, and the size it commits", () => {
-    expect(tableSizeLabel({ columns: 3, rows: 2 })).toBe("2 × 3 表格");
-    expect(tableSizeLabel({ columns: 10, rows: 10 })).toBe("10 × 10 表格");
-  });
-
-  it("gives every cell of the grid its own accessible name", () => {
-    const names = new Set<string>();
-
-    for (let rows = 1; rows <= TABLE_MAX_ROWS; rows += 1) {
-      for (let columns = 1; columns <= TABLE_MAX_COLUMNS; columns += 1) {
-        names.add(tableGridCellLabel({ columns, rows }));
-      }
-    }
-
-    // One name per cell is what makes 100 buttons readable to a screen reader: a
-    // repeated name would leave a visitor choosing between 100 identical controls.
-    expect(names.size).toBe(TABLE_MAX_ROWS * TABLE_MAX_COLUMNS);
-    expect(tableGridCellLabel({ columns: 1, rows: 1 })).toBe("1 行 × 1 列");
-    expect(tableGridCellLabel({ columns: 10, rows: 2 })).toBe("2 行 × 10 列");
   });
 });
 
 /**
- * The transient surfaces' words.
+ * The transient surface's words.
  *
  * They live in this layer for the reason every sentence in the Tool does: they are
- * in no pre-rendered HTML (the picker and the menu exist only while open), so
- * holding them here is what lets the punctuation rule be read without a browser
+ * in no pre-rendered HTML (the menu exists only while open), so holding them here
+ * is what lets the punctuation rule be read without a browser
  * (`apps/web/docs/design/copy.md`).
  */
 describe("the table's copy", () => {
-  const sentences = [TABLE_GRID_LABEL, TABLE_GRID_HINT, TABLE_MENU_LABEL];
+  const sentences = [TABLE_MENU_LABEL];
 
-  it("names the picker, its hint and the contextual menu", () => {
-    expect(TABLE_GRID_LABEL).toBe("表格大小");
-    expect(TABLE_GRID_HINT).toBe("选择行数与列数");
+  it("names the contextual menu", () => {
     expect(TABLE_MENU_LABEL).toBe("表格操作");
   });
 

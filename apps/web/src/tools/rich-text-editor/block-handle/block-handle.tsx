@@ -20,7 +20,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
+import { blockAlignment, type TextAlignment } from "../core/align";
 import {
+  BLOCK_ALIGN_LABEL,
   BLOCK_CONVERT_LABEL,
   BLOCK_HANDLE_LABEL,
   BLOCK_INSERT_LABEL,
@@ -28,12 +30,14 @@ import {
   BLOCK_OPERATIONS,
   BLOCK_RAIL_GAP,
   BLOCK_RAIL_HEIGHT,
+  blockAlignRows,
   blockAtPointer,
   blockMenuRows,
   placeBlockHandle,
   type BlockBand,
   type BlockHandlePlacement,
   type BlockOperationId,
+  type BlockSubmenuId,
   type ExecutedBlockOperationId,
 } from "../core/block";
 import {
@@ -53,6 +57,7 @@ import { BLOCK_DISABLED_REASON } from "../core/copy";
 import type { ImageDestination } from "../core/image";
 import { FLOATING_LAYER_Z_INDEX } from "../core/layers";
 import {
+  alignBlock,
   blockText,
   insertParagraphAbove,
   runBlockOperation,
@@ -62,6 +67,7 @@ import {
 } from "../editor/execute";
 import { useBlockDrag } from "../hooks/use-block-drag/use-block-drag";
 import { useViewportReposition } from "../hooks/use-viewport-reposition/use-viewport-reposition";
+import { pinnedRowBand } from "../pinned-row/pinned-row";
 import { applySlashCommand } from "../slash-menu/apply-slash-command";
 import { SlashMenu, type SlashMenuHandle } from "../slash-menu/slash-menu";
 import { firstEnabledRow, stepMenuFocus } from "../value-menu/menu-focus";
@@ -105,7 +111,8 @@ import { ValueMenuList } from "../value-menu/value-menu";
  *
  * The menu is the command table's second surface for block types plus the block's
  * own actions (#236, #237): 上移 / 下移 / 删除, 复制块 / 拷贝文字 / 清除格式, then
- * a hairline, then one 转换为 row (#235) where the block can become another, and
+ * a hairline, then the rows that open a submenu — 转换为 (#235) where the block can
+ * become another, 对齐 (#249) where its type carries the alignment attribute — and
  * the rows a node type adds — 下载图片 for an image, 清空表格内容 for a table, and
  * 代码语言 for a code block, which names the value in force and opens the
  * one-field form (#237). The six actions and the two transactional node rows are
@@ -113,18 +120,23 @@ import { ValueMenuList } from "../value-menu/value-menu";
  * the block the handle names rather than on a document-wide selection; 代码语言 is
  * excluded from it for the reason 链接, 图片 and 表格 are excluded from the command
  * map's: pressing it opens an interface, so there is no transaction to run until
- * 应用. The conversion rows run the table's own commands, moved into the named
- * block first (`runCommandOnBlock`).
+ * 应用. The rows of both submenus run the table's own commands, with the selection
+ * moved into the named block first (`runCommandOnBlock`, and `alignBlock` for 对齐,
+ * which opens a history group so one 撤销 takes the alignment back rather than the
+ * words typed before it).
  *
- * 转换为's twelve rows are the shared "current value" list (#238), not a fourth
- * rendering of a menu: `value-menu/value-menu.tsx` draws the rows, marks the one in
- * force with `aria-current` and walks them with the arrow keys, the way 块类型 and
- * 对齐 do in their popovers. What stays here is what makes it a *submenu*: its
- * trigger is this menu's 转换为 row, its column is this card's second column, and
- * ArrowLeft (or Escape) closes it back into the parent rather than out of the menu.
- * The focus rule is the popovers' rule — a commit leaves the focus where the command
- * put it, an outside press leaves it where the visitor put it, and Escape returns it
- * to the trigger, which here is the 转换为 row.
+ * 转换为's twelve rows and 对齐's three are the shared "current value" list (#238),
+ * not a fourth rendering of a menu: `value-menu/value-menu.tsx` draws the rows,
+ * marks the one in force with `aria-current` and walks them with the arrow keys.
+ * What stays here is what makes them *submenus*: their trigger is a row of this
+ * menu, their column is this card's second column, and ArrowLeft (or Escape)
+ * closes one back into the parent rather than out of the menu. The value each
+ * submenu marks is the named block's own — the block's type for 转换为, its
+ * `textAlign` for 对齐 — rather than the caret's, which is what lets a handle that
+ * follows the pointer name a block the caret is not in. The focus rule is the
+ * popovers' rule — a commit leaves the focus where the command put it, an outside
+ * press leaves it where the visitor put it, and Escape returns it to the trigger,
+ * which here is the row that opened the submenu.
  *
  * A pointer drag is the same handle: a press that moves less than 4px is a click
  * that opens the menu, and a press that moves further is a drag. During the drag
@@ -174,6 +186,16 @@ export interface BlockHandleProps {
    * showing, so this hands back the outcome rather than the words.
    */
   readonly onClipboardResult: (written: boolean) => void;
+  /**
+   * The pinned row's wrapper (#252).
+   *
+   * Its bottom edge is the usable top of the viewport, so the rail is clamped below
+   * it as it is clamped below the viewport's own edge. The band is read here rather
+   * than assumed because the row is only pinned once the page has scrolled past it:
+   * at the top of the page its bottom is lower, and a block at the canvas's first
+   * line must still not put the rail inside the row.
+   */
+  readonly pinnedRow: RefObject<HTMLDivElement | null>;
 }
 
 /** The 44px control's own frame: ink-coloured, on the page's surface. */
@@ -182,6 +204,16 @@ const HANDLE_CLASS =
 
 /** A block the menu was opened for: enough to run its rows without re-reading a moving caret. */
 interface MenuBlock {
+  /**
+   * The alignment the named block carries, or `null` when its type cannot carry
+   * one (#249).
+   *
+   * It is the *block's* own attribute, not the caret's: the handle may name a block
+   * the caret is not in, and 对齐's `aria-current` has to be that block's value.
+   * `left` is the absence of the attribute, so a block that can carry one always has
+   * a value to name; `null` withholds the row.
+   */
+  readonly alignment: TextAlignment | null;
   /** How many top-level blocks the document has; the plan disables 下移 on the last. */
   readonly blockCount: number;
   /** Whether the block holds words; 拷贝文字's disabled state depends on it. */
@@ -258,6 +290,7 @@ export function BlockHandle({
   canvas,
   onImageRequest,
   onClipboardResult,
+  pinnedRow,
 }: BlockHandleProps) {
   const button = useRef<HTMLButtonElement | null>(null);
   const plusButton = useRef<HTMLButtonElement | null>(null);
@@ -281,7 +314,14 @@ export function BlockHandle({
   const [open, setOpen] = useState(false);
   const [insertOpen, setInsertOpen] = useState(false);
   const [menuBlock, setMenuBlock] = useState<MenuBlock | null>(null);
-  const [convertOpen, setConvertOpen] = useState(false);
+  /**
+   * Which submenu is open beside the root menu, if any (#235, #249).
+   *
+   * One slot rather than one boolean per submenu: the card has one second column, so
+   * opening 对齐 while 转换为 is open is not a state the menu can be in. It also makes
+   * "which row returns the focus" a single value rather than a flag per submenu.
+   */
+  const [submenu, setSubmenu] = useState<BlockSubmenuId | null>(null);
   const openRef = useRef(false);
   /** Whether 块操作 was open when the press began: a dismissal, not a toggle. */
   const openAtPress = useRef(false);
@@ -291,10 +331,11 @@ export function BlockHandle({
   const insertMenu = useRef<SlashMenuHandle | null>(null);
   const insertCommitted = useRef(false);
   const insertOutsidePress = useRef(false);
-  /** The 转换为 row, the submenu's trigger and the place a close-into-parent returns to. */
+  /** The two submenu rows, the triggers and the places a close-into-parent returns to. */
   const convertRow = useRef<HTMLButtonElement | null>(null);
-  /** Whether the next submenu close is a close *into* the parent menu. */
-  const convertReturn = useRef(false);
+  const alignRow = useRef<HTMLButtonElement | null>(null);
+  /** The submenu a close *into* the parent menu returns the focus to, or `null`. */
+  const submenuReturn = useRef<BlockSubmenuId | null>(null);
   /** The 代码语言 form's open state and its field (#237). */
   const [languageOpen, setLanguageOpen] = useState(false);
   const [languageDraft, setLanguageDraft] = useState("");
@@ -372,6 +413,7 @@ export function BlockHandle({
         { left: box.left },
         { height: window.innerHeight, width: window.innerWidth },
         BLOCK_RAIL_HEIGHT,
+        pinnedRowBand(pinnedRow.current),
       );
 
       setPlacement((current) =>
@@ -430,8 +472,8 @@ export function BlockHandle({
 
   const showMenu = (next: boolean) => {
     openRef.current = next;
-    convertReturn.current = false;
-    setConvertOpen(false);
+    submenuReturn.current = null;
+    setSubmenu(null);
     setLanguageOpen(false);
     if (next) setMenuBlock(snapshotMenuBlock(editor, blockPosRef.current));
     setOpen(next);
@@ -452,25 +494,27 @@ export function BlockHandle({
   };
 
   /*
-   * The submenu's focus has one departure and one arrival (#235). The arrival is the
-   * list's own (`value-menu/value-menu.tsx` focuses its first enabled row when it
-   * mounts, the same event the popover's content mounts on); the departure that comes
-   * back here is a close **into** the parent, which puts the keyboard back on
-   * 转换为. A close that is not into the parent — applying a row, pressing outside, or
-   * the root closing under it — leaves the focus where the operation or the visitor
-   * put it. That is the fourth path the three-way root rule did not have; `rules.md`
-   * records the answer.
+   * The submenu's focus has one departure and one arrival (#235, #249). The arrival
+   * is the list's own (`value-menu/value-menu.tsx` focuses its first enabled row when
+   * it mounts, the same event the popover's content mounts on); the departure that
+   * comes back here is a close **into** the parent, which puts the keyboard back on
+   * the row that opened it — 转换为 or 对齐. A close that is not into the parent —
+   * applying a row, pressing outside, or the root closing under it — leaves the focus
+   * where the operation or the visitor put it. That is the fourth path the three-way
+   * root rule did not have; `rules.md` records the answer, and it is the same answer
+   * for both submenus rather than a second one for the new one.
    */
   useEffect(() => {
-    if (convertOpen || !convertReturn.current) return;
+    const back = submenuReturn.current;
+    if (submenu !== null || back === null) return;
 
-    convertReturn.current = false;
-    convertRow.current?.focus();
-  }, [convertOpen]);
+    submenuReturn.current = null;
+    (back === "convert" ? convertRow : alignRow).current?.focus();
+  }, [submenu]);
 
-  const closeConvert = (returnFocus: boolean): void => {
-    convertReturn.current = returnFocus;
-    setConvertOpen(false);
+  const closeSubmenu = (id: BlockSubmenuId, returnFocus: boolean): void => {
+    submenuReturn.current = returnFocus ? id : null;
+    setSubmenu(null);
   };
 
   const onRootMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
@@ -480,13 +524,18 @@ export function BlockHandle({
       return;
     }
 
-    // Right opens the submenu from 转换为; on any other row it does nothing, so a
-    // visitor cannot fall out of the root menu by pressing it. The submenu's own
-    // keys — the arrows and ArrowLeft, the way back into this menu — are the list's.
-    if (event.key === "ArrowRight" && document.activeElement === convertRow.current) {
-      event.preventDefault();
-      setConvertOpen(true);
-    }
+    // Right opens a submenu from its own row; on any other row it does nothing, so a
+    // visitor cannot fall out of the root menu by pressing it. The submenu's own keys
+    // — the arrows, ArrowLeft and Escape, the way back into this menu — are the list's.
+    if (event.key !== "ArrowRight") return;
+
+    const active = document.activeElement;
+    const id: BlockSubmenuId | null =
+      active === convertRow.current ? "convert" : active === alignRow.current ? "align" : null;
+    if (id === null) return;
+
+    event.preventDefault();
+    setSubmenu(id);
   };
 
   /*
@@ -606,11 +655,38 @@ export function BlockHandle({
       event.preventDefault();
   };
 
-  const convertBlockType = (id: CommandId) => {
+  /*
+   * A row of either submenu: 转换为's twelve or 对齐's three (#235, #249).
+   *
+   * Both are the command table applied to the block the menu was opened for, so both
+   * go through `runCommandOnBlock` — the selection is moved into that block first, and
+   * the table's own executor runs the command. A conversion changes what the block is;
+   * an alignment changes one of its attributes and writes `left` by clearing it. Both
+   * close the menu — the submenu included, because the row applies to the same named
+   * block the parent was opened for; the flag tells the close that this was a commit,
+   * so the focus is left where the command put it rather than pulled back to the handle.
+   */
+  const applyCommandToBlock = (id: CommandId) => {
     if (menuBlock === null) return;
 
     committed.current = true;
     runCommandOnBlock(editor, id, menuBlock.pos);
+    showMenu(false);
+  };
+
+  /*
+   * 对齐's row (#249): the same principle — the command table applied to the block
+   * the handle names — with one difference the executor owns: an alignment opens a
+   * history group, so `撤销` after a row takes the alignment back rather than the
+   * words typed before it. The value in force is the block's own attribute, read
+   * when the menu opened, so a handle that follows the pointer names the block the
+   * visitor is pointing at rather than where the caret sits.
+   */
+  const applyAlignment = (id: CommandId) => {
+    if (menuBlock === null) return;
+
+    committed.current = true;
+    alignBlock(editor, id, menuBlock.pos);
     showMenu(false);
   };
 
@@ -624,6 +700,7 @@ export function BlockHandle({
     menuBlock === null
       ? []
       : blockMenuRows({
+          alignment: menuBlock.alignment,
           blockCount: menuBlock.blockCount,
           hasText: menuBlock.hasText,
           index: menuBlock.index,
@@ -774,13 +851,14 @@ export function BlockHandle({
               if (back) button.current?.focus();
             }}
             onEscapeKeyDown={(event) => {
-              // Escape closes the inner menu first and leaves 块操作 open (#235); the
-              // second Escape is the existing close of the root, which returns the
-              // focus to the handle. The submenu is not a second way out of the menu.
-              if (!convertOpen) return;
+              // Escape closes the inner menu first and leaves 块操作 open (#235), for
+              // either submenu (#249); the second Escape is the existing close of the
+              // root, which returns the focus to the handle. A submenu is not a second
+              // way out of the menu.
+              if (submenu === null) return;
 
               event.preventDefault();
-              closeConvert(true);
+              closeSubmenu(submenu, true);
             }}
             onOpenAutoFocus={(event) => {
               // Focus the menu's first row rather than the popover's own container:
@@ -901,19 +979,29 @@ export function BlockHandle({
                       }
 
                       /*
-                       * 转换为 is a menu item that opens the second menu, not a
-                       * heading for the rows below it: the root keeps its six actions
-                       * at every width, and the twelve conversion rows live in their
-                       * own named menu so the root does not become a scroll.
+                       * A submenu's trigger row — 转换为 (#235) or 对齐 (#249): a menu
+                       * item that opens the second column of this card, not a heading
+                       * for the rows below it. The root keeps its six actions at every
+                       * width, and the rows the table filters live in their own named
+                       * menu so the root does not become a scroll.
+                       *
+                       * The row carries its own `aria-label` because the menu now has
+                       * two items that open one: `aria-haspopup` alone no longer names
+                       * which, and the instrument that presses these rows (it cannot
+                       * declare them — they do not exist on load) reads the page by
+                       * name, the way every other selector here does.
                        */
                       return (
                         <Button
-                          aria-expanded={convertOpen}
+                          aria-expanded={submenu === row.id}
                           aria-haspopup="menu"
+                          aria-label={row.label}
                           className="touch-target h-11 w-full justify-start px-3 text-sm font-normal"
-                          key="convert"
-                          onClick={() => (convertOpen ? closeConvert(false) : setConvertOpen(true))}
-                          ref={convertRow}
+                          key={row.id}
+                          onClick={() =>
+                            submenu === row.id ? closeSubmenu(row.id, false) : setSubmenu(row.id)
+                          }
+                          ref={row.id === "convert" ? convertRow : alignRow}
                           role="menuitem"
                           variant="ghost"
                         >
@@ -924,31 +1012,40 @@ export function BlockHandle({
                   </div>
                 </div>
 
-                {convertOpen ? (
+                {submenu === null ? null : (
                   /*
-                   * The twelve rows are the shared "current value" list
-                   * (`value-menu/value-menu.tsx`, #238), drawn as this card's second
-                   * column: a submenu's trigger is a row of 块操作 and its list is a
-                   * column of 块操作's own card, so the placement and the layer stay
-                   * here while the rows, the `aria-current` marker and the arrow walk
-                   * are the same ones 块类型 and 对齐 use. ArrowLeft is the one key the
-                   * popovers do not have — it closes this list back into the parent
-                   * menu, the submenu's single departure (#235).
+                   * The rows are the shared value list (`value-menu/value-menu.tsx`,
+                   * #238), drawn as this card's second column: a submenu's trigger is a
+                   * row of 块操作 and its list is a column of 块操作's own card, so the
+                   * placement and the layer stay here while the rows, the
+                   * `aria-current` marker, the arrow walk and ArrowLeft — the one key a
+                   * popover does not have, closing this list back into the parent menu
+                   * — are the list's (#235, #249). Both submenus are the same column and
+                   * the same rule, one at a time.
                    */
                   <div className="ml-1 w-40 border-l border-border pl-1">
-                    <ValueMenuList
-                      label={BLOCK_CONVERT_LABEL}
-                      onExit={() => closeConvert(true)}
-                      onSelect={convertBlockType}
-                      rows={conversionCommands().map((command) => ({
-                        active: menuBlock.type === command.id,
-                        icon: command.icon,
-                        id: command.id,
-                        label: command.label,
-                      }))}
-                    />
+                    {submenu === "convert" ? (
+                      <ValueMenuList
+                        label={BLOCK_CONVERT_LABEL}
+                        onExit={() => closeSubmenu("convert", true)}
+                        onSelect={applyCommandToBlock}
+                        rows={conversionCommands().map((command) => ({
+                          active: menuBlock.type === command.id,
+                          icon: command.icon,
+                          id: command.id,
+                          label: command.label,
+                        }))}
+                      />
+                    ) : (
+                      <ValueMenuList
+                        label={BLOCK_ALIGN_LABEL}
+                        onExit={() => closeSubmenu("align", true)}
+                        onSelect={applyAlignment}
+                        rows={blockAlignRows(menuBlock.alignment ?? "left")}
+                      />
+                    )}
                   </div>
-                ) : null}
+                )}
               </div>
             )}
           </PopoverContent>
@@ -986,6 +1083,7 @@ function snapshotMenuBlock(editor: Editor, pos: number): MenuBlock | null {
   if (found === undefined) return null;
 
   return {
+    alignment: blockAlignment(found.node),
     blockCount: blocks.length,
     hasText: blockText(found.node).trim() !== "",
     index,

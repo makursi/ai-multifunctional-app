@@ -1,12 +1,16 @@
 /**
- * The table's rules: the grid's extent, the size a one-click insert uses, and the
- * words its two transient surfaces carry.
+ * The table's rules: the size a one-step insert uses, and the words its contextual
+ * menu carries.
  *
- * It lives in the pure core because the table is the second command whose behaviour
- * is an interface rather than a TipTap chain (#217): what the picker offers, what a
- * chosen size reads as and what the contextual menu is called are data a unit test
- * can hold. Whether a row really arrives is the gate's question, because only
- * ProseMirror's schema can answer it.
+ * It lives in the pure core because the table's menu is data a unit test can hold
+ * (#217): what each action is called, and in what order the menu draws them. Whether
+ * a row really arrives is the gate's question, because only ProseMirror's schema can
+ * answer it.
+ *
+ * There is no size to choose since #250: the 10 × 10 grid picker was its only
+ * surface, and the Tool records that loss as a degradation in its `rules.md` rather
+ * than keeping a surface for one number. `TABLE_DEFAULT_SIZE` is the only size the
+ * Tool inserts, and the slash menu's 表格 row is the only entrance that inserts it.
  *
  * The seven actions' labels are here rather than in `editor/execute.ts` for the
  * reason the command table holds its own labels: the executor map is keyed by an id,
@@ -18,37 +22,16 @@ export interface TableSize {
   readonly rows: number;
 }
 
-/** The picker's outermost cell, and the whole of what it can insert. */
-export const TABLE_MAX_ROWS = 10;
-export const TABLE_MAX_COLUMNS = 10;
-
 /**
- * The size the slash menu inserts.
+ * The size every table insert uses.
  *
- * It is exported rather than written twice so the menu's one-step insert and the
- * picker's own reading cannot disagree about what "insert a table" means when
- * nothing more is asked.
+ * It is exported rather than written at the call site so the one entrance cannot
+ * disagree with itself about what "insert a table" means.
  */
 export const TABLE_DEFAULT_SIZE: TableSize = { columns: 3, rows: 3 };
 
-/** The accessible name of the grid; the picker's heading says the same words. */
-export const TABLE_GRID_LABEL = "表格大小";
-
-/** What the picker says before a pointer or the keyboard chooses a cell. */
-export const TABLE_GRID_HINT = "选择行数与列数";
-
 /** The contextual menu's accessible name, so a screen reader does not read "a menu". */
 export const TABLE_MENU_LABEL = "表格操作";
-
-/** The sentence a chosen size reads as, in the picker's live summary. */
-export function tableSizeLabel({ columns, rows }: TableSize): string {
-  return `${rows} × ${columns} 表格`;
-}
-
-/** A grid cell's name: rows and columns in the order a visitor reads the grid. */
-export function tableGridCellLabel({ columns, rows }: TableSize): string {
-  return `${rows} 行 × ${columns} 列`;
-}
 
 /**
  * What the contextual menu's seven rows are and what they are called.

@@ -3,13 +3,13 @@
  *
  * Two rules live here, and they do not have the same reach.
  *
- * `firstEnabledRow` is the open-focus rule every menu on this page uses: 块类型,
- * 对齐 and 转换为 get it through `value-menu/value-menu.tsx`, and the rail's 块操作
- * and 插入内容 call it themselves (`block-handle/block-handle.tsx`), because their
- * rows are buttons that the surface opens rather than the value-menu component.
+ * `firstEnabledRow` is the open-focus rule every menu on this page uses: 对齐 and
+ * 转换为 get it through `value-menu/value-menu.tsx`, and the rail's 块操作 and
+ * 插入内容 call it themselves (`block-handle/block-handle.tsx`), because their rows
+ * are buttons that the surface opens rather than the value-menu component.
  *
  * `stepMenuFocus` is the arrow walk of a menu whose rows are buttons that can be
- * disabled: the three value menus and 块操作. It steps through the **enabled** rows,
+ * disabled: the two value menus and 块操作. It steps through the **enabled** rows,
  * which is what makes 上移 on the first block and 下移 on the last skippable at the
  * two ends of the block menu.
  *

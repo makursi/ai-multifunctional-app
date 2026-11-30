@@ -16,7 +16,8 @@
  * `convertsBlock` is the second axis the block menu reads (#235): whether the
  * command replaces a block's construct in place. It is deliberately not a group,
  * because 引用 and 代码块 convert while their group (insert) also holds 分隔线,
- * which does not.
+ * which does not. The slash menu reads the same boolean as its two-group
+ * partition (#248), which is the second reason it is not a group.
  */
 
 export type CommandGroup = "history" | "block" | "mark" | "list" | "align" | "insert";
@@ -92,6 +93,10 @@ export interface CommandSpec {
    * (they change an attribute of a block rather than its construct). `group` is
    * the toolbar's axis, not this one: 引用 and 代码块 live in `insert` and still
    * convert, and the three lists live in `list`.
+   *
+   * The slash menu reads it too (#248): the rows whose value is `true` are drawn
+   * under 转换为 and the rows whose value is `false` under 插入, so the partition
+   * costs no field and no group.
    */
   readonly convertsBlock: boolean;
   /** A Phosphor literal, compiled into the CSS at build time. */
@@ -298,14 +303,16 @@ export const COMMANDS: readonly CommandSpec[] = [
   /*
    * Alignment (#230): a group of three rows whose `block` is `textBlock`, a
    * construct the slash menu's set deliberately does not contain. The menu offers
-   * commands that produce a block; alignment changes one that already exists, so
-   * it must not appear there — nor in the 块类型 popover, which reads the same
-   * predicate. The three rows are one popover in the toolbar, not three controls:
+   * commands that produce a block; alignment changes one that already exists, so it
+   * must not appear there, and it is refused by 转换为's predicate for the same
+   * reason. The three rows are one submenu on the block handle, not three controls:
    * the column is already at its width and these are one attribute's three values.
+   * (#251 removed the toolbar's 块类型 popover, which used to read the same `block`
+   * predicate; no runtime surface reads `commandsInGroup("block")` any more.)
    *
    * Left is the absence of the attribute, so its executor unsets it rather than
-   * setting `left`; the command still exists because the toolbar has to offer the
-   * value, and `aria-current` has to be able to name it.
+   * setting `left`; the command still exists because the handle's 对齐 submenu has
+   * to offer the value, and `aria-current` has to be able to name it.
    */
   {
     block: "textBlock",
@@ -375,9 +382,10 @@ export const COMMANDS: readonly CommandSpec[] = [
    * they follow 链接 for the same reason: what they do is an interface, not a
    * TipTap chain. Neither is in the executor map, so `runCommand` answers `false`
    * for both and the surface that owns the interface runs it: 图片 opens the
-   * toolbar's file input, and 表格 opens the grid picker outside a table and the
-   * contextual 表格 menu inside one. 表格 while the caret is in a table is a state
-   * of one command, not a second row.
+   * toolbar's file input, and 表格 opens the contextual 表格 menu while the caret is
+   * in a table. Since #250 that menu is the control's only state: outside a table
+   * there is no control at all, and the row's slash-menu entrance inserts the
+   * documented 3 × 3 directly rather than opening a size picker.
    */
   {
     block: "image",
@@ -408,11 +416,13 @@ export function commandsInGroup(group: CommandGroup): readonly CommandSpec[] {
  * The commands that replace a block's construct in place (#235): 转换为's rows.
  *
  * It is one predicate over the same table rather than a second list. The block
- * menu's submenu renders this filter, the 块类型 popover keeps
- * `commandsInGroup("block")` and the slash menu keeps `SLASH_BLOCKS`, so the same
- * table feeds three surfaces and none of them can name a construct the others do
- * not. The order is the table's, which is what makes 正文, 标题 1–6, the three
- * lists, 引用 and 代码块 read the same way in every surface.
+ * menu's submenu renders this filter and the slash menu keeps `SLASH_BLOCKS`, so the
+ * same table feeds both surfaces and neither can name a construct the other does
+ * not. `commandsInGroup("block")` still names the seven block rows in the table, but
+ * it has no runtime reader since 块类型's trigger left the page with #251; the
+ * heading rows are reached through this filter instead. The order is the table's,
+ * which is what makes 正文, 标题 1–6, the three lists, 引用 and 代码块 read the same
+ * way in every surface.
  *
  * The set is twelve. The ticket that introduced it said "thirteen" and then named
  * twelve constructs; the template this Tool was written against offers ten
@@ -491,12 +501,13 @@ export function filterCommands(query: string): readonly CommandSpec[] {
  * surface that owns the file input: the row runs no chain, so `runCommand`
  * answers `false` and the menu hands the request to that surface. 表格 has no
  * second step, so applying it inserts the documented 3 × 3 directly
- * (`TABLE_DEFAULT_SIZE`); the command says a table arrives, and the surface
- * decides whether it arrives at a chosen size or the default one.
+ * (`TABLE_DEFAULT_SIZE`); since #250 this row is the only entrance that inserts a
+ * table, because the grid picker the toolbar's control opened was deleted with the
+ * size choice it offered.
  *
  * `textBlock` is the one construct in the table that is deliberately absent:
- * alignment (#230) modifies a block instead of producing one, so neither the
- * slash menu nor the 块类型 popover may list it.
+ * alignment (#230) modifies a block instead of producing one, so the slash menu may
+ * not list it, and 转换为's predicate refuses it by the same `block` value.
  *
  * `heading` covers six levels and fifteen rows in all since #234: 正文, 标题 1–6,
  * the three lists, 引用, 代码块, 分隔线, 图片 and 表格.
@@ -520,6 +531,11 @@ const SLASH_BLOCKS: ReadonlySet<CommandBlock> = new Set<CommandBlock>([
  * It is the same table under the same filter, narrowed by one predicate over the
  * row's own `block` field, so a block command added to the table appears in the
  * slash menu without a second edit and a mark can never leak into it.
+ *
+ * The rows are drawn under two labelled groups (#248): the twelve whose
+ * `convertsBlock` is true (转换为) come first and the three whose value is false
+ * (插入) follow, in the table's order. The menu relies on that contiguity to draw
+ * one heading per group, and `core/__tests__/commands.test.ts` pins it.
  */
 export function slashCommands(query: string): readonly CommandSpec[] {
   return filterCommands(query).filter((command) => SLASH_BLOCKS.has(command.block));

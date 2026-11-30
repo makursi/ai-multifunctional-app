@@ -158,14 +158,14 @@ export async function pressAt(page: Page, control: Locator): Promise<void> {
 /**
  * A toolbar control by the name a screen reader reads on it.
  *
- * It is scoped to the pinned toolbar's region because there are two toolbars on this
- * page: the one above the canvas and the one that follows a selection, which offers
- * the same six marks and the link. A document-wide query would find both names and
- * fail on the ambiguity rather than on the control.
+ * It is scoped to the row region because the page has two toolbars: the one above
+ * the canvas, now named 编辑器工具栏 (#251), and the one that follows a selection,
+ * which still offers the six marks and the link. A document-wide query would find
+ * both mark names and fail on the ambiguity rather than on the control.
  */
 export function toolbarControl(page: Page, name: string): Locator {
   return page
-    .getByRole("toolbar", { name: "格式工具栏" })
+    .getByRole("toolbar", { name: "编辑器工具栏" })
     .getByRole("button", { name, exact: true });
 }
 
@@ -194,36 +194,84 @@ export function slashItem(page: Page, label: string): Locator {
   return slashMenu(page).getByRole("menuitem", { name: label, exact: true });
 }
 
-/** The block menu's trigger, whose name carries the block at the cursor. */
-export function blockTrigger(page: Page): Locator {
-  return page.getByRole("button", { name: /^块类型：/ });
+/**
+ * One labelled group of the slash menu (#248), by the name it is announced with.
+ *
+ * The fifteen rows are drawn under 转换为 and 插入, each a native group (a
+ * `<fieldset>`, whose implicit role the gate matches) named by the copy layer's own
+ * label; scoping a case to the group is how it asserts that the twelve conversions
+ * and the three inserts are read as two lists.
+ */
+export function slashMenuGroup(page: Page, name: string): Locator {
+  return slashMenu(page).getByRole("group", { name, exact: true });
 }
 
 /**
- * 对齐's trigger (#230), whose name carries the alignment in force.
+ * Apply one row of the slash menu through the page's own gesture.
  *
- * It is the second popover trigger in the toolbar, and it is addressed the way
- * `blockTrigger` is: by the prefix of the accessible name that says what it is,
- * so a case can read the value in force without opening it.
+ * #251 moved the row's lists, 引用, 代码块 and 分隔线 into this menu, so this is the
+ * path that re-asserts them: the trigger is typed where a writer types it, the
+ * label filters the menu to the one row, and the row is *pressed at its
+ * coordinates* rather than applied with Enter — a row behind a menu is still a
+ * control a pointer has to reach, and the buttons the row lost were proved that
+ * way. The plugin removes the typed `/query` as it applies the command.
  */
-export function alignTrigger(page: Page): Locator {
-  return page.getByRole("button", { name: /^对齐：/ });
+export async function applySlashCommand(page: Page, label: string): Promise<void> {
+  await page.keyboard.type("/");
+  await expect(slashMenu(page)).toBeVisible();
+  await page.keyboard.type(label);
+  await expect(slashMenuItems(page)).toHaveCount(1);
+  await expect(slashItem(page, label)).toBeVisible();
+  await pressAt(page, slashItem(page, label));
+  await expect(slashMenu(page)).toBeHidden();
 }
 
 /**
- * One row of the alignment popover.
+ * 对齐's own menu: the second submenu of 块操作 (#249).
  *
- * Scoped to the popover's own content because 左 / 居中 / 右 are short names that a
- * document's words could otherwise satisfy: the row is a control of that popover,
- * and the claim is about the row rather than about any button on the page. It is a
- * `menuitem` rather than a `button` because 对齐 is a "current value" menu like
- * 块类型 and 转换为 (`value-menu/value-menu.tsx`, #238), and every row of the three
- * is a menu item.
+ * Alignment used to be a toolbar popover addressed by the prefix of its trigger's
+ * name; since #249 it is a row of the handle's menu that opens this list, and the
+ * value in force is the named block's rather than the caret's.
  */
-export function alignRow(page: Page, label: string): Locator {
-  return page
-    .locator('[data-slot="popover-content"]')
-    .getByRole("menuitem", { name: label, exact: true });
+export function blockAlignMenu(page: Page): Locator {
+  return page.getByRole("menu", { name: "对齐" });
+}
+
+/**
+ * One row of the 对齐 menu, by the label the command table gives it.
+ *
+ * Scoped to the menu's own content because 左 / 居中 / 右 are short names that a
+ * document's words could otherwise satisfy: the row is a control of that menu, and
+ * the claim is about the row rather than about any button on the page.
+ */
+export function blockAlignItem(page: Page, name: string): Locator {
+  return blockAlignMenu(page).getByRole("menuitem", { name, exact: true });
+}
+
+/**
+ * Open 块操作 and its 对齐 submenu, the two presses a visitor makes (#249).
+ *
+ * The handle names the block the menu acted on when it opened: the block holding
+ * the caret, or the block under the pointer. Both presses are coordinate presses,
+ * for the reason the conversion menu's are: a transient surface the hit-area
+ * Instrument deliberately does not declare still has to prove its rows are
+ * reachable with a pointer.
+ */
+export async function openBlockAlignMenu(page: Page): Promise<void> {
+  await pressAt(page, blockHandle(page));
+  await pressAt(page, blockMenuItem(page, "对齐"));
+  await expect(blockAlignMenu(page)).toBeVisible();
+}
+
+/**
+ * Open 对齐 and press one of its rows (#249).
+ *
+ * The three rows are the command table's `align` group; what pressing one does to
+ * the named block is still each case's own assertion.
+ */
+export async function pressBlockAlignItem(page: Page, name: string): Promise<void> {
+  await openBlockAlignMenu(page);
+  await pressAt(page, blockAlignItem(page, name));
 }
 
 /**
@@ -442,24 +490,16 @@ export function canvas(page: Page): Locator {
 }
 
 /**
- * The toolbar's 表格 button (#217): one control in two states.
+ * The toolbar's 表格 control (#217, #250): one state, and it is not on the page at
+ * rest.
  *
- * Outside a table it opens the grid picker, inside a table the contextual menu. The
- * name is the same in both, so every press goes through it; what the button opens is
- * asserted by the region that appears and by `aria-haspopup`.
+ * Since #250 it renders only while the caret is inside a table, and then it opens the
+ * contextual row/column menu — there is no grid picker and no `aria-haspopup` that
+ * changes with the state. A case that asks for this locator outside a table is
+ * asserting the control's absence, which is why `toHaveCount(0)` is the honest form.
  */
 export function tableTrigger(page: Page): Locator {
   return toolbarControl(page, "表格");
-}
-
-/** The grid picker's region, by the name its section carries. */
-export function tableGrid(page: Page): Locator {
-  return page.getByRole("region", { name: "表格大小" });
-}
-
-/** One cell of the grid picker, by the size a screen reader reads on it. */
-export function tableGridCell(page: Page, rows: number, columns: number): Locator {
-  return tableGrid(page).getByRole("button", { name: `${rows} 行 × ${columns} 列`, exact: true });
 }
 
 /** The contextual 表格 menu, by the name its region carries. */
@@ -473,15 +513,24 @@ export function tableMenuItem(page: Page, label: string): Locator {
 }
 
 /**
- * Insert a table of the chosen size through the page's own grid picker.
+ * Insert the documented table through the page's one entrance: `/表格`.
  *
- * Both presses are coordinate presses: the trigger is a toolbar control, and the
- * cells are the transient surface the hit-area instrument deliberately does not
- * declare, so this is the path that proves they are reachable with a pointer.
+ * The slash menu's row has no second step, so applying it inserts
+ * `TABLE_DEFAULT_SIZE` — 3 × 3 with a header row — and the caret lands in the
+ * table's first cell. The presses are a real keyboard's: typing the trigger is what
+ * a writer does, and Enter is the row's own key.
  */
-export async function insertTableOfSize(page: Page, rows: number, columns: number): Promise<void> {
-  await pressAt(page, tableTrigger(page));
-  await pressAt(page, tableGridCell(page, rows, columns));
+export async function insertDefaultTable(page: Page): Promise<void> {
+  await bodyParagraph(page).click();
+  // The slash menu opens only at the start of a paragraph (`startOfLine`), so a body
+  // paragraph that already carries words needs the caret put back at its first
+  // position before the trigger is typed.
+  await page.keyboard.press("Home");
+  await page.keyboard.type("/");
+  await expect(slashItem(page, "表格")).toHaveCount(1);
+  await page.keyboard.type("表格");
+  await page.keyboard.press("Enter");
+  await expect(canvas(page).locator("table")).toHaveCount(1);
 }
 
 /** Open the contextual menu from inside the table and press one of its rows. */
@@ -754,6 +803,87 @@ export function blockHandle(page: Page): Locator {
   return page.getByRole("button", { name: "块手柄", exact: true });
 }
 
+/**
+ * The rail's overhang above the handle: 在上方插入's 44px plus the 4px gap
+ * (`core/block.ts`'s `BLOCK_RAIL_HEIGHT` less the handle's own box).
+ *
+ * Spelled out here rather than imported, because this file drives the page and
+ * reads it; a constant imported from the code under test would agree with it whether
+ * or not the placement is right. It is a wait's arithmetic, not a claim: the
+ * geometry the placement owes is the hit-area Instrument's
+ * (`block-handle-clearance`).
+ */
+const RAIL_OVERHANG = 48;
+
+/**
+ * The pinned row's card, which is the top of the usable viewport (#252).
+ *
+ * The wrapper around it has no anchor on purpose, so this names the card the
+ * fingerprint also anchors: its bottom edge is the band the rail is clamped below.
+ */
+export function pinnedRowCard(page: Page): Locator {
+  return page.locator('[data-slot="rich-text-toolbar"]');
+}
+
+/**
+ * Whether the rail is drawn beside `block` right now.
+ *
+ * `placeBlockHandle` puts the pair's top at the block's top and the handle
+ * {@link RAIL_OVERHANG} below it — unless the pair would land in the pinned row's
+ * band, in which case the whole pair is moved down until 在上方插入 starts at the
+ * row's bottom edge. Since #252 that band is a second clamp beside the viewport's
+ * own, so the expected handle top is `max(block.top, band + RAIL_OVERHANG)`: a block
+ * that has been scrolled under the row is placed at the row's edge, not at the
+ * block's. The cases stay away from the viewport's bottom edge, which is the other
+ * clamp the placement has.
+ */
+async function railNamesBlock(page: Page, block: () => Promise<Locator | null>): Promise<boolean> {
+  const target = await block();
+  if (target === null) return false;
+
+  const box = await target.boundingBox();
+  const handle = await blockHandle(page).boundingBox();
+  if (box === null || handle === null) return false;
+
+  const row = await pinnedRowCard(page).boundingBox();
+  const band = row === null ? 0 : row.y + row.height;
+
+  return Math.abs(handle.y - Math.max(box.y, band + RAIL_OVERHANG)) <= 1;
+}
+
+/**
+ * Wait until 块手柄 is drawn beside a named block.
+ *
+ * Until #251 this wait read the row's 块类型 trigger: moving the caret into another
+ * block changed that trigger's accessible name, which meant the editor's
+ * transaction had committed and the handle's own render — and with it the fixed
+ * position a coordinate press needs — had followed. The trigger left the row with
+ * the rest of its formatting commands, so the state is now read where it lives: the
+ * handle's position against the block it names. It is a wait for the state that
+ * receives the next press, not a geometry claim.
+ */
+export async function waitForHandleToNameBlock(page: Page, block: Locator): Promise<void> {
+  await expect.poll(() => railNamesBlock(page, async () => block)).toBe(true);
+}
+
+/**
+ * Wait until 块手柄 is drawn beside the block that holds the caret.
+ *
+ * The caret's block is read on every attempt rather than once, so a caret that moved
+ * while the poll was waiting is waited for where it went.
+ */
+export async function waitForHandleToNameCaret(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      railNamesBlock(page, async () => {
+        const caret = await caretBlock(page);
+
+        return caret === null ? null : documentBlocks(page).nth(caret.index);
+      }),
+    )
+    .toBe(true);
+}
+
 /** The 块操作 menu, by the name its region carries. */
 export function blockMenu(page: Page): Locator {
   return page.getByRole("menu", { name: "块操作" });
@@ -833,6 +963,11 @@ export function insertAboveMenu(page: Page): Locator {
 /** One row of the insert menu, by the label the command table gives it. */
 export function insertAboveItem(page: Page, name: string): Locator {
   return insertAboveMenu(page).getByRole("menuitem", { name, exact: true });
+}
+
+/** One labelled group of 在上方插入's menu (#248): the same component, the same groups. */
+export function insertAboveGroup(page: Page, name: string): Locator {
+  return insertAboveMenu(page).getByRole("group", { name, exact: true });
 }
 
 /** Open 在上方插入's menu by pressing the button where it is drawn. */

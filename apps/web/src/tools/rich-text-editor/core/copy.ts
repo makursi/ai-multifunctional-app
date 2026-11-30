@@ -106,6 +106,27 @@ export const SLASH_MENU_LABEL = "插入内容";
 export const SLASH_MENU_EMPTY = "没有匹配的命令";
 
 /**
+ * The slash menu's two labelled groups (#248).
+ *
+ * 转换为 is the twelve rows whose `convertsBlock` is true — the constructs the line
+ * the slash was typed on can become — and 插入 is the three rows in the menu's own
+ * set that put a new node there instead (分隔线, 图片, 表格). The partition is that
+ * existing predicate rather than a field on the command table: "this command
+ * replaces a block's construct in place" is exactly what the first heading says.
+ *
+ * The labels live here with the menu's other sentences for the reason every
+ * sentence in this Tool does: the wording is a rule, and the gate spells the same
+ * words out. The internal names are `convert` and `insert`; the menu draws a
+ * heading whenever a row's `convertsBlock` differs from the previous row's, which
+ * is why `core/__tests__/commands.test.ts` pins that the twelve conversion rows
+ * all come before the three insert rows.
+ */
+export const SLASH_MENU_GROUP_LABEL = {
+  convert: "转换为",
+  insert: "插入",
+} as const;
+
+/**
  * The accessible name of the toolbar that follows a selection.
  *
  * It is named rather than anonymous on purpose: a second row of the same marks as
@@ -113,6 +134,17 @@ export const SLASH_MENU_EMPTY = "没有匹配的命令";
  * says which one it is.
  */
 export const SELECTION_TOOLBAR_LABEL = "选中文本的格式";
+
+/**
+ * What the same row is called when it exists for the link field alone (#253).
+ *
+ * `Mod-K` with a collapsed caret has no selection to put six marks beside, so the
+ * row is mounted by that request and draws only the link action. It is not a format
+ * row then, and the name says what it is: the region is the link's, anchored at the
+ * caret. The command table still names the button itself (链接); this is the region
+ * around it, which is the thing a screen reader announces before the button.
+ */
+export const LINK_ONLY_TOOLBAR_LABEL = "链接";
 
 /**
  * The import confirmation's words (#211).

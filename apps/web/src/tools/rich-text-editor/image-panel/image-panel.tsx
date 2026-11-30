@@ -2,7 +2,7 @@
 
 import { closeHistory } from "@tiptap/pm/history";
 import type { Editor } from "@tiptap/react";
-import { useLayoutEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useLayoutEffect, useId, useRef, useState, type FormEvent, type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,6 +27,7 @@ import { FLOATING_LAYER_Z_INDEX } from "../core/layers";
 import type { ImageReplacement } from "../editor/insert-image";
 import { useSelectedImage } from "../hooks/use-selected-image/use-selected-image";
 import { useViewportReposition } from "../hooks/use-viewport-reposition/use-viewport-reposition";
+import { pinnedRowBand } from "../pinned-row/pinned-row";
 
 /**
  * 图片操作: the panel an image gets while it is selected (#218).
@@ -38,13 +39,16 @@ import { useViewportReposition } from "../hooks/use-viewport-reposition/use-view
  *
  * It is placed from the image's own box by `core/image-panel.ts`: above the picture,
  * one gap away, flipping below when there is no room above, and clamped inside the
- * viewport either way. A floating bar rather than a row in the page's flow, because a
- * row that appears when an image is selected pushes every word under it down by its
- * own height (the rejected alternative: a pinned row above the canvas — the document
- * would move under the visitor's caret every time they clicked a picture). Two
- * passes, as the selection toolbar does: draw at the anchor, measure the real height
- * before the browser paints, place again, so nothing is drawn on top of the picture
- * for a frame.
+ * viewport either way. Since #252 the pinned command row's bottom edge is the usable
+ * top of the viewport, so "room above" is measured from it and the panel cannot be
+ * drawn behind the row; the band is read from the wrapper rather than assumed, for
+ * the selection toolbar's reason. A floating bar rather than a row in the page's
+ * flow, because a row that appears when an image is selected pushes every word
+ * under it down by its own height (the rejected alternative: a pinned row above the
+ * canvas — the document would move under the visitor's caret every time they
+ * clicked a picture). Two passes, as the selection toolbar does: draw at the
+ * anchor, measure the real height before the browser paints, place again, so
+ * nothing is drawn on top of the picture for a frame.
  *
  * The four things it does are the ticket's four: 替换 reads a file through the same
  * admission the insert uses (a refused one leaves the picture exactly as it was, and
@@ -64,9 +68,11 @@ export interface ImagePanelProps {
   readonly editor: Editor;
   /** Hands the chosen file to the one replacement path, with the image it targets. */
   readonly onReplaceImage: (image: ImageReplacement, file: File) => void;
+  /** The pinned row's wrapper: its bottom edge is the usable top of the viewport (#252). */
+  readonly pinnedRow: RefObject<HTMLDivElement | null>;
 }
 
-export function ImagePanel({ editor, onReplaceImage }: ImagePanelProps) {
+export function ImagePanel({ editor, onReplaceImage, pinnedRow }: ImagePanelProps) {
   const image = useSelectedImage(editor);
   const visible = image !== null;
 
@@ -109,6 +115,7 @@ export function ImagePanel({ editor, onReplaceImage }: ImagePanelProps) {
       anchor,
       { height: node.offsetHeight, width: node.offsetWidth },
       { height: window.innerHeight, width: window.innerWidth },
+      pinnedRowBand(pinnedRow.current),
     );
 
     setPlacement((current) =>

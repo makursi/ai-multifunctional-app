@@ -141,25 +141,33 @@ export function runCommand(editor: Editor, id: CommandId): boolean {
 }
 
 /**
- * Insert a table of the chosen size, with a header row.
+ * Insert a table of the given size, with a header row.
  *
- * This is the table command's one insert path: the grid picker commits the size the
- * visitor chose with it, and the slash menu applies the documented default with it
- * (`TABLE_DEFAULT_SIZE`), so the two cannot produce different table shapes. The
- * first row is a header because both writers treat the first row as the header row
- * (#219/#220) and the spec gives no cell styling with which to mark one later.
+ * This is the table command's one insert path. Since #250 it has one entrance —
+ * the slash menu's 表格 row, which applies the documented default
+ * (`TABLE_DEFAULT_SIZE`) — because the grid picker that used to choose a size was
+ * deleted with the 10 × 10 choice it offered. The first row is a header because
+ * both writers treat the first row as the header row (#219/#220) and the spec gives
+ * no cell styling with which to mark one later.
  *
  * Where the table goes is `insertionPointAfterSelectedNode`'s question, and the
  * answer is what #217's own gate case taught: an image insert leaves that image
  * selected (#216's transaction, deliberately, because it is how the next insert
- * appends), and `insertTable` replaces whatever the selection is — so a table picked
- * while the image was still selected replaced the picture and the export carried a
- * table with no image. A selected node therefore gets `insertContentAt` with the
- * extension's own `createTable`, which inserts *after* it; a caret or a range keeps
- * the plain command, because there the selection is where the visitor wants the grid
- * and replacing it is the ordinary insert. Both surfaces benefit: the picker reaches
- * this function with the image still selected, and the slash menu reaches it after
- * deleting its `/query` range, which leaves a caret.
+ * appends), and `insertTable` replaces whatever the selection is — so a table
+ * inserted while the image was still selected replaced the picture and the export
+ * carried a table with no image. A selected node therefore gets `insertContentAt`
+ * with the extension's own `createTable`, which inserts *after* it; a caret or a
+ * range keeps the plain command, because there the selection is where the visitor
+ * wants the grid and replacing it is the ordinary insert.
+ *
+ * The selected-node branch has no page entrance since #250: both remaining
+ * entrances — the slash menu and 在上方插入's 插入内容 menu — arrive with a caret
+ * (`apply-slash-command.ts` deletes the `/query` range, and `insertParagraphAbove`
+ * sets a text selection in the paragraph it just made). It stays as the function's
+ * contract for a caller that inserts without moving the caret, and the gate's case
+ * that used to prove it now asserts the reachable outcome instead: an image and a
+ * table inserted through the page's own surfaces coexist in the canvas and in both
+ * exports.
  *
  * The extension is configured with `resizable: false` in `RichTextEditor.tsx`: the
  * spec excludes column widths and free drag-to-resize, so the grid this inserts is
@@ -316,27 +324,75 @@ export function insertParagraphAbove(editor: Editor, pos: number): boolean {
   return true;
 }
 /**
+ * Put the selection inside the named block, unless it is already there (#229, #249).
+ *
+ * The step every action that names a block shares: a handle can name a block the
+ * caret is not in — it follows the pointer — so the command that follows has to act
+ * on that block rather than on wherever the visitor last clicked. A text block takes
+ * a caret at its start and a leaf node takes a node selection, which is the only
+ * selection a picture or a rule can carry.
+ *
+ * An existing selection that is already inside the block is left alone, because then
+ * the command means what the caret says rather than what the menu says. That is why
+ * this answers nothing: the caller does not need to know which of the two happened,
+ * only that the selection is now where the block is.
+ *
+ * It was written twice — once in `runCommandOnBlock` and once in `alignBlock`, which
+ * is the same first half plus a history group — until #253's review. The two are one
+ * shape, so the shape is here.
+ */
+function selectBlock(editor: Editor, block: TopLevelBlock): void {
+  const { from, to } = editor.state.selection;
+  const inside = from >= block.pos && to <= block.pos + block.node.nodeSize;
+
+  if (inside) return;
+
+  if (block.node.isTextblock) editor.commands.setTextSelection(block.pos + 1);
+  else editor.commands.setNodeSelection(block.pos);
+}
+
+/**
  * Run a command-table command on the block at `pos` rather than on wherever the
  * selection happens to be (#229).
  *
  * The block menu's block-type rows are the table's own `block` rows, so they run
  * through `runCommand` like every other surface's commands; what differs is which
  * block they apply to. A handle can name a block the caret is not in — it follows
- * the pointer — so the selection is moved into the named block first. Existing
- * selections that are already inside it are left alone, because then the command
- * means what the caret says rather than what the menu says.
+ * the pointer — so the selection is moved into the named block first.
  */
 export function runCommandOnBlock(editor: Editor, id: CommandId, pos: number): void {
   const block = blockAt(editor.state.doc, pos);
   if (block === null) return;
 
-  const { from, to } = editor.state.selection;
-  const inside = from >= block.pos && to <= block.pos + block.node.nodeSize;
+  selectBlock(editor, block);
+  runCommand(editor, id);
+}
 
-  if (!inside) {
-    if (block.node.isTextblock) editor.commands.setTextSelection(block.pos + 1);
-    else editor.commands.setNodeSelection(block.pos);
-  }
+/**
+ * 对齐's row: the named block's alignment, in its own history group (#249).
+ *
+ * It is `runCommandOnBlock`'s selection move, then the group the block operations
+ * open, then the command table's own executor for the value, so `left` still clears
+ * the attribute rather than storing it.
+ *
+ * The group is the whole point of the separate function: `setTextAlign` writes an
+ * attribute, and ProseMirror folds a change made inside its 500ms window into the
+ * typing's undo step, so the menu's row pressed right after typing would make "one
+ * 撤销 puts the alignment back" take the paragraph's words as well — which the
+ * ticket's acceptance criterion says has to mean the alignment. The moves,
+ * 清除格式, 复制块, 清空表格内容 and 代码语言 all open one for the same reason; a
+ * conversion does not, because 转换为's subject is the block's construct and the
+ * ticket that moved alignment left its transaction alone.
+ */
+export function alignBlock(editor: Editor, id: CommandId, pos: number): void {
+  const block = blockAt(editor.state.doc, pos);
+  if (block === null) return;
+
+  selectBlock(editor, block);
+
+  const close = editor.state.tr;
+  closeHistory(close);
+  editor.view.dispatch(close);
 
   runCommand(editor, id);
 }

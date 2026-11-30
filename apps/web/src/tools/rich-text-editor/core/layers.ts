@@ -20,3 +20,19 @@
  * owns.
  */
 export const FLOATING_LAYER_Z_INDEX = 40;
+
+/**
+ * The layer the pinned command row sits on (#252).
+ *
+ * The row is below the floating layer on purpose: the rail, the selection toolbar
+ * and the image panel treat the row's bottom edge as the top of the usable viewport
+ * (`core/block.ts`, `core/image-panel.ts`, `core/selection-toolbar.ts`), and a
+ * surface that still lands in the band is the defect. Drawing the row above them
+ * would turn that defect into a surface that disappears under the row instead.
+ *
+ * The number is under 40 so a floating surface clamped to the band still paints over
+ * the row's edge, and above the page's own content so the canvas and the notice
+ * scroll behind the opaque wrapper rather than through it. The popovers the row's
+ * own controls open are the registry's `z-50` layer, so they stay above both.
+ */
+export const PINNED_ROW_Z_INDEX = 30;

@@ -3,7 +3,7 @@
 import { forwardRef, useImperativeHandle, useState } from "react";
 
 import type { CommandSpec } from "../core/commands";
-import { SLASH_MENU_EMPTY, SLASH_MENU_LABEL } from "../core/copy";
+import { SLASH_MENU_EMPTY, SLASH_MENU_GROUP_LABEL, SLASH_MENU_LABEL } from "../core/copy";
 
 /**
  * The slash menu: the command table's block rows, filtered by what was typed.
@@ -21,6 +21,13 @@ import { SLASH_MENU_EMPTY, SLASH_MENU_LABEL } from "../core/copy";
  * `SuggestionKeyDownProps`: both callers have a keyboard event and nothing else
  * this component needs, so the two entries run the same arrow/Enter code rather
  * than growing a second copy of it.
+ *
+ * #248 draws the list under two labelled groups: 转换为 (the twelve rows whose
+ * `convertsBlock` is true) and 插入 (the three that insert a new node instead). The
+ * partition is the command table's existing predicate rather than a field, and the
+ * heading is drawn whenever it flips from the previous row. The highlight stays one
+ * index over the flat `items` list, so a heading is never something the arrow keys
+ * or Enter can land on, and filtering narrows both groups together.
  *
  * The list is the command table's, in the table's order (`core/commands.ts`), so it
  * cannot disagree with the pinned toolbar about what exists or what a command is
@@ -45,6 +52,50 @@ export interface SlashMenuProps {
   items: readonly CommandSpec[];
   /** Apply one command; the plugin removes the typed `/query` first. */
   command: (item: CommandSpec) => void;
+}
+
+/** One labelled group as it is drawn: a heading and the rows under it. */
+interface SlashGroup {
+  /** Whether these rows convert the line in place; the label is chosen from it. */
+  readonly convertsBlock: boolean;
+  readonly rows: readonly { readonly index: number; readonly item: CommandSpec }[];
+  /** The flat-list index of the group's first row, used as its key. */
+  readonly start: number;
+}
+
+/**
+ * The menu's rows split where `convertsBlock` flips (#248).
+ *
+ * The command table lists the twelve conversion rows before the three insert rows,
+ * so one comparison turns the flat list into 转换为 and 插入. Splitting here rather
+ * than in the props is what keeps the arrow-key index flat: every row carries the
+ * index it has in `items`, and the highlight, Enter and the pointer never learn that
+ * a heading exists. The pure test pins the contiguity this rule depends on; an
+ * interleaved table would draw a second 转换为 heading.
+ */
+function slashGroups(items: readonly CommandSpec[]): readonly SlashGroup[] {
+  const groups: {
+    convertsBlock: boolean;
+    rows: { index: number; item: CommandSpec }[];
+    start: number;
+  }[] = [];
+
+  items.forEach((command, index) => {
+    const group = groups.at(-1);
+
+    if (group !== undefined && group.convertsBlock === command.convertsBlock) {
+      group.rows.push({ index, item: command });
+      return;
+    }
+
+    groups.push({
+      convertsBlock: command.convertsBlock,
+      rows: [{ index, item: command }],
+      start: index,
+    });
+  });
+
+  return groups;
 }
 
 export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(function SlashMenu(
@@ -90,34 +141,71 @@ export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(function Sl
   );
 
   return (
+    /*
+     * `relative z-50` is the menu's layer, not its position. The suggestion
+     * plugin's mount appends this element's outer shell to the body and places it
+     * absolutely, but it does not choose a `z-index`; since #252 the row above the
+     * canvas is a positioned wrapper with a layer of its own, so a menu that flips
+     * above a low caret would paint behind the pinned row (measured: the row was
+     * `elementFromPoint`'s answer at a point inside both). The slash menu is a
+     * popover, and the registry's popovers are `z-50`, so it joins that layer rather
+     * than gaining the row's z-index or the floating layer's. This is the menu's
+     * own root, so the 在上方插入 copy — which is drawn inside an already `z-50`
+     * popover — keeps its order inside that context.
+     */
     <div
       aria-label={SLASH_MENU_LABEL}
-      className="w-56 rounded-lg border border-border bg-background p-1 shadow-sm"
+      className="relative z-50 w-56 rounded-lg border border-border bg-background p-1 shadow-sm"
       role="menu"
     >
       {items.length === 0 ? (
         <p className="px-3 py-2 text-sm text-muted-foreground">{SLASH_MENU_EMPTY}</p>
       ) : (
-        items.map((item, index) => (
-          <button
-            aria-current={index === active ? "true" : undefined}
-            className="touch-target flex h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm aria-[current=true]:bg-secondary"
-            key={item.id}
-            onClick={() => command(item)}
-            onMouseDown={(event) => {
-              // Keep the caret where it is: a mousedown that moves focus would
-              // close the menu before the click that applies the command arrives.
-              event.preventDefault();
-            }}
-            onMouseEnter={() => setSelected(index)}
-            role="menuitem"
-            tabIndex={-1}
-            type="button"
-          >
-            <span aria-hidden className={`icon ${item.icon} shrink-0`} />
-            <span className="truncate">{item.label}</span>
-          </button>
-        ))
+        /*
+         * One heading per group, drawn from the rows themselves: a group with no
+         * surviving row has no heading, which is what a query that matches only
+         * 分隔线 leaves behind (插入 alone).
+         */
+        slashGroups(items).map((group) => {
+          const label = group.convertsBlock
+            ? SLASH_MENU_GROUP_LABEL.convert
+            : SLASH_MENU_GROUP_LABEL.insert;
+
+          return (
+            /*
+             * A `<fieldset>` is the native element whose implicit role is `group`:
+             * it is what makes each heading announce its rows as a list rather than
+             * as fifteen undifferentiated items, without a `role` standing in for an
+             * element the browser already has. `min-w-0` releases the fieldset's
+             * UA `min-inline-size` so the 224px menu can still clamp its rows.
+             */
+            <fieldset aria-label={label} className="min-w-0" key={group.start}>
+              <p aria-hidden className="px-3 py-1.5 text-xs font-medium text-muted-foreground">
+                {label}
+              </p>
+              {group.rows.map(({ index, item }) => (
+                <button
+                  aria-current={index === active ? "true" : undefined}
+                  className="touch-target flex h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm aria-[current=true]:bg-secondary"
+                  key={item.id}
+                  onClick={() => command(item)}
+                  onMouseDown={(event) => {
+                    // Keep the caret where it is: a mousedown that moves focus would
+                    // close the menu before the click that applies the command arrives.
+                    event.preventDefault();
+                  }}
+                  onMouseEnter={() => setSelected(index)}
+                  role="menuitem"
+                  tabIndex={-1}
+                  type="button"
+                >
+                  <span aria-hidden className={`icon ${item.icon} shrink-0`} />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              ))}
+            </fieldset>
+          );
+        })
       )}
     </div>
   );

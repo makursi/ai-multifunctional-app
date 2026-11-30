@@ -141,6 +141,44 @@ describe("the slash menu's commands", () => {
     expect(slashCommands("table").map((command) => command.id)).toEqual(["table"]);
   });
 
+  /**
+   * The two labelled groups (#248): 转换为 then 插入, drawn from `convertsBlock`.
+   *
+   * The menu draws a heading whenever that predicate flips from the previous row,
+   * and the arrow-key index stays one index over one flat list. That rule is only
+   * correct while the twelve conversion rows are contiguous at the front: a table
+   * edit that put an insert between two conversions would draw 转换为 a second
+   * time, below rows it no longer covers. This assertion is what catches that in
+   * Vitest rather than in a browser. The spelling-out is deliberate — the labels
+   * are derived, so a change to the set or its order has to be a change here.
+   *
+   * The empty query is the whole menu, and every filter is a subsequence of it, so
+   * pinning this order pins the order of every narrowed menu too.
+   */
+  it("puts every conversion row before every insert row, so each heading is drawn once", () => {
+    const groups = slashCommands("").map((command) =>
+      command.convertsBlock ? "convert" : "insert",
+    );
+
+    expect(groups).toEqual([
+      "convert",
+      "convert",
+      "convert",
+      "convert",
+      "convert",
+      "convert",
+      "convert",
+      "convert",
+      "convert",
+      "convert",
+      "convert",
+      "convert",
+      "insert",
+      "insert",
+      "insert",
+    ]);
+  });
+
   it("filters by the same keywords as the pinned toolbar", () => {
     expect(slashCommands("引用").map((command) => command.id)).toEqual(["blockquote"]);
     expect(slashCommands("H2").map((command) => command.id)).toEqual(["heading-2"]);
