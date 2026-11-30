@@ -50,9 +50,10 @@ jobs:
           pnpm check:banned-calls --falsify
 
       # The source rules no linter in this repo can express — a `scroll` listener
-      # on `window`, forbidden by apps/web/docs/design/motion.md, and a
-      # layout-metric read in the gate's directory, forbidden by ADR 0012 —
-      # beside the package linters rather than as a step of their own.
+      # on `window`, forbidden by apps/web/docs/design/motion.md, and a DOM metric
+      # read in the gate's directory, with which a claim about how the page is
+      # drawn is taken; ADR 0012 gives that claim to the instruments — beside the
+      # package linters rather than as a step of their own.
       - name: Lint
         run: |
           pnpm lint

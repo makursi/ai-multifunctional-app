@@ -7,7 +7,8 @@
  * the document that owns it, and the sentence a hit prints. The scan is a text
  * scan — a rule here names a literal (`window.addEventListener("scroll")`, a
  * layout metric's property name), which is enough for a rule a linter cannot
- * express, and adding another is a row rather than a second script.
+ * express, and adding another is a row plus its injection — `--falsify` fails a
+ * rule that has none — rather than a second script.
  *
  * The first row is unchanged behaviour: `apps/web/docs/design/motion.md` forbids
  * a `scroll` listener on `window`, because it is the doorway a scroll-driven
@@ -28,8 +29,13 @@
  * (`apps/web/e2e/rich-text-editor-page.ts`) to assert painted words, and a
  * computed-style read is how a claim about the words rather than the metrics is
  * taken; the rule is the layout metric, not the API that can also read one.
- * Nor is a layout metric read through a helper, or spelled in a string, a hit —
- * the scan reads source text, not behaviour.
+ * Playwright's `boundingBox()` and `viewportSize()` are outside it too: the gate
+ * presses coordinates it has checked are on screen, at thirteen sites including
+ * `apps/web/e2e/tool-page.ts`, and the root `AGENTS.md` prescribes that idiom.
+ * They are how the gate reaches the control, not a claim about how the page
+ * draws it — a claim about drawing is still the instruments'. Nor is a layout
+ * metric read through a helper, or spelled in a string, a hit — the scan reads
+ * source text, not behaviour.
  *
  * `--falsify` proves the rules can still go red. It loads the sources once,
  * audits them (which must be green), then feeds the audit one injected source per
@@ -43,7 +49,7 @@
  *
  * Run with `pnpm check:banned-calls`.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -51,9 +57,9 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const EXTENSIONS = new Set([".ts", ".tsx", ".mjs", ".js", ".jsx"]);
 
 /**
- * Every source rule a linter cannot express. Adding one is a row: name its
- * directory, its patterns, the document that owns it, and the sentence a hit
- * prints. `audit` reads this table and nothing else.
+ * Every source rule a linter cannot express. Adding one is a row plus its
+ * injection: name its directory, its patterns, the document that owns it, and
+ * the sentence a hit prints. `audit` reads this table and nothing else.
  */
 const RULES = [
   {
@@ -71,7 +77,7 @@ const RULES = [
     ],
     document: "docs/adr/0012-playwright-for-the-browser-gate.md",
     message:
-      "A measurement of how the page is drawn belongs to the instruments in `apps/web/scripts/`, not to the gate.",
+      "A claim about how the page is drawn belongs to the instruments in `apps/web/scripts/`, not to the gate; this row catches the DOM metrics with which such a claim is taken.",
   },
 ];
 
@@ -115,29 +121,51 @@ function* walk(directory) {
   }
 }
 
-const sources = RULES.flatMap((rule) =>
-  [...walk(join(ROOT, rule.directory))].map((path) => ({
-    path: relative(ROOT, path).split(sep).join("/"),
-    text: readFileSync(path, "utf8"),
-  })),
-);
+// A rule's owning document is a citation, and a renamed document leaves it
+// dangling with nothing else in the chain to notice. `audit` stays pure: this is
+// a filesystem fact, read where the sources are loaded.
+for (const rule of RULES) {
+  if (existsSync(join(ROOT, rule.document))) continue;
+  console.error(
+    `check-banned-calls: the rule "${rule.name}" names a document that does not exist: ${rule.document}`,
+  );
+  process.exit(1);
+}
+
+// One load per path: a future rule whose directory overlaps another's must not
+// count the same source twice in the green line's "N sources".
+const byPath = new Map();
+for (const rule of RULES) {
+  for (const path of walk(join(ROOT, rule.directory))) {
+    const sourcePath = relative(ROOT, path).split(sep).join("/");
+    if (!byPath.has(sourcePath)) byPath.set(sourcePath, path);
+  }
+}
+
+const sources = [...byPath].map(([sourcePath, path]) => ({
+  path: sourcePath,
+  text: readFileSync(path, "utf8"),
+}));
 
 /** A check's whole output is its result. */
 // oxlint-disable-next-line no-console -- a check's whole output is its result.
 const say = (message) => console.log(message);
 
 function report(problems) {
-  for (const problem of problems) {
-    // oxlint-disable-next-line no-console -- a check's whole output is its result.
-    console.error(`${problem.path}:${problem.line}  ${problem.rule}`);
-  }
   for (const rule of RULES) {
-    const hits = problems.filter((problem) => problem.rule === rule.name).length;
-    if (hits === 0) continue;
+    const hits = problems.filter((problem) => problem.rule === rule.name);
+    if (hits.length === 0) continue;
+    const count = `${hits.length} hit${hits.length === 1 ? "" : "s"}`;
     // oxlint-disable-next-line no-console -- a check's whole output is its result.
-    console.error(
-      `\n${hits} banned call(s). ${rule.message}\nThe rule is owned by ${rule.document}.`,
-    );
+    console.error(`${rule.name} — ${count}; owned by ${rule.document}`);
+    // oxlint-disable-next-line no-console -- a check's whole output is its result.
+    console.error(`  ${rule.message}`);
+    for (const problem of hits) {
+      // oxlint-disable-next-line no-console -- a check's whole output is its result.
+      console.error(`  ${problem.path}:${problem.line}`);
+    }
+    // oxlint-disable-next-line no-console -- a check's whole output is its result.
+    console.error("");
   }
 }
 
