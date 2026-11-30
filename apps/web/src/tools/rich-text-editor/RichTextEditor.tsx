@@ -29,6 +29,7 @@ import {
 import { useDraft } from "./hooks/use-draft/use-draft";
 import type { ImageOpenRequest } from "./image-insert/image-insert";
 import { ImagePanel } from "./image-panel/image-panel";
+import { PinnedRow } from "./pinned-row/pinned-row";
 import { SelectionToolbar } from "./selection-toolbar/selection-toolbar";
 import { SlashMenuExtension } from "./slash-menu/slash-menu-extension";
 import { EditorToolbar } from "./toolbar/toolbar";
@@ -296,6 +297,14 @@ function EditorSurface({
    * effect catches up.
    */
   const canvas = useRef<HTMLDivElement | null>(null);
+  /*
+   * The pinned row's wrapper (#252), which is the one element the three fixed
+   * surfaces read their usable top from, and which reserves the caret's own scroll
+   * padding while it is mounted. It is a ref rather than a `data-slot`: the
+   * fingerprint's anchor is the card inside, and a second anchor would be a name the
+   * instrument does not declare.
+   */
+  const pinnedRow = useRef<HTMLDivElement | null>(null);
   const [inset, setInset] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -650,21 +659,29 @@ function EditorSurface({
      * blocks inside it are ProseMirror's own children, so the card is the thing a
      * change moves. The toolbar carries its own anchor, so a move of the bar is a
      * move of the bar rather than of the canvas under it.
+     *
+     * The toolbar sits in `PinnedRow` (#252): the wrapper pins the card to the
+     * viewport's top once the page has scrolled past it, paints the page's own
+     * background behind its corners, and keeps it under the floating layer. It adds
+     * no box, so the pre-hydration placeholder above is still the row's height and
+     * the canvas does not move when the editor arrives.
      */
     <div className="mx-auto mt-10 w-full max-w-[960px] sm:mt-12">
       {editor === null ? (
         <div aria-hidden className="h-[60px] rounded-lg border border-border bg-background" />
       ) : (
         <>
-          <EditorToolbar
-            editor={editor}
-            imageRequest={imageRequest}
-            onClear={handleClear}
-            onImportRefusal={announceImageRefusal}
-            onInsertImage={insertImage}
-            onRetry={onRetry}
-            saveStatus={saveStatus}
-          />
+          <PinnedRow rowRef={pinnedRow}>
+            <EditorToolbar
+              editor={editor}
+              imageRequest={imageRequest}
+              onClear={handleClear}
+              onImportRefusal={announceImageRefusal}
+              onInsertImage={insertImage}
+              onRetry={onRetry}
+              saveStatus={saveStatus}
+            />
+          </PinnedRow>
           {notice === null ? null : (
             /*
              * The refusal sentence sits between the toolbar and the canvas, where
@@ -688,8 +705,8 @@ function EditorSurface({
            * drawn only while the selection is an image, and it is placed from the
            * picture's own box, so it sits here for the same reason.
            */}
-          <SelectionToolbar editor={editor} linkRequest={linkRequest} />
-          <ImagePanel editor={editor} onReplaceImage={replaceImage} />
+          <SelectionToolbar editor={editor} linkRequest={linkRequest} pinnedRow={pinnedRow} />
+          <ImagePanel editor={editor} onReplaceImage={replaceImage} pinnedRow={pinnedRow} />
         </>
       )}
 
@@ -719,6 +736,7 @@ function EditorSurface({
           editor={editor}
           onClipboardResult={announceClipboardResult}
           onImageRequest={requestImagePicker}
+          pinnedRow={pinnedRow}
         />
       )}
     </div>

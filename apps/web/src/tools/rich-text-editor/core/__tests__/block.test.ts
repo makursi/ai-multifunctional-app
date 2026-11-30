@@ -225,7 +225,7 @@ describe("placeBlockHandle", () => {
   it("lands in the home the gutter width decides, with the pair inside it", () => {
     for (const entry of VIEWPORTS) {
       expect(
-        placeBlockHandle(BLOCK, { left: entry.canvasLeft }, entry.viewport, BLOCK_RAIL_HEIGHT),
+        placeBlockHandle(BLOCK, { left: entry.canvasLeft }, entry.viewport, BLOCK_RAIL_HEIGHT, 0),
       ).toEqual({
         handleTop: 120,
         home: entry.home,
@@ -248,6 +248,7 @@ describe("placeBlockHandle", () => {
         { left: entry.canvasLeft },
         entry.viewport,
         BLOCK_RAIL_HEIGHT,
+        0,
       );
       const textLeft = textLefts[index];
       if (textLeft === undefined) throw new Error(`no text left for case ${index}`);
@@ -264,7 +265,7 @@ describe("placeBlockHandle", () => {
     const viewport = { height: 900, width: 1024 };
     const canvas = { left: 152 };
     const place = (top: number) =>
-      placeBlockHandle({ bottom: top + 40, top }, canvas, viewport, BLOCK_RAIL_HEIGHT);
+      placeBlockHandle({ bottom: top + 40, top }, canvas, viewport, BLOCK_RAIL_HEIGHT, 0);
 
     // A block at the very top: the pair moves down together rather than the insert
     // button being the control the viewport cuts off.
@@ -281,6 +282,29 @@ describe("placeBlockHandle", () => {
         viewport.height - 8,
       );
       expect(placement.handleTop).toBe(placement.top + BLOCK_RAIL_HEIGHT - BLOCK_HANDLE_SIZE);
+    }
+  });
+
+  it("keeps both controls below the pinned row's bottom edge (#252)", () => {
+    const viewport = { height: 900, width: 1024 };
+    const canvas = { left: 152 };
+    const band = 60;
+    const place = (top: number) =>
+      placeBlockHandle({ bottom: top + 40, top }, canvas, viewport, BLOCK_RAIL_HEIGHT, band);
+
+    // A block at the very top is above the band, so the whole pair moves down until
+    // 在上方插入 starts at the row's bottom edge, and the handle follows it.
+    expect(place(0)).toMatchObject({ handleTop: 108, top: 60 });
+    // A block whose own line is below the band is not moved at all.
+    expect(place(300)).toMatchObject({ handleTop: 300, top: 252 });
+
+    for (const top of [0, 60, 120, 300, 660, 920]) {
+      const placement = place(top);
+      expect(placement.top, "在上方插入's top").toBeGreaterThanOrEqual(band);
+      expect(placement.handleTop, "块手柄's top").toBeGreaterThanOrEqual(band);
+      expect(placement.top + BLOCK_RAIL_HEIGHT, "the rail's bottom").toBeLessThanOrEqual(
+        viewport.height - 8,
+      );
     }
   });
 });

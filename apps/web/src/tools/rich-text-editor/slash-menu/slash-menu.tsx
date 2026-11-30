@@ -141,9 +141,21 @@ export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(function Sl
   );
 
   return (
+    /*
+     * `relative z-50` is the menu's layer, not its position. The suggestion
+     * plugin's mount appends this element's outer shell to the body and places it
+     * absolutely, but it does not choose a `z-index`; since #252 the row above the
+     * canvas is a positioned wrapper with a layer of its own, so a menu that flips
+     * above a low caret would paint behind the pinned row (measured: the row was
+     * `elementFromPoint`'s answer at a point inside both). The slash menu is a
+     * popover, and the registry's popovers are `z-50`, so it joins that layer rather
+     * than gaining the row's z-index or the floating layer's. This is the menu's
+     * own root, so the 在上方插入 copy — which is drawn inside an already `z-50`
+     * popover — keeps its order inside that context.
+     */
     <div
       aria-label={SLASH_MENU_LABEL}
-      className="w-56 rounded-lg border border-border bg-background p-1 shadow-sm"
+      className="relative z-50 w-56 rounded-lg border border-border bg-background p-1 shadow-sm"
       role="menu"
     >
       {items.length === 0 ? (

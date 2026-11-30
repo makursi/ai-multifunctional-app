@@ -550,6 +550,16 @@ export function blockHandleHome(viewport: Viewport): BlockHandleHome {
  * bottom moves both up. Without this the second control would be the first one
  * the viewport ever cut off.
  *
+ * `band` is the usable top of the viewport (#252): the pinned command row's bottom
+ * edge, which the component measures and hands in. The pair is clamped below it as
+ * it is clamped below the viewport's own top. No extra margin is added on top of the
+ * band: the band is where the row ends, so a rail whose own line is already below it
+ * keeps the block's top line exactly, and a block above the band moves the whole
+ * pair down until 在上方插入 starts at the row's bottom edge rather than half under
+ * it. (With no band the viewport's own eight-pixel margin still applies: the usable
+ * top is never above it.) The two controls stay a pair — both below the band and both inside the
+ * viewport.
+ *
  * `railHeight` is an input rather than a constant read here so the caller owns
  * the measurement; `BLOCK_RAIL_HEIGHT` is the number the component and the tests
  * pass, derived from the same two controls the CSS draws.
@@ -559,12 +569,14 @@ export function placeBlockHandle(
   canvas: CanvasBox,
   viewport: Viewport,
   railHeight: number,
+  band: number,
 ): BlockHandlePlacement {
   const home = blockHandleHome(viewport);
   const left = home === "gutter" ? canvas.left - BLOCK_HANDLE_SIZE - CLEARANCE : canvas.left;
+  const topLimit = Math.max(EDGE, band);
   const top = clamp(
     block.top - (railHeight - BLOCK_HANDLE_SIZE),
-    EDGE,
+    topLimit,
     viewport.height - railHeight - EDGE,
   );
 

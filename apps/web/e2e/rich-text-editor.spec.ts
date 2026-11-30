@@ -3770,6 +3770,44 @@ test.describe("at 390px", () => {
   });
 
   /*
+   * The row is pinned (#252), and a press where it now is has to reach it.
+   *
+   * This is behaviour rather than geometry: the Instrument owns the row's position
+   * (`pinned-toolbar-row`), and what the gate adds is that the control still answers
+   * a pointer where the pin put it. The scroll is the state a visitor reaches in a
+   * long document; the press is made at the trigger's measured box with no
+   * `scrollIntoViewIfNeeded`, because a row that had scrolled away would leave that
+   * box above the viewport, the click would be dropped without a word, and the menu
+   * would not open — the failure this case exists to catch.
+   */
+  test("a press on the pinned row still reaches 文件 after the page scrolls", async ({ page }) => {
+    await writeScrollingDocument(page);
+
+    await page.evaluate(() => window.scrollTo(0, 1200));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+
+    const box = await fileTrigger(page).boundingBox();
+    if (box === null) throw new Error("the file trigger has no geometry after the page scrolled");
+
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const viewport = page.viewportSize();
+    if (
+      viewport !== null &&
+      (point.x < 0 || point.y < 0 || point.x >= viewport.width || point.y >= viewport.height)
+    ) {
+      throw new Error(
+        `the file trigger is at ${Math.round(point.x)},${Math.round(point.y)} after the page scrolled, outside the ${viewport.width}×${viewport.height} viewport — a row that did not stay at the top leaves a press dropped, not a menu opened`,
+      );
+    }
+
+    await page.mouse.click(point.x, point.y);
+    await expect(page.getByRole("button", { name: "导入", exact: true })).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "导入", exact: true })).toBeHidden();
+  });
+
+  /*
    * The image panel at 390px (#218).
    *
    * The bar's geometry — inside the viewport, off the picture it edits — moved to

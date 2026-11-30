@@ -447,6 +447,15 @@ const PAGES = [
     name: "rich-text-editor",
     outgoing: ["body"],
     path: "/tools/rich-text-editor",
+    /*
+     * The pinned row above the canvas (#252). Its card is the row as the page draws
+     * it, so its bottom edge is the usable top of the viewport that the three
+     * clearance claims (`selection-toolbar-clearance`, `image-panel-clearance`,
+     * `block-handle-clearance`) and the pinning claim read. The wrapper around it
+     * has no anchor on purpose — the fingerprint's anchor is the card — so this
+     * selector names the card rather than adding a second name for one region.
+     */
+    row: '[data-slot="rich-text-toolbar"]',
     block: {
       // The rail's two controls, the root menu, and the two rows that open a submenu
       // (#235, #249). The rows are selected by their own `aria-label` rather than by
@@ -460,6 +469,7 @@ const PAGES = [
       handle: '[aria-label="块手柄"]',
       menu: '[aria-label="块操作"]',
       plus: '[aria-label="在上方插入"]',
+      row: '[data-slot="rich-text-toolbar"]',
       submenu: '[role="menu"][aria-label="转换为"]',
     },
     files: {
@@ -472,6 +482,7 @@ const PAGES = [
       input: '[aria-label="插入图片"] + input[type=file]',
       panel: '[aria-label="图片操作"]',
       picture: '[data-slot="rich-text-canvas"] img',
+      row: '[data-slot="rich-text-toolbar"]',
     },
     reading: {
       // The site's own content column, the canvas card inside it, and the editable
@@ -485,6 +496,7 @@ const PAGES = [
     },
     selection: {
       block: '[data-slot="rich-text-canvas"] h1',
+      row: '[data-slot="rich-text-toolbar"]',
       toolbar: '[aria-label="选中文本的格式"]',
     },
     slash: {
@@ -1033,16 +1045,20 @@ const RESULT_ROW = `(() => {
  *
  * Both are read off the rendered page: the row is the element the page names, and
  * the words are the DOM selection's own rectangle — a paragraph is taller than its
- * line of text, so comparing against the block would prove less. The reading does
- * not decide; the claim's predicate does.
+ * line of text, so comparing against the block would prove less. Since #252 it also
+ * reads the pinned row's box: the row's bottom edge is the usable top of the
+ * viewport, and a bar placed inside it is the defect the amended predicate exists
+ * for. The reading does not decide; the claim's predicate does.
  *
  * No backticks in here: the expression is itself a template literal (#108).
  */
 const SELECTION_CLEARANCE = (selection) => `(() => {
   const bar = document.querySelector(${JSON.stringify(selection.toolbar)});
   const block = document.querySelector(${JSON.stringify(selection.block)});
+  const row = document.querySelector(${JSON.stringify(selection.row)});
   if (bar === null) return JSON.stringify({ missing: "toolbar" });
   if (block === null) return JSON.stringify({ missing: "block" });
+  if (row === null) return JSON.stringify({ missing: "the pinned row" });
   const dom = window.getSelection();
   if (dom === null || dom.rangeCount === 0 || dom.isCollapsed) {
     return JSON.stringify({ missing: "selection" });
@@ -1059,6 +1075,7 @@ const SELECTION_CLEARANCE = (selection) => `(() => {
   });
   return JSON.stringify({
     bar: box(barBox),
+    row: box(row.getBoundingClientRect()),
     viewport: { height: window.innerHeight, width: window.innerWidth },
     words: box(words),
   });
@@ -1066,7 +1083,7 @@ const SELECTION_CLEARANCE = (selection) => `(() => {
 
 assertNoDanglingInterpolation(
   "SELECTION_CLEARANCE",
-  SELECTION_CLEARANCE({ block: "", toolbar: "" }),
+  SELECTION_CLEARANCE({ block: "", row: "", toolbar: "" }),
 );
 
 /**
@@ -1076,16 +1093,20 @@ assertNoDanglingInterpolation(
  * its two that way: the panel is placed from the picture's own rectangle, and two
  * evaluations could catch the page between the picture's move and the layout effect
  * that placed the panel against the old box. The panel is `position: fixed`, so both
- * rectangles are in viewport coordinates. The reading does not decide; the claim's
- * predicate does.
+ * rectangles are in viewport coordinates. The pinned row is read in the same
+ * expression since #252: its bottom edge is the usable top of the viewport, and a
+ * panel drawn behind the row is the defect the amended predicate exists for. The
+ * reading does not decide; the claim's predicate does.
  *
  * No backticks in here: the expression is itself a template literal (#108).
  */
 const IMAGE_PANEL = (image) => `(() => {
   const panel = document.querySelector(${JSON.stringify(image.panel)});
   const picture = document.querySelector(${JSON.stringify(image.picture)});
+  const row = document.querySelector(${JSON.stringify(image.row)});
   if (panel === null) return JSON.stringify({ missing: "panel" });
   if (picture === null) return JSON.stringify({ missing: "picture" });
+  if (row === null) return JSON.stringify({ missing: "the pinned row" });
   const box = (rect) => ({
     bottom: Math.round(rect.bottom),
     height: Math.round(rect.height),
@@ -1097,11 +1118,12 @@ const IMAGE_PANEL = (image) => `(() => {
   return JSON.stringify({
     panel: box(panel.getBoundingClientRect()),
     picture: box(picture.getBoundingClientRect()),
+    row: box(row.getBoundingClientRect()),
     viewport: { height: window.innerHeight, width: window.innerWidth },
   });
 })()`;
 
-assertNoDanglingInterpolation("IMAGE_PANEL", IMAGE_PANEL({ panel: "", picture: "" }));
+assertNoDanglingInterpolation("IMAGE_PANEL", IMAGE_PANEL({ panel: "", picture: "", row: "" }));
 
 /**
  * The rail's boxes, the box of the block it names, and the viewport (#229, #236).
@@ -1119,7 +1141,9 @@ assertNoDanglingInterpolation("IMAGE_PANEL", IMAGE_PANEL({ panel: "", picture: "
  * because the box contains the text and, unlike a range, still exists for an
  * image, a table or a rule the handle can name. Both of the rail's controls are
  * read: a second control must not be the one that starts covering text, and the
- * claim is about the pair.
+ * claim is about the pair. Since #252 the pinned row is read too: its bottom edge is
+ * the usable top of the viewport, and a rail half-covered by the row is the defect
+ * the amended predicate exists for.
  *
  * The claim's predicate only decides; this reading does not.
  *
@@ -1129,9 +1153,11 @@ const BLOCK_HANDLE = (block) => `(() => {
   const handle = document.querySelector(${JSON.stringify(block.handle)});
   const plus = document.querySelector(${JSON.stringify(block.plus)});
   const canvas = document.querySelector(${JSON.stringify(block.canvas)});
+  const row = document.querySelector(${JSON.stringify(block.row)});
   if (handle === null) return JSON.stringify({ missing: "handle" });
   if (plus === null) return JSON.stringify({ missing: "plus" });
   if (canvas === null) return JSON.stringify({ missing: "canvas" });
+  if (row === null) return JSON.stringify({ missing: "the pinned row" });
   const editable = canvas.querySelector('[contenteditable="true"]');
   if (editable === null) return JSON.stringify({ missing: "editor" });
   const blocks = [...editable.children];
@@ -1178,11 +1204,109 @@ const BLOCK_HANDLE = (block) => `(() => {
     block: box(active.getBoundingClientRect()),
     handle: handleBox,
     plus: plusBox,
+    row: box(row.getBoundingClientRect()),
     viewport: { height: window.innerHeight, width: window.innerWidth },
   });
 })()`;
 
-assertNoDanglingInterpolation("BLOCK_HANDLE", BLOCK_HANDLE({ canvas: "", handle: "", plus: "" }));
+assertNoDanglingInterpolation(
+  "BLOCK_HANDLE",
+  BLOCK_HANDLE({ canvas: "", handle: "", plus: "", row: "" }),
+);
+
+/**
+ * The pinned row at the top, in the middle and at the end of the page (#252).
+ *
+ * One expression reads three scroll positions, because the row's place relative to
+ * the viewport is what changes between them and each is read after the browser has
+ * laid the page out at that scroll. `window.scrollTo` plus a synchronous
+ * `getBoundingClientRect` is the same reading the sticky formula would produce: the
+ * row is CSS-sticky, not React-positioned, so the reading does not need a frame to
+ * settle — a `requestAnimationFrame` here would only make the hook slower without
+ * making the geometry any truer.
+ *
+ * The editable area's width is read in the same three states, because the claim is
+ * about the row *not narrowing* the words: a wrapper that adds an inset when it
+ * pins would answer a smaller width at the scrolled positions than at the top. The
+ * document's own scroll height and the computed `scroll-padding-top` are read too,
+ * so the printed line says whether the page was long enough to pin the row and which
+ * mechanism kept the caret clear.
+ *
+ * No backticks in here: the expression is itself a template literal (#108).
+ */
+const PINNED_ROW = (page) => `(() => {
+  const row = document.querySelector(${JSON.stringify(page.row)});
+  const editable = document.querySelector(${JSON.stringify(page.reading.editable)});
+  if (row === null) return JSON.stringify({ missing: "the pinned row" });
+  if (editable === null) return JSON.stringify({ missing: "the editable area" });
+  const box = (rect) => ({
+    bottom: Math.round(rect.bottom),
+    height: Math.round(rect.height),
+    left: Math.round(rect.left),
+    right: Math.round(rect.right),
+    top: Math.round(rect.top),
+    width: Math.round(rect.width),
+  });
+  const read = () => ({
+    editable: { left: Math.round(editable.getBoundingClientRect().left), width: Math.round(editable.getBoundingClientRect().width) },
+    row: box(row.getBoundingClientRect()),
+    scrollY: Math.round(window.scrollY),
+  });
+  const height = document.documentElement.scrollHeight;
+  window.scrollTo(0, 0);
+  const top = read();
+  window.scrollTo(0, Math.round((height - window.innerHeight) / 2));
+  const middle = read();
+  window.scrollTo(0, height);
+  const bottom = read();
+  return JSON.stringify({
+    bottom,
+    middle,
+    padding: parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0,
+    scrollHeight: height,
+    top,
+    viewport: { height: window.innerHeight, width: window.innerWidth },
+  });
+})()`;
+
+assertNoDanglingInterpolation("PINNED_ROW", PINNED_ROW({ reading: { editable: "" }, row: "" }));
+
+/**
+ * The caret's own line after the browser has scrolled it into view (#252).
+ *
+ * The caret's rectangle comes from the document's selection, not from a `caretRange`
+ * this file would have to keep in step with ProseMirror: after typing into the
+ * editor the DOM selection *is* the caret, and a collapsed range's own rect is the
+ * line the browser scrolled to. The row's box is read beside it, so the predicate
+ * compares the caret with the row the browser actually drew rather than with a
+ * number the claim remembered.
+ *
+ * No backticks in here: the expression is itself a template literal (#108).
+ */
+const CARET_LINE = (page) => `(() => {
+  const row = document.querySelector(${JSON.stringify(page.row)});
+  if (row === null) return JSON.stringify({ missing: "the pinned row" });
+  const selection = window.getSelection();
+  if (selection === null || selection.rangeCount === 0) {
+    return JSON.stringify({ missing: "the caret" });
+  }
+  const caret = selection.getRangeAt(0).getBoundingClientRect();
+  return JSON.stringify({
+    caret: {
+      bottom: Math.round(caret.bottom),
+      height: Math.round(caret.height),
+      top: Math.round(caret.top),
+    },
+    padding: parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0,
+    row: {
+      bottom: Math.round(row.getBoundingClientRect().bottom),
+      top: Math.round(row.getBoundingClientRect().top),
+    },
+    scrollY: Math.round(window.scrollY),
+  });
+})()`;
+
+assertNoDanglingInterpolation("CARET_LINE", CARET_LINE({ row: "" }));
 
 /**
  * The canvas's reading measure, the card that carries it, and the site column it
@@ -1965,29 +2089,42 @@ async function measureFileMenu(client, files) {
  * row is clicked through the DOM's own click event because that is what the page's
  * handler is attached to, and the state is waited for by the empty title and the
  * closed popover rather than by a sleep.
+ *
+ * The trigger click is retried once: the `files` hook and this one run in the same
+ * pass, and a popover Radix has only just begun to close can swallow the opening
+ * click, leaving the row this helper waits for absent (measured twice in five full
+ * passes, and never reproduced when the pass was re-run). A second click after a
+ * frame opens the menu the visitor would have seen, so the retry is the gesture's
+ * own idempotence rather than a sleep; a third failure still returns `清空` and
+ * reddens the claim.
  */
 async function clearRichTextDocument(client) {
-  const opened = await client.evaluate(`(() => {
-    const trigger = document.querySelector('[aria-label="文件"]');
-    if (trigger === null) return false;
-    trigger.click();
-    return true;
-  })()`);
-  if (opened !== true) return "文件";
-
+  let opened = false;
   let pressed = false;
-  for (let attempt = 0; attempt < 20; attempt++) {
-    pressed =
+
+  for (let attempt = 0; attempt < 2 && !pressed; attempt++) {
+    opened =
       (await client.evaluate(`(() => {
-        const row = [...document.querySelectorAll('button, [role="menuitem"]')].find(
-          (candidate) => (candidate.textContent || '').trim() === '清空',
-        );
-        if (row === undefined) return false;
-        row.click();
+        const trigger = document.querySelector('[aria-label="文件"]');
+        if (trigger === null) return false;
+        trigger.click();
         return true;
       })()`)) === true;
-    if (pressed) break;
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    if (!opened) return "文件";
+
+    for (let poll = 0; poll < 10; poll++) {
+      pressed =
+        (await client.evaluate(`(() => {
+          const row = [...document.querySelectorAll('button, [role="menuitem"]')].find(
+            (candidate) => (candidate.textContent || '').trim() === '清空',
+          );
+          if (row === undefined) return false;
+          row.click();
+          return true;
+        })()`)) === true;
+      if (pressed) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
   }
   if (!pressed) return "清空";
 
@@ -2010,6 +2147,145 @@ async function clearRichTextDocument(client) {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   return "清空";
+}
+
+/**
+ * Type a document long enough that its first line can be scrolled out of a 900px
+ * viewport (#252).
+ *
+ * The pinned-row claim needs the browser's own caret scrolling, which only happens
+ * when the caret is off screen: a short document cannot put the first line above the
+ * viewport, so the padding would be untested. The text goes in through
+ * `Input.insertText` — the browser's own typing, so the document is ProseMirror's —
+ * and the paragraph is then left with the caret on its first line while the page is
+ * scrolled to its end. That is the state the claim's `read` types into.
+ *
+ * The press lands on the paragraph's own first line rather than on a position from
+ * a DOM range: a range plus `selectionchange` is not always adopted as the editor's
+ * selection (the same finding `selectTextOnce` records), and a caret placed by a
+ * real press is the one the browser will scroll back to. `清空` first is the page's
+ * own action, so a sweep cannot pile a second long paragraph into a draft the
+ * previous case already filled.
+ *
+ * Throws rather than returning quietly: a page this claim cannot reach is not a page
+ * whose caret was measured.
+ */
+const PINNED_ROW_PROBE = "这是一段用来验证光标滚动的话。".repeat(120);
+
+async function typeLongDocument(client) {
+  const cleared = await clearRichTextDocument(client);
+  if (cleared !== "cleared") {
+    throw new Error(`the pinned row's claim could not clear the document: ${cleared}`);
+  }
+
+  /*
+   * The paragraph is reached by the keyboard, not by a press on its line. A press
+   * below the empty title maps to the title's own position in this editor (measured:
+   * the DOM selection lands in the `h1`, and the text typed next goes to the title).
+   * Ctrl+Home then ArrowDown is the walk a writer already uses to start the body,
+   * and it lands the caret on the first line whether or not the title is empty.
+   */
+  const pressKey = async (key, code, keyCode, modifiers = 0) => {
+    await client.send("Input.dispatchKeyEvent", {
+      code,
+      key,
+      modifiers,
+      nativeVirtualKeyCode: keyCode,
+      type: "keyDown",
+      windowsVirtualKeyCode: keyCode,
+    });
+    await client.send("Input.dispatchKeyEvent", {
+      code,
+      key,
+      modifiers,
+      nativeVirtualKeyCode: keyCode,
+      type: "keyUp",
+      windowsVirtualKeyCode: keyCode,
+    });
+  };
+
+  const focusPoint = await client.evaluate(`(() => {
+    window.scrollTo(0, 0);
+    const editable = document.querySelector('[contenteditable="true"]');
+    if (editable === null) return 'the editor';
+    const paragraph = [...editable.children].find((child) => child.tagName === 'P');
+    if (paragraph === undefined) return 'the body paragraph';
+    const rect = paragraph.getBoundingClientRect();
+    return JSON.stringify({ x: rect.left + rect.width / 2, y: rect.top + 12 });
+  })()`);
+  if (!focusPoint.startsWith("{")) throw new Error(`the pinned row's claim found no ${focusPoint}`);
+
+  const point = JSON.parse(focusPoint);
+  await client.send("Input.dispatchMouseEvent", {
+    button: "left",
+    clickCount: 1,
+    type: "mousePressed",
+    x: point.x,
+    y: point.y,
+  });
+  await client.send("Input.dispatchMouseEvent", {
+    button: "left",
+    clickCount: 1,
+    type: "mouseReleased",
+    x: point.x,
+    y: point.y,
+  });
+  await pressKey("Home", "Home", 36, 2);
+  await pressKey("ArrowDown", "ArrowDown", 40);
+
+  const inParagraph = await client.evaluate(`(() => {
+    const selection = getSelection();
+    let node = selection === null ? null : selection.anchorNode;
+    if (node === null) return false;
+    let block = node.nodeType === 3 ? node.parentElement : node;
+    while (block !== null && block.parentElement !== null && block.parentElement.getAttribute('contenteditable') !== 'true') {
+      block = block.parentElement;
+    }
+    return block !== null && block.tagName === 'P';
+  })()`);
+  if (inParagraph !== true) {
+    throw new Error("the pinned row's claim could not put the caret in the body paragraph");
+  }
+
+  await client.send("Input.insertText", { text: PINNED_ROW_PROBE });
+
+  let arrived = false;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const length = await client.evaluate(`(() => {
+      const editable = document.querySelector('[contenteditable="true"]');
+      const paragraph = editable === null ? null : [...editable.children].find((child) => child.tagName === 'P');
+      return paragraph === null ? 0 : (paragraph.textContent || '').length;
+    })()`);
+    if (length >= PINNED_ROW_PROBE.length) {
+      arrived = true;
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (!arrived) throw new Error("the long document never reached the body paragraph");
+
+  // The insert left the caret at the paragraph's end. Ctrl+Home then ArrowDown is
+  // the same walk to the first line; the caret is now above the viewport once the
+  // page is taken to its end, which is the state the browser's own scroll rescues.
+  await pressKey("Home", "Home", 36, 2);
+  await pressKey("ArrowDown", "ArrowDown", 40);
+
+  const backOnFirstLine = await client.evaluate(`(() => {
+    const selection = getSelection();
+    let node = selection === null ? null : selection.anchorNode;
+    if (node === null) return false;
+    let block = node.nodeType === 3 ? node.parentElement : node;
+    while (block !== null && block.parentElement !== null && block.parentElement.getAttribute('contenteditable') !== 'true') {
+      block = block.parentElement;
+    }
+    return block !== null && block.tagName === 'P';
+  })()`);
+  if (backOnFirstLine !== true) {
+    throw new Error("the pinned row's claim could not put the caret back on the first line");
+  }
+
+  await client.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)");
+  await new Promise((resolve) => setTimeout(resolve, 150));
 }
 
 async function measureSlashMenu(client, slash) {
@@ -2933,11 +3209,15 @@ const CLAIMS = [
   {
     name: "selection-toolbar-clearance",
     about:
-      "the toolbar that follows a selection sits outside the selected words and inside the viewport",
-    falsification: {
-      source:
-        "put the row's top on the selection's top instead of 8px above it — one line in selection-toolbar.tsx",
-    },
+      "the toolbar that follows a selection sits outside the selected words, below the pinned row, and inside the viewport",
+    /*
+     * The placement is React's inline style, and an injected rule that is not
+     * `!important` cannot move it. Since #252 the injection names `!important`, so
+     * this claim can be proved by landing the bar in the row's band rather than only
+     * by the source change the placement was written against; the source route stays
+     * recorded in `apps/web/docs/design/instruments.md`.
+     */
+    falsification: { injection: true },
     per: "page",
     only: (ctx) => ctx.page.selection !== undefined,
     prepare: async (ctx) => {
@@ -2955,28 +3235,35 @@ const CLAIMS = [
           },
         ];
       }
-      const { bar, viewport, words } = reading;
+      const { bar, row, viewport, words } = reading;
       const above = bar.bottom <= words.top;
       const below = bar.top >= words.bottom;
       const inside = bar.left >= 0 && bar.right <= viewport.width && bar.height > 0;
-      const ok = (above || below) && inside;
+      // The pinned row's bottom edge is the usable top of the viewport (#252): a
+      // bar above the words but inside the band is still covered by the row.
+      const belowRow = bar.top >= row.bottom;
+      const ok = (above || below) && inside && belowRow;
       return [
         {
           ok,
           line: `  ${ok ? "PASS" : "FAIL"}  the row is ${
             above ? "above" : below ? "below" : "across"
-          } the selected words and ${inside ? "inside" : "outside"} the viewport — bar ${bar.top}..${bar.bottom} x ${bar.left}..${bar.right}, words ${words.top}..${words.bottom}, viewport ${viewport.width}x${viewport.height}`,
+          } the selected words, ${belowRow ? "below" : "inside"} the pinned row (row ends ${row.bottom}), and ${
+            inside ? "inside" : "outside"
+          } the viewport — bar ${bar.top}..${bar.bottom} x ${bar.left}..${bar.right}, words ${words.top}..${words.bottom}, viewport ${viewport.width}x${viewport.height}`,
         },
       ];
     },
   },
   {
     name: "image-panel-clearance",
-    about: "the panel an image gets sits outside the picture it edits and inside the viewport",
-    falsification: {
-      source:
-        "put the panel's top on the picture's top instead of one gap above it — one line in core/image-panel.ts. The placement is React's inline style, so an injected rule cannot move it; this is the selection toolbar's route for the same reason",
-    },
+    about:
+      "the panel an image gets sits outside the picture it edits, below the pinned row, and inside the viewport",
+    /*
+     * The panel's position is React's inline style too; see the selection claim's
+     * comment. The `!important` injection is what lands it in the row's band.
+     */
+    falsification: { injection: true },
     per: "page",
     only: (ctx) => ctx.page.image !== undefined,
     prepare: async (ctx) => {
@@ -2993,7 +3280,7 @@ const CLAIMS = [
           },
         ];
       }
-      const { panel, picture, viewport } = reading;
+      const { panel, picture, row, viewport } = reading;
       const above = panel.bottom <= picture.top;
       const below = panel.top >= picture.bottom;
       const inside =
@@ -3002,11 +3289,16 @@ const CLAIMS = [
         panel.right <= viewport.width &&
         panel.bottom <= viewport.height &&
         panel.height > 0;
-      const ok = (above || below) && inside;
+      const belowRow = panel.top >= row.bottom;
+      const ok = (above || below) && inside && belowRow;
       return [
         {
           ok,
-          line: `  ${ok ? "PASS" : "FAIL"}  the panel is ${above ? "above" : below ? "below" : "across"} the picture and ${inside ? "inside" : "outside"} the viewport — panel ${panel.top}..${panel.bottom} x ${panel.left}..${panel.right}, picture ${picture.top}..${picture.bottom}, viewport ${viewport.width}x${viewport.height}`,
+          line: `  ${ok ? "PASS" : "FAIL"}  the panel is ${above ? "above" : below ? "below" : "across"} the picture, ${
+            belowRow ? "below" : "inside"
+          } the pinned row (row ends ${row.bottom}), and ${
+            inside ? "inside" : "outside"
+          } the viewport — panel ${panel.top}..${panel.bottom} x ${panel.left}..${panel.right}, picture ${picture.top}..${picture.bottom}, viewport ${viewport.width}x${viewport.height}`,
         },
       ];
     },
@@ -3014,11 +3306,13 @@ const CLAIMS = [
   {
     name: "block-handle-clearance",
     about:
-      "在上方插入 and 块手柄 sit beside the block they name, clear of that block's text, and inside the viewport",
-    falsification: {
-      source:
-        "use `canvas.left` for the gutter home too, instead of only for the inset — one line in core/block.ts (placeBlockHandle). The rail then sits on the text measure where the gutter should keep it clear, and the position is React's inline style, so an injected rule cannot move it; this is the image panel's route for the same reason",
-    },
+      "在上方插入 and 块手柄 sit beside the block they name, clear of that block's text, below the pinned row, and inside the viewport",
+    /*
+     * The rail's position is React's inline style per home; see the selection
+     * claim's comment. The `!important` injection is what lands the pair in the
+     * row's band.
+     */
+    falsification: { injection: true },
     per: "page",
     only: (ctx) => ctx.page.block !== undefined,
     prepare: async (ctx) => {
@@ -3046,7 +3340,7 @@ const CLAIMS = [
           },
         ];
       }
-      const { block, handle, plus, viewport } = reading;
+      const { block, handle, plus, row, viewport } = reading;
       const boxes = [
         { box: plus, name: "在上方插入" },
         { box: handle, name: "块手柄" },
@@ -3061,11 +3355,18 @@ const CLAIMS = [
           box.width > 0 &&
           box.height > 0,
       );
-      const ok = clear && inside;
+      // Both controls, as one pair: the row's bottom edge is the usable top of the
+      // viewport (#252), and a pair half under the row is the defect.
+      const belowRow = boxes.every(({ box }) => box.top >= row.bottom);
+      const ok = clear && inside && belowRow;
       return [
         {
           ok,
-          line: `  ${ok ? "PASS" : "FAIL"}  the rail is ${clear ? "clear of" : "across"} the block it names and ${inside ? "inside" : "outside"} the viewport — 在上方插入 ${plus.top}..${plus.bottom} x ${plus.left}..${plus.right}, 块手柄 ${handle.top}..${handle.bottom} x ${handle.left}..${handle.right}, block ${block.top}..${block.bottom} x ${block.left}..${block.right}, viewport ${viewport.width}x${viewport.height}`,
+          line: `  ${ok ? "PASS" : "FAIL"}  the rail is ${clear ? "clear of" : "across"} the block it names, ${
+            belowRow ? "below" : "partly inside"
+          } the pinned row (row ends ${row.bottom}), and ${
+            inside ? "inside" : "outside"
+          } the viewport — 在上方插入 ${plus.top}..${plus.bottom} x ${plus.left}..${plus.right}, 块手柄 ${handle.top}..${handle.bottom} x ${handle.left}..${handle.right}, block ${block.top}..${block.bottom} x ${block.left}..${block.right}, viewport ${viewport.width}x${viewport.height}`,
         },
       ];
     },
@@ -3177,6 +3478,107 @@ const CLAIMS = [
         {
           ok: columnsOk,
           line: `  ${columnsOk ? "PASS" : "FAIL"}  the two submenus are one column — ${geometry}${columnsOk ? "" : ` — ${columnProblems.join("; ")}`}`,
+        },
+      ];
+    },
+  },
+  {
+    name: "pinned-toolbar-row",
+    about:
+      "the row above the canvas keeps the viewport's top while the page scrolls, does not narrow the words' measure, and keeps the caret's line below it",
+    falsification: { injection: true },
+    per: "page",
+    only: (ctx) => ctx.page.row !== undefined && ctx.page.reading !== undefined,
+    /*
+     * The state this claim measures is a long document with the caret on its first
+     * line and the page at its end. #252 explicitly lets the Instrument reach the
+     * state it measures — typing, scrolling, and making the caret's own reveal
+     * happen — because no other gesture puts the caret under the pinned row without
+     * the browser's scroll-into-view. The document is cleared again at the end of the
+     * reading, through the page's own 清空, so the claim leaves the page the way it
+     * found it for the next case.
+     */
+    prepare: async (ctx) => {
+      ctx.reset();
+      await typeLongDocument(ctx.client);
+    },
+    read: async (ctx) => {
+      const states = JSON.parse(await ctx.client.evaluate(PINNED_ROW(ctx.page)));
+      if (states.missing !== undefined) return states;
+
+      // The caret is on the long paragraph's first line, above the viewport. Typing
+      // is the browser's own caret scroll: the field scrolls the line into view, and
+      // the padding this page sets is what decides where "into view" ends.
+      await ctx.client.send("Input.insertText", { text: "X" });
+
+      let previous = -1;
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const scrollY = await ctx.client.evaluate("Math.round(window.scrollY)");
+        if (scrollY === previous) break;
+        previous = scrollY;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+
+      const caret = JSON.parse(await ctx.client.evaluate(CARET_LINE(ctx.page)));
+      const cleanup = await clearRichTextDocument(ctx.client);
+
+      return { ...states, caret, cleanup };
+    },
+    judge: (reading) => {
+      if (reading.missing !== undefined) {
+        return [
+          {
+            ok: false,
+            line: `  FAIL  the pinned row's claim has no ${reading.missing} to read — the page never drew the row this claim is about`,
+          },
+        ];
+      }
+      if (reading.caret?.missing !== undefined) {
+        return [
+          {
+            ok: false,
+            line: `  FAIL  the pinned row's claim has no ${reading.caret.missing} to read — typing into the long document did not leave a caret the browser had scrolled to`,
+          },
+        ];
+      }
+
+      const { bottom, caret, middle, padding, scrollHeight, top, viewport } = reading;
+      const middlePinned = middle.scrollY > 0 && Math.abs(middle.row.top) <= 1;
+      const bottomPinned = bottom.scrollY > 0 && Math.abs(bottom.row.top) <= 1;
+      const measured =
+        Math.abs(top.editable.width - middle.editable.width) <= 1 &&
+        Math.abs(top.editable.width - bottom.editable.width) <= 1;
+      const caretPinned = Math.abs(caret.row.top) <= 1 && caret.scrollY > 0;
+      const caretBelow = caret.caret.top >= caret.row.bottom - 1;
+      const scrolls = scrollHeight > viewport.height + 100;
+
+      const problems = [
+        scrolls
+          ? null
+          : `the page does not scroll (${scrollHeight}px in a ${viewport.height}px viewport)`,
+        bottom.scrollY > top.scrollY ? null : "the page did not move between the top and the end",
+        middlePinned
+          ? null
+          : `the row is at ${middle.row.top} halfway down (scroll ${middle.scrollY})`,
+        bottomPinned
+          ? null
+          : `the row is at ${bottom.row.top} at the end (scroll ${bottom.scrollY})`,
+        measured
+          ? null
+          : `the words' measure changed with the scroll: ${top.editable.width} → ${middle.editable.width} → ${bottom.editable.width}`,
+        caretPinned ? null : `the caret was read with the row at ${caret.row.top}`,
+        caretBelow
+          ? null
+          : `the caret's line starts at ${caret.caret.top}, above the row's bottom ${caret.row.bottom}`,
+      ].filter((problem) => problem !== null);
+
+      const ok = problems.length === 0;
+      return [
+        {
+          ok,
+          line: `  ${ok ? "PASS" : "FAIL"}  the row keeps the viewport's top while the page scrolls, the words keep their ${top.editable.width}px measure, and the caret's line stays below it — row ${top.row.top} at scroll ${top.scrollY}, ${middle.row.top} at ${middle.scrollY}, ${bottom.row.top} at ${bottom.scrollY}; caret ${caret.caret.top}..${caret.caret.bottom} under row bottom ${caret.row.bottom} at scroll ${caret.scrollY}, scroll-padding ${padding}px${
+            ok ? "" : ` — ${problems.join("; ")}`
+          }`,
         },
       ];
     },
@@ -3558,6 +3960,42 @@ const FALSIFY = [
     property: "display",
     selector: '[data-slot="not-found"] .touch-target',
     value: "none",
+  },
+  {
+    case: { height: 900, width: 390 },
+    claim: "selection-toolbar-clearance",
+    note: "the bar's clearance below the pinned row (#252): the placement writes its top inline, so the injection has to win with `!important` — it lands the bar in the band the row occupies, and only the amended predicate notices",
+    page: "rich-text-editor",
+    property: "top",
+    selector: '[aria-label="选中文本的格式"]',
+    value: "20px !important",
+  },
+  {
+    case: { height: 900, width: 390 },
+    claim: "image-panel-clearance",
+    note: "the panel's clearance below the pinned row (#252): the placement is inline, so the injection wins with `!important`; the panel is landed in the band and the amended predicate turns red while the picture's own half stays true",
+    page: "rich-text-editor",
+    property: "top",
+    selector: '[aria-label="图片操作"]',
+    value: "20px !important",
+  },
+  {
+    case: { height: 900, width: 390 },
+    claim: "block-handle-clearance",
+    note: "the rail's pair below the pinned row (#252): the pair is one fixed column with an inline top, so the injection wins with `!important` and puts both controls in the band — the amended predicate is about the pair and fails even though each control is still clear of the block",
+    page: "rich-text-editor",
+    property: "top",
+    selector: 'div:has(> [aria-label="在上方插入"])',
+    value: "20px !important",
+  },
+  {
+    case: { height: 900, width: 390 },
+    claim: "pinned-toolbar-row",
+    note: "the row's own pinning (#252): its wrapper is the sticky element, so a static wrapper scrolls away with the page and the middle/end readings find the row above the viewport; the caret and measure halves are not touched, which is why the injected row's position is the half that moves",
+    page: "rich-text-editor",
+    property: "position",
+    selector: 'div:has(> [data-slot="rich-text-toolbar"])',
+    value: "static",
   },
 ];
 

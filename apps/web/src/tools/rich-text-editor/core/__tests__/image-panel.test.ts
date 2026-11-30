@@ -91,20 +91,20 @@ describe("the panel's words", () => {
 
 describe("placeImagePanel", () => {
   it("sits above the image, one gap away, when there is room for it", () => {
-    expect(placeImagePanel(anchor(400, 600), SIZE, DESKTOP)).toEqual({
+    expect(placeImagePanel(anchor(400, 600), SIZE, DESKTOP, 0)).toEqual({
       left: 60,
       top: 400 - 60 - 8,
     });
   });
 
   it("moves below an image too near the top to hold it", () => {
-    expect(placeImagePanel(anchor(40, 300), SIZE, DESKTOP)).toEqual({ left: 60, top: 300 + 8 });
+    expect(placeImagePanel(anchor(40, 300), SIZE, DESKTOP, 0)).toEqual({ left: 60, top: 300 + 8 });
   });
 
   it("covers the image only when neither side has room for the bar", () => {
     // An image taller than the viewport: there is no side with room, so the bar
     // takes the roomier side and stays on the page rather than off it.
-    const placement = placeImagePanel(anchor(0, 800), SIZE, PHONE);
+    const placement = placeImagePanel(anchor(0, 800), SIZE, PHONE, 0);
 
     expect(placement.top).toBeGreaterThanOrEqual(8);
     expect(placement.top + SIZE.height).toBeLessThanOrEqual(PHONE.height - 8);
@@ -112,7 +112,7 @@ describe("placeImagePanel", () => {
 
   it("never sits on the image it edits while one of the two sides has room", () => {
     for (const top of [0, 40, 120, 300, 500, 700]) {
-      const placement = placeImagePanel(anchor(top, top + 180), SIZE, DESKTOP);
+      const placement = placeImagePanel(anchor(top, top + 180), SIZE, DESKTOP, 0);
       const clear = placement.top + SIZE.height <= top || placement.top >= top + 180;
 
       expect(
@@ -123,14 +123,14 @@ describe("placeImagePanel", () => {
   });
 
   it("stays inside the viewport horizontally, at 390px and next to its right edge", () => {
-    const placement = placeImagePanel(anchor(400, 600, 330), SIZE, PHONE);
+    const placement = placeImagePanel(anchor(400, 600, 330), SIZE, PHONE, 0);
 
     expect(placement.left).toBeGreaterThanOrEqual(8);
     expect(placement.left + SIZE.width).toBeLessThanOrEqual(PHONE.width - 8);
   });
 
   it("stays inside the viewport vertically when the image runs off the bottom of a phone", () => {
-    const placement = placeImagePanel(anchor(10, 830), SIZE, PHONE);
+    const placement = placeImagePanel(anchor(10, 830), SIZE, PHONE, 0);
 
     expect(placement.top).toBeGreaterThanOrEqual(8);
     expect(placement.top + SIZE.height).toBeLessThanOrEqual(PHONE.height - 8);
@@ -139,9 +139,41 @@ describe("placeImagePanel", () => {
   it("keeps room at both edges for a bar as wide as the phone itself", () => {
     // A wrapped panel measures as wide as the phone allows, which is the case a
     // narrow window produces: the left clamp must still leave the 8px margins.
-    const placement = placeImagePanel(anchor(400, 600, 12), { height: 104, width: 374 }, PHONE);
+    const placement = placeImagePanel(anchor(400, 600, 12), { height: 104, width: 374 }, PHONE, 0);
 
     expect(placement.left).toBe(8);
     expect(placement.left + 374).toBeLessThanOrEqual(PHONE.width - 8);
+  });
+
+  it("treats the pinned row's bottom edge as the usable top of the viewport (#252)", () => {
+    const band = 60;
+    // An image 100px down has no room above it once the row is the top: the panel
+    // flips below rather than being drawn behind the row.
+    expect(placeImagePanel(anchor(100, 300), SIZE, DESKTOP, band)).toEqual({
+      left: 60,
+      top: 300 + 8,
+    });
+    // An image far enough down keeps the panel above it, at the same one-gap
+    // distance the unpinned placement gives.
+    expect(placeImagePanel(anchor(200, 400), SIZE, DESKTOP, band)).toEqual({
+      left: 60,
+      top: 200 - 60 - 8,
+    });
+    // Close enough that the eight-pixel gap does not fit, but the panel itself
+    // does: it is flush with the row's bottom edge rather than on the picture or in
+    // the band.
+    expect(placeImagePanel(anchor(124, 304), SIZE, DESKTOP, band)).toEqual({
+      left: 60,
+      top: 60,
+    });
+
+    for (const top of [60, 68, 80, 100, 124, 140, 200, 400, 700]) {
+      const placement = placeImagePanel(anchor(top, top + 180), SIZE, DESKTOP, band);
+
+      expect(
+        placement.top,
+        `an image at ${top} placed its panel at ${placement.top}, inside the row's band`,
+      ).toBeGreaterThanOrEqual(band);
+    }
   });
 });

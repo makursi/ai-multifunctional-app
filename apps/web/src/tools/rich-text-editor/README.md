@@ -183,6 +183,38 @@ two, and its `slash` hook now types `/`, opens the menu, measures all fifteen ro
 at the 44px floor (scrolling each into view first, because the menu is 726px tall)
 and takes the trigger back out.
 
+This slice (#252) pins that row to the viewport's top. It is still the card it was,
+inside an opaque wrapper painted in the page background (so nothing shows through
+the card's rounded corners), and the wrapper adds no box: the card's position,
+width and 60px height are unchanged, the pre-hydration placeholder still matches,
+and the reading measure does not move. The wrapper sits below the floating layer
+the Tool already shares (`PINNED_ROW_Z_INDEX` 30 under `FLOATING_LAYER_Z_INDEX`
+40), and the popovers the row opens are the registry's `z-50`, so a menu opened
+from the row is never behind it. The three fixed surfaces treat the wrapper's
+bottom edge as the usable top of the viewport: `placeBlockHandle`,
+`placeImagePanel` and `placeSelectionToolbar` all take that band as an input, the
+rail's pair is clamped below it, and the two selection surfaces prefer their own
+8px from the words or the picture, sit flush against the row when that gap does
+not fit, and flip below when the row leaves no room above. Their three clearance
+claims now require "below the row" beside "not covering the words" and "inside
+the viewport", and each is proved red by an `!important` injection that lands the
+surface in the band. The caret's line is kept below the row by
+`scroll-padding-top` on the document, set to the row's measured height plus 8px:
+Chrome 158 honours it for the browser's own caret scroll (measured on the
+production build: without the padding the caret lands at 0, with it at the
+padding), so the named fallback was not needed; the method and the readings are in
+`apps/web/docs/design/log.md`. A new Instrument claim, `pinned-toolbar-row`, reads
+the pinning, the unchanged measure and the caret's line; a new gate case presses
+文件 at its pinned coordinates after the page has scrolled, which is a behaviour
+(does the press still reach the control) rather than a geometry. The fingerprint
+was captured before and after the change at all five widths in both schemes with
+no anchor gained or lost, and the comparison is `ALL IDENTICAL`. The one layer the
+ticket warned about is the slash menu the suggestion plugin positions: the plugin
+does not choose a `z-index`, and the newly layered row would have painted over a
+menu that flips above a low caret (measured with `elementFromPoint`), so the
+menu's own root joins the popover layer (`relative z-50`) without touching the
+plugin's positioning.
+
 This slice (#208) adds the three ways to write without leaving the keyboard. Typing
 `/` at the start of a paragraph opens a menu of the block commands; typing after the
 slash filters it, the arrow keys move the choice, Enter applies it and Escape closes
@@ -280,7 +312,8 @@ file-menu/file-menu.tsx                  the file menu: 导入, the two exports 
 slash-menu/slash-menu-extension.ts       `/` at the start of a paragraph, and the plugin that follows the caret
 slash-menu/slash-menu.tsx                the menu itself: its two labelled groups, rows, arrow keys, Enter — also drawn by 在上方插入
 slash-menu/apply-slash-command.ts        what applying one 插入内容 row does, shared by the slash menu and the insert button
-selection-toolbar/selection-toolbar.tsx  the row that follows a selection: the marks and the link, placed clear of the words; it receives the `Mod-K` request (#251)
+pinned-row/pinned-row.tsx                the wrapper that pins the row: `sticky top: 0`, the page background behind the card's corners, the layer under the floating surfaces, the band the three fixed surfaces read, and the caret's scroll padding
+selection-toolbar/selection-toolbar.tsx  the row that follows a selection: the marks and the link, drawn where `core/selection-toolbar.ts` places it; it receives the `Mod-K` request (#251)
 command-toggle/command-toggle.tsx        one command as a toggle, the pressed state's one appearance and hit area
 link-control/link-control.tsx            the link action's trigger, field, 应用 and 移除
 image-insert/image-insert.tsx            插入图片: the button, the hidden file input it opens, and where a menu's file belongs (above a named block, or at the caret)
@@ -301,10 +334,11 @@ hooks/use-selected-image/…               the image the selection is on, as the
 hooks/use-viewport-reposition/…          the one-per-frame redraw a fixed-position row needs on scroll and resize
 core/commands.ts                         the one command table, its filters, the slash menu's subset and the conversion predicate
 core/align.ts                            alignment's model: the two node types, the three values, and the one canonical HTML form both directions share
-core/block.ts                            the block handle's rules: its words, the row plan with the six operations and the node rows (下载图片, 清空表格内容, 代码语言), the rail's height, the 44px and 4px constants, the two homes' placement, and the drop arithmetic
+core/block.ts                            the block handle's rules: its words, the row plan with the six operations and the node rows (下载图片, 清空表格内容, 代码语言), the rail's height, the 44px and 4px constants, the two homes' placement under the pinned row's band, and the drop arithmetic
+core/selection-toolbar.ts                where the selection toolbar goes: above the words, below them when the pinned row leaves no room, never inside the row's band, and inside the viewport at either edge
 core/code-language.ts                    a code block's language: the field's one rule, the row's words and the value both writers read
 core/table.ts                            the table's rules: the one default size and the seven actions' words
-core/image-panel.ts                      the panel's rules: the four presets, the four controls' words, and where the bar sits
+core/image-panel.ts                      the panel's rules: the four presets, the four controls' words, and where the bar sits under the pinned row's band
 core/admission.ts                        what an image may be: the sniffed type, the two per-file limits, the count and the total, and what a replacement is measured against
 core/document.ts                         what an empty document is, whether it says anything, where its title comes from, and the two readers both writers share (code text and heading level)
 core/draft.ts                            the stored record's shape, its schema version and the guard that reads it back
@@ -322,7 +356,8 @@ core/__tests__/commands.test.ts          the table's contract in Vitest
 core/__tests__/align.test.ts             alignment's model: its two node types, three values, and the canonical form
 core/__tests__/admission.test.ts         the image rules: each sniff, each limit, the document's count and total
 core/__tests__/table.test.ts             the table's rules: the default size and the seven actions
-core/__tests__/image-panel.test.ts       the panel's rules: the four presets, its words, and where the bar goes
+core/__tests__/image-panel.test.ts       the panel's rules: the four presets, its words, and where the bar goes under the band
+core/__tests__/selection-toolbar.test.ts the selection row's placement: the words' side, the band, and the viewport's edges
 core/__tests__/block.test.ts             the block handle's rules: the menu's words, the row plan per node type, the rail's placement, the drop boundary and move
 core/__tests__/code-language.test.ts     the language field's rule, the row's words, and the form both writers read
 core/__tests__/save.test.ts              the state machine's transitions in Vitest
@@ -349,12 +384,16 @@ apps/web/e2e/
 
 The page entry the instruments carry is not a file: one line in
 `apps/web/scripts/touch-targets.mjs` names this page — its eight resting controls
-(the shell's two, the row's four and the rail's two) — and the four states its claims
+(the shell's two, the row's four and the rail's two), the row's own card as the band
+the clearance claims and the pinning claim read — and the five states its claims
 reach (a selected run of text, an image selected with the panel drawn, the caret
-inside a table so 表格 exists, and the slash menu open with its rows read); one line
+inside a table so 表格 exists, the slash menu open with its rows read, and a long
+document with the caret on its first line and the page at the end); one line
 in `apps/web/scripts/ui-fingerprint.mjs` declares its anchors, including
-`rich-text-save-status`. The fingerprint's baseline is a local file, not a repository
-one.
+`rich-text-save-status`. The pinning claim (`pinned-toolbar-row`) is the first one
+that types and scrolls the page to the state it measures, which the ticket allows:
+no other gesture puts the caret's line back under the row without the browser's own
+scroll. The fingerprint's baseline is a local file, not a repository one.
 
 ## How a run works
 
@@ -567,9 +606,9 @@ browser and covers the items marked **▣**:
   toggling at its own coordinates, and the link action sets a link on selected text,
   reopens with its address prefilled, edits it, and removes it; `Control+K` opens the
   same field. The row is gone when the selection becomes a caret. Its
-  placement (outside the selected words, inside the viewport) is the hit-area
-  instrument's `selection-toolbar-clearance`, not this file's: it is geometry, and
-  the site's tier rule puts that in `apps/web/scripts/`.
+  placement (outside the selected words, below the pinned row, inside the viewport)
+  is the hit-area instrument's `selection-toolbar-clearance`, not this file's: it is
+  geometry, and the site's tier rule puts that in `apps/web/scripts/`.
 - ▣ Undo and redo work from the keyboard (`Control+z`, `Control+Shift+z`) and from
   the toolbar's own buttons.
 - ▣ The keyboard shortcuts reach a mark (`Control+B`), the link (`Control+K` opens
@@ -789,7 +828,10 @@ focus; the draft surviving a real tab close rather than a Playwright reload; a
 browser that refuses the write for quota rather than the gate's injected refusal;
 and the whole page at 360, 375, 390, 768 and 1024 px still reading as a page whose
 canvas keeps its measure (the overflow, the row's width and the slash menu's rows,
-the hit areas, the selection row's clearance and the image panel's clearance are
-printed by the hit-area instrument, which a person reads rather than re-measures).
+the hit areas, the selection row's clearance, the image panel's clearance and the
+pinned row's position and caret line are printed by the hit-area instrument, which a
+person reads rather than re-measures); and the pinned row with a real phone's
+momentum scrolling and a real IME's caret, where the browser rather than a CDP input
+event is what decides where the caret's line lands.
 
 The manual QA checklist — every item the gate asserts and every item a person still checks — is in [`qa-checklist.md`](./qa-checklist.md).

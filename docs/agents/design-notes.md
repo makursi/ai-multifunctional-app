@@ -375,7 +375,7 @@ The tree settled over three rounds the same day. Its spec is #247, and it produc
 
 ## Open branches
 
-- **Whether this browser honours a scroll padding for its own caret scrolling** is measured in the slice that pins the row, not assumed. The fallback is named and unused until then.
+- **Whether this browser honours a scroll padding for its own caret scrolling** is measured in the slice that pins the row, not assumed. The fallback is named and unused until then. **Measured 2026-11-30 (#252)**: Chrome 158 honours `scroll-padding-top` for its own caret scrolling — the same long document and caret landed at 0 without the padding and at 80 with `80px` — so the page reserves the row's height plus 8px (68px), the fallback was not written, and the readings are in `apps/web/docs/design/log.md`.
 - **The row's exact width at 360px** is arithmetic until someone reads it on the built page at all five widths. If it does not fit, the answer is a shorter status sentence or a shorter trigger label, not the scroll region coming back.
 - **Whether a phone user notices the conditional 表格 control** — it appears as the caret enters a table and vanishes as it leaves. The state-only pattern has one precedent (重试) and no real-device evidence for this one.
 

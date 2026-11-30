@@ -109,6 +109,13 @@ function clamp(value: number, min: number, max: number): number {
  * bar off the page: a control a visitor cannot reach is worse than one on top of a
  * photograph that fills the screen.
  *
+ * `band` is the usable top of the viewport (#252): the pinned command row's bottom
+ * edge. "Room above" is measured from it rather than from the viewport's own top,
+ * so an image that would put the bar inside the row flips below instead, and the
+ * fallback clamp cannot park the bar in the band either. A picture close enough to
+ * the row that the eight-pixel gap does not fit still gets the bar above it when the
+ * bar itself does: the top is then the row's bottom edge, which keeps the bar out of
+ * the band and off the picture at a tighter gap rather than covering the picture.
  * The width is clamped first, because a bar measured wider than the viewport (a
  * window narrower than one row of controls) would otherwise make the left clamp
  * impossible and put the bar's right end past the edge.
@@ -117,6 +124,7 @@ export function placeImagePanel(
   anchor: PanelAnchor,
   size: PanelSize,
   viewport: Viewport,
+  band: number,
 ): PanelPlacement {
   const width = Math.min(size.width, viewport.width - 2 * EDGE);
   const left = clamp(anchor.left, EDGE, viewport.width - width - EDGE);
@@ -124,9 +132,15 @@ export function placeImagePanel(
   const above = anchor.top - size.height - GAP;
   const below = anchor.bottom + GAP;
   const bottomLimit = viewport.height - size.height - EDGE;
+  const topLimit = Math.max(EDGE, band);
 
-  if (above >= EDGE) return { left, top: above };
+  if (above >= topLimit) return { left, top: above };
+  // The band took the eight-pixel gap but not the bar: flush against the row's
+  // bottom edge, still above the picture rather than on it. No extra margin is
+  // added on top of the band: it is where the row ends, and a bar one pixel under
+  // it is already clear of the row.
+  if (topLimit + size.height <= anchor.top) return { left, top: topLimit };
   if (below + size.height <= viewport.height - EDGE) return { left, top: below };
 
-  return { left, top: clamp(below, EDGE, bottomLimit) };
+  return { left, top: clamp(below, topLimit, bottomLimit) };
 }

@@ -81,8 +81,8 @@ here re-runs it.
       replacement shows its rule's sentence and changes nothing, and the document
       still holds one image.
 - [ ] **▣** At 390px pressing an image still opens the panel and its three actions are
-      reachable; that it is drawn inside the viewport and clear of the picture is the
-      hit-area instrument's `image-panel-clearance`.
+      reachable; that it is drawn inside the viewport, clear of the picture, and below
+      the pinned row is the hit-area instrument's `image-panel-clearance`.
 - [ ] **▣** 块手柄 is always on the page and in the tab order; pressing it at its
       coordinates opens the 块操作 menu with the six actions 上移, 下移, 删除, 复制块,
       拷贝文字, 清除格式 and one 转换为 row carrying
@@ -155,7 +155,8 @@ here re-runs it.
       nothing.
 - [ ] **▣** A press that moves less than 4px is a press: the menu opens and nothing
       reorders. The rail geometry (both buttons 44×44, clear of the block's text,
-      inside the viewport) is the hit-area instrument's `block-handle-clearance`.
+      below the pinned row, inside the viewport) is the hit-area instrument's
+      `block-handle-clearance`.
 - [ ] **▣** Tab reaches 块手柄 and 在上方插入, Enter or Space opens each menu, its first
       enabled row takes the focus, and Escape closes it.
 - [ ] **▣** 表格 exists only inside a table: with the caret anywhere else there is no
@@ -187,7 +188,8 @@ here re-runs it.
       an unclosed `**`), and a slash inside a sentence is a slash.
 - [ ] **▣** The selection toolbar shows the six marks and the link on a selection,
       applies 加粗 at its own coordinates, and is gone once the selection is a caret.
-      Its placement is the hit-area instrument's `selection-toolbar-clearance`.
+      Its placement (clear of the words, below the pinned row, inside the viewport)
+      is the hit-area instrument's `selection-toolbar-clearance`.
 - [ ] **▣** 导出 Markdown downloads a GFM file whose bytes are the document, and the
       filename is `<title>-YYYY-MM-DD.md`.
 - [ ] **▣** 导出 HTML downloads a complete document with a doctype, a charset, the
@@ -222,6 +224,11 @@ here re-runs it.
       region), the page's horizontal overflow is the hit-area instrument's
       `horizontal-overflow` claim, and the row's measured width is recorded in
       `rules.md`.
+- [ ] **▣** In a document long enough to scroll, the row stays at the viewport's top
+      and pressing 文件 where it now is still opens the menu with all four rows
+      (#252). The gate presses at the row's measured box after the page has
+      scrolled; the row's exact position, the unchanged measure and the caret's line
+      are the instrument's `pinned-toolbar-row`.
 - [ ] **▣** The homepage card links to `/tools/rich-text-editor`, and the sitemap
       lists the route.
 - [ ] **▣** The page makes no request off this origin while typing, formatting,
@@ -230,6 +237,17 @@ here re-runs it.
 
 ## A person must still check
 
+- [ ] Both colour schemes: the row pinned at the top has no seam behind its rounded
+      corners and its hairline still reads against the page background; the three
+      fixed surfaces (the selection row, the image panel, the rail) never sit in the
+      row's 60px band while the page is scrolled.
+- [ ] The row pins while a person scrolls with a trackpad or a phone's momentum
+      scrolling, and the document under it does not jump when it arrives. Typing,
+      arrow keys and End/Home in a long document keep the caret's line below the row:
+      the instrument prints the caret line and the `scroll-padding-top` (68px at the
+      measured row height), while the feel — whether the reserved strip looks like a
+      dead gap, and whether a real IME's composition caret lands differently — is a
+      person's.
 - [ ] Both colour schemes: the toolbar's hairlines, the pressed ink state, the
       highlight's fill with its ink and the exported file's own `mark` rule, the save
       status in 未保存 / 保存中 / 已保存到本机 and the failure sentence, the slash
@@ -344,7 +362,9 @@ here re-runs it.
       the selection toolbar follows a page scroll while it is open. Where it sits at
       rest — above a one-line selection, below one near the top of the viewport,
       inside the viewport at either margin — is the instrument's
-      `selection-toolbar-clearance`; a person checks the follow.
+      `selection-toolbar-clearance`; a person checks the follow. With the row pinned,
+      a tall menu that flips above a low caret is drawn **over** the row, not behind
+      it: `SlashMenu`'s root carries `relative z-50` for exactly that overlap.
 - [ ] Pressing Enter at the end of the paragraph creates a second paragraph that
       paints no placeholder of its own: the starting sentence belongs to the
       document's first body block, not to every empty line.

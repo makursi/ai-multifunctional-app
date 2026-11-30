@@ -72,6 +72,7 @@ import {
 } from "../editor/execute";
 import { useBlockDrag } from "../hooks/use-block-drag/use-block-drag";
 import { useViewportReposition } from "../hooks/use-viewport-reposition/use-viewport-reposition";
+import { pinnedRowBand } from "../pinned-row/pinned-row";
 import { applySlashCommand } from "../slash-menu/apply-slash-command";
 import { SlashMenu, type SlashMenuHandle } from "../slash-menu/slash-menu";
 import { firstEnabledRow, stepMenuFocus } from "../value-menu/menu-focus";
@@ -190,6 +191,16 @@ export interface BlockHandleProps {
    * showing, so this hands back the outcome rather than the words.
    */
   readonly onClipboardResult: (written: boolean) => void;
+  /**
+   * The pinned row's wrapper (#252).
+   *
+   * Its bottom edge is the usable top of the viewport, so the rail is clamped below
+   * it as it is clamped below the viewport's own edge. The band is read here rather
+   * than assumed because the row is only pinned once the page has scrolled past it:
+   * at the top of the page its bottom is lower, and a block at the canvas's first
+   * line must still not put the rail inside the row.
+   */
+  readonly pinnedRow: RefObject<HTMLDivElement | null>;
 }
 
 /** The 44px control's own frame: ink-coloured, on the page's surface. */
@@ -299,6 +310,7 @@ export function BlockHandle({
   canvas,
   onImageRequest,
   onClipboardResult,
+  pinnedRow,
 }: BlockHandleProps) {
   const button = useRef<HTMLButtonElement | null>(null);
   const plusButton = useRef<HTMLButtonElement | null>(null);
@@ -421,6 +433,7 @@ export function BlockHandle({
         { left: box.left },
         { height: window.innerHeight, width: window.innerWidth },
         BLOCK_RAIL_HEIGHT,
+        pinnedRowBand(pinnedRow.current),
       );
 
       setPlacement((current) =>
