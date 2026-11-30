@@ -106,6 +106,27 @@ export const SLASH_MENU_LABEL = "插入内容";
 export const SLASH_MENU_EMPTY = "没有匹配的命令";
 
 /**
+ * The slash menu's two labelled groups (#248).
+ *
+ * 转换为 is the twelve rows whose `convertsBlock` is true — the constructs the line
+ * the slash was typed on can become — and 插入 is the three rows in the menu's own
+ * set that put a new node there instead (分隔线, 图片, 表格). The partition is that
+ * existing predicate rather than a field on the command table: "this command
+ * replaces a block's construct in place" is exactly what the first heading says.
+ *
+ * The labels live here with the menu's other sentences for the reason every
+ * sentence in this Tool does: the wording is a rule, and the gate spells the same
+ * words out. The internal names are `convert` and `insert`; the menu draws a
+ * heading whenever a row's `convertsBlock` differs from the previous row's, which
+ * is why `core/__tests__/commands.test.ts` pins that the twelve conversion rows
+ * all come before the three insert rows.
+ */
+export const SLASH_MENU_GROUP_LABEL = {
+  convert: "转换为",
+  insert: "插入",
+} as const;
+
+/**
  * The accessible name of the toolbar that follows a selection.
  *
  * It is named rather than anonymous on purpose: a second row of the same marks as

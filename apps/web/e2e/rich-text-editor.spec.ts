@@ -41,6 +41,7 @@ import {
   importDialog,
   importFromFileMenu,
   insertAbove,
+  insertAboveGroup,
   insertAboveItem,
   insertAboveMenu,
   insertImageFromToolbar,
@@ -72,6 +73,7 @@ import {
   selectionToolbar,
   slashItem,
   slashMenu,
+  slashMenuGroup,
   slashMenuItems,
   storedDraft,
   tableMenu,
@@ -653,8 +655,16 @@ test("the slash menu filters by typing, moves with the arrow keys and applies wi
   await expect(slashMenuItems(page)).toHaveCount(15);
   await expect(slashMenuItems(page).first()).toHaveText("正文");
 
+  // The fifteen rows are two labelled groups (#248): the twelve conversions
+  // first, the three inserts after, each announced as a group.
+  await expect(slashMenuGroup(page, "转换为").getByRole("menuitem")).toHaveCount(12);
+  await expect(slashMenuGroup(page, "插入").getByRole("menuitem")).toHaveCount(3);
+
   await page.keyboard.type("标题");
   await expect(slashMenuItems(page)).toHaveCount(6);
+  // 标题 matches only conversions, so the 插入 heading is not drawn.
+  await expect(slashMenuGroup(page, "转换为").getByRole("menuitem")).toHaveCount(6);
+  await expect(slashMenuGroup(page, "插入")).toHaveCount(0);
   await expect(slashItem(page, "标题 1")).toHaveAttribute("aria-current", "true");
 
   await page.keyboard.press("ArrowDown");
@@ -667,6 +677,23 @@ test("the slash menu filters by typing, moves with the arrow keys and applies wi
   await expect(canvas(page).locator("h2")).toHaveCount(1);
   // The typed `/标题` was the filter and not content: it is not in the document.
   await expect(canvas(page)).not.toContainText("/");
+});
+
+test("a query that matches only an insert leaves 插入 alone, with no empty 转换为 heading", async ({
+  page,
+}) => {
+  await open(page);
+  await bodyParagraph(page).click();
+  await page.keyboard.type("/");
+
+  await expect(slashMenu(page)).toBeVisible();
+
+  // 分隔线 is one of the three insert rows: the conversion group survives no row,
+  // so its heading is gone rather than drawn empty.
+  await page.keyboard.type("分隔线");
+  await expect(slashMenuItems(page)).toHaveCount(1);
+  await expect(slashMenuGroup(page, "转换为")).toHaveCount(0);
+  await expect(slashMenuGroup(page, "插入").getByRole("menuitem")).toHaveText("分隔线");
 });
 
 test("Escape closes the slash menu, and the slash it opened on stays text", async ({ page }) => {
@@ -2580,6 +2607,9 @@ test.describe("the block menu's actions and 在上方插入 (#236)", () => {
     await expect(insertAbove(page)).toHaveAttribute("aria-expanded", "true");
     // The same rows `/` opens: the command table's block commands, not a second list.
     await expect(insertAboveMenu(page).getByRole("menuitem")).toHaveCount(15);
+    // And the same two labelled groups, because it is the same component (#248).
+    await expect(insertAboveGroup(page, "转换为").getByRole("menuitem")).toHaveCount(12);
+    await expect(insertAboveGroup(page, "插入").getByRole("menuitem")).toHaveCount(3);
 
     await pressAt(page, insertAboveItem(page, "标题 2"));
     await expect(insertAboveMenu(page)).toHaveCount(0);

@@ -106,7 +106,8 @@ the node's own `data:` bytes through the same blob-and-anchor the two exports us
 frame — it is not 删除表格. All of them act on the block the handle names, not on the
 caret's. 在上方插入 is a second 44×44 button directly above the handle in the same
 gutter rail: it opens the same 插入内容 menu `/` opens — the same component, the same
-fifteen rows, the same arrow keys and Enter — and a chosen construct lands above the
+fifteen rows under the same 转换为 and 插入 headings, the same arrow keys and Enter —
+and a chosen construct lands above the
 named block. That menu is opened by the page rather than by the suggestion plugin, so
 dismissing it writes nothing at all: no stray `/`, no empty paragraph. 图片 is the one
 row whose construct arrives in two steps — the row, then a file — so it writes
@@ -231,7 +232,7 @@ RichTextEditor.tsx                       the writing surface: the draft gate, Ti
 toolbar/toolbar.tsx                      the pinned toolbar: the groups from the table, the disabled history reasons, the save status
 file-menu/file-menu.tsx                  the file menu: 导入, the two exports and 清空, with its hidden input and its confirmation
 slash-menu/slash-menu-extension.ts       `/` at the start of a paragraph, and the plugin that follows the caret
-slash-menu/slash-menu.tsx                the menu itself: rows, arrow keys, Enter — also drawn by 在上方插入
+slash-menu/slash-menu.tsx                the menu itself: its two labelled groups, rows, arrow keys, Enter — also drawn by 在上方插入
 slash-menu/apply-slash-command.ts        what applying one 插入内容 row does, shared by the slash menu and the insert button
 selection-toolbar/selection-toolbar.tsx  the row that follows a selection: the marks and the link, placed clear of the words
 command-toggle/command-toggle.tsx        one command as a toggle, the pressed state's one appearance and hit area
@@ -376,7 +377,8 @@ one.
    second Escape closes 块操作 to the handle. A block that cannot become another —
    an image, a table, a rule — carries no 转换为 row. Applying a row closes the menu
    and leaves the caret in the canvas. 在上方插入 opens the same 插入内容 menu `/`
-   does, and a chosen construct lands above the block the rail names; dismissing it
+   does, with the same 转换为 and 插入 headings, and a chosen construct lands above
+   the block the rail names; dismissing it
    changes nothing, because the page opens that menu itself and writes the paragraph
    above only when a row is applied. 图片 is the row that writes nothing even then:
    the image is inserted at the named block's own position once the picker returns a
@@ -391,8 +393,13 @@ one.
    menu at the caret; what follows filters it (`标题` leaves the six headings), the
    arrow keys move the highlight, Enter deletes the typed `/query` and applies the
    command, and Escape closes the menu and leaves the slash as text. A space ends the
-   match, so `/标题 ` is text rather than a command nobody can see. The rows are the
-   table's block commands, so the menu and the pinned toolbar cannot disagree.
+   match, so `/标题 ` is text rather than a command nobody can see. The fifteen rows
+   are the table's block commands, drawn under two labelled groups: 转换为 holds the
+   twelve that replace the line's construct (正文, 标题 1–6, the three lists, 引用,
+   代码块) and 插入 the three that put a new node there (分隔线, 图片, 表格). The
+   partition is the command table's own `convertsBlock` predicate, a heading appears
+   only while its group has a matching row, and the arrow keys still walk the flat
+   list — one index over the same fifteen rows — so Enter can never land on a heading.
 9. **Type Markdown.** `#`/`##`/`###`, `-`, `1.`, `>`, a backtick pair, a fenced
    backtick block, `---`, `**`, `*` and `~~` become their block or mark as they are
    typed. Each rule needs its complete construct, so `#没有空格`, `-没有空格`,
@@ -490,8 +497,10 @@ browser and covers the items marked **▣**:
   in the body while the title stays empty.
 - ▣ The link action sets a link on selected text, reopens with its address prefilled,
   edits it, and removes it.
-- ▣ `/` opens the slash menu with the fifteen block commands in the table's order, `标题`
-  filters it to the six headings, the arrow keys move the highlight and Enter
+- ▣ `/` opens the slash menu with the fifteen block commands in the table's order,
+  under the two labelled groups — 转换为 with the twelve conversions, 插入 with the
+  three inserts; `标题` filters it to the six headings and leaves no 插入 heading,
+  while `分隔线` leaves 插入 alone. The arrow keys move the highlight and Enter
   applies 标题 2, leaves no `/标题` in the document and closes the menu.
 - ▣ Escape closes the slash menu and leaves the slash it opened on as text.
 - ▣ Each Markdown block rule makes its block (`#`/`##`/`###`/`####`/`#####`/`######`,
@@ -526,7 +535,8 @@ browser and covers the items marked **▣**:
   the frame and the row/column count stay, and one 撤销 restores the contents. Neither
   row appears on a paragraph.
 - ▣ 在上方插入 is a 44×44 real button carrying `.touch-target`; it opens the same
-  插入内容 menu `/` opens with the fifteen block commands, and pressing 标题 2 lands an
+  插入内容 menu `/` opens with the fifteen block commands in the same 转换为 and 插入
+  groups, and pressing 标题 2 lands an
   H2 above the block the handle names (the draft's outline reads h1, h2, paragraph,
   paragraph). The arrow keys move the highlight and Enter applies it, as they do in
   the slash menu. Escape closes it, the focus returns to the button, and the

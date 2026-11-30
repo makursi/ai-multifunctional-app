@@ -194,6 +194,18 @@ export function slashItem(page: Page, label: string): Locator {
   return slashMenu(page).getByRole("menuitem", { name: label, exact: true });
 }
 
+/**
+ * One labelled group of the slash menu (#248), by the name it is announced with.
+ *
+ * The fifteen rows are drawn under 转换为 and 插入, each a native group (a
+ * `<fieldset>`, whose implicit role the gate matches) named by the copy layer's own
+ * label; scoping a case to the group is how it asserts that the twelve conversions
+ * and the three inserts are read as two lists.
+ */
+export function slashMenuGroup(page: Page, name: string): Locator {
+  return slashMenu(page).getByRole("group", { name, exact: true });
+}
+
 /** The block menu's trigger, whose name carries the block at the cursor. */
 export function blockTrigger(page: Page): Locator {
   return page.getByRole("button", { name: /^块类型：/ });
@@ -833,6 +845,11 @@ export function insertAboveMenu(page: Page): Locator {
 /** One row of the insert menu, by the label the command table gives it. */
 export function insertAboveItem(page: Page, name: string): Locator {
   return insertAboveMenu(page).getByRole("menuitem", { name, exact: true });
+}
+
+/** One labelled group of 在上方插入's menu (#248): the same component, the same groups. */
+export function insertAboveGroup(page: Page, name: string): Locator {
+  return insertAboveMenu(page).getByRole("group", { name, exact: true });
 }
 
 /** Open 在上方插入's menu by pressing the button where it is drawn. */

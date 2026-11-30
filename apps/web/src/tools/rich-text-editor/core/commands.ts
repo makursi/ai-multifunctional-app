@@ -16,7 +16,8 @@
  * `convertsBlock` is the second axis the block menu reads (#235): whether the
  * command replaces a block's construct in place. It is deliberately not a group,
  * because 引用 and 代码块 convert while their group (insert) also holds 分隔线,
- * which does not.
+ * which does not. The slash menu reads the same boolean as its two-group
+ * partition (#248), which is the second reason it is not a group.
  */
 
 export type CommandGroup = "history" | "block" | "mark" | "list" | "align" | "insert";
@@ -92,6 +93,10 @@ export interface CommandSpec {
    * (they change an attribute of a block rather than its construct). `group` is
    * the toolbar's axis, not this one: 引用 and 代码块 live in `insert` and still
    * convert, and the three lists live in `list`.
+   *
+   * The slash menu reads it too (#248): the rows whose value is `true` are drawn
+   * under 转换为 and the rows whose value is `false` under 插入, so the partition
+   * costs no field and no group.
    */
   readonly convertsBlock: boolean;
   /** A Phosphor literal, compiled into the CSS at build time. */
@@ -520,6 +525,11 @@ const SLASH_BLOCKS: ReadonlySet<CommandBlock> = new Set<CommandBlock>([
  * It is the same table under the same filter, narrowed by one predicate over the
  * row's own `block` field, so a block command added to the table appears in the
  * slash menu without a second edit and a mark can never leak into it.
+ *
+ * The rows are drawn under two labelled groups (#248): the twelve whose
+ * `convertsBlock` is true (转换为) come first and the three whose value is false
+ * (插入) follow, in the table's order. The menu relies on that contiguity to draw
+ * one heading per group, and `core/__tests__/commands.test.ts` pins it.
  */
 export function slashCommands(query: string): readonly CommandSpec[] {
   return filterCommands(query).filter((command) => SLASH_BLOCKS.has(command.block));

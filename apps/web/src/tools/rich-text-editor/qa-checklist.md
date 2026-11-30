@@ -95,7 +95,8 @@ here re-runs it.
       frame and the row/column count stay, and one 撤销 restores the contents; a
       paragraph carries neither row.
 - [ ] **▣** 在上方插入 is a 44×44 real button carrying `.touch-target`; it opens the
-      same 插入内容 menu `/` opens (the fifteen block commands), the arrow keys move
+      same 插入内容 menu `/` opens (the fifteen block commands in the same 转换为
+      and 插入 groups), the arrow keys move
       the highlight and Enter applies it, 标题 2 lands an H2 above the block the
       handle names and the draft records h1, h2, paragraph, paragraph, and Escape
       closes it with the focus back on the button and the document unchanged — no
@@ -162,8 +163,12 @@ here re-runs it.
       (`Control+B`), the link (`Control+K`), a heading (`Control+Alt+1`) and a list
       (`Control+Shift+8`) also work from the keyboard.
 - [ ] **▣** `/` opens the slash menu with the fifteen block commands in the table's
-      order; `标题` filters it to six; the arrow keys move the highlighted row and
-      Enter applies 标题 2, closes the menu and leaves no `/标题` in the document.
+      order, under two labelled groups: 转换为 with the twelve conversions (正文,
+      标题 1–6, the three lists, 引用, 代码块), 插入 with the three inserts (分隔线,
+      图片, 表格). `标题` filters it to six and leaves no 插入 heading; `分隔线`
+      leaves 插入 alone, with no empty 转换为 heading. The arrow keys move the
+      highlighted row as one flat list and Enter applies 标题 2, closes the menu and
+      leaves no `/标题` in the document.
 - [ ] **▣** Escape closes the slash menu and leaves the slash it opened on as text.
 - [ ] **▣** Each Markdown block rule makes its block: `#`, `##`, `###`, `####`, `#####`,
       `######`, `-`, `1.`, `>`, a fenced backtick block and `---`.
@@ -265,13 +270,15 @@ here re-runs it.
       格式工具栏, each icon control by its name, the pressed state of a mark, and the
       block-type trigger as 块类型：<当前块>; whether it also reads the placeholders (they are
       CSS `::before` content, which screen readers are not obliged to announce); and
-      whether the slash menu and the floating row are announced by their names.
+      whether the slash menu and the floating row are announced by their names, with
+      the slash menu's fifteen rows reading as two groups, 转换为 and 插入.
 - [ ] A screen reader announces 块手柄 and 在上方插入 as menu buttons (`aria-haspopup`),
       the handle's menu as 块操作, each row as a menu item, 转换为 as a menu item that
       opens a menu, the second menu as 转换为 with its twelve rows, and the disabled
       上移 / 下移 / 拷贝文字 rows with the sentence that says why; Escape in the
       submenu returns the reader to 转换为 before it closes 块操作, and 在上方插入's
-      menu is announced as 插入内容 with the same fifteen rows as `/`. On a code
+      menu is announced as 插入内容 with the same fifteen rows, in the same 转换为
+      and 插入 groups, as `/`. On a code
       block the 代码语言 row is announced with the language in force (代码语言：无
       or 代码语言：ts), and its form's label names the input and the submit is 应用.
 - [ ] The rail reads as one pair: at a wide window both buttons sit in the page
@@ -298,6 +305,10 @@ here re-runs it.
       narrow window, where the card may scroll its last rows into view. The rail's
       two buttons read as one column in both schemes, and 在上方插入's 插入内容 menu
       reads as the same card the slash menu draws.
+- [ ] The slash menu's two headings read as headings rather than as menu rows in
+      both colour schemes — 转换为 above the twelve conversions, 插入 above the three
+      inserts — and a filter that leaves one group shows that group's heading alone.
+      在上方插入's menu reads the same way, because it is the same component.
 - [ ] The 代码语言 form in both colour schemes: the row that names the value, its
       label, the prefilled input and 应用 read as one surface with the 块操作 card,
       and 代码语言：无 reads as a value rather than as a missing control.
