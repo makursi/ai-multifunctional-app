@@ -39,16 +39,21 @@ jobs:
       # what it does read and what it deliberately does not. Then the instruments'
       # pointers, both directions, and their own falsification run: a script with
       # no section, or a section whose document moved, fails here rather than
-      # going quiet in review.
+      # going quiet in review. The source rules' falsification run is here too:
+      # each rule in `scripts/check-banned-calls.mjs` is injected once and must go
+      # red, so a rule that has stopped matching anything cannot stay green.
       - name: Docs
         run: |
           pnpm check:readme
           pnpm check:docs
           pnpm check:docs --falsify
+          pnpm check:banned-calls --falsify
 
-      # The one source rule no linter in this repo can express — a `scroll`
-      # listener on `window`, forbidden by apps/web/docs/design/motion.md —
-      # beside the package linters rather than as a ninth step.
+      # The source rules no linter in this repo can express — a `scroll` listener
+      # on `window`, forbidden by apps/web/docs/design/motion.md, and a DOM metric
+      # read in the gate's directory, with which a claim about how the page is
+      # drawn is taken; ADR 0012 gives that claim to the instruments — beside the
+      # package linters rather than as a step of their own.
       - name: Lint
         run: |
           pnpm lint

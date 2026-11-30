@@ -14,7 +14,7 @@
  * Cheapest first means a push that fails does so early, and the output above the
  * failure is the whole diff's context.
  *
- *   pnpm gate          the eight checks that need no build: about fifteen seconds warm
+ *   pnpm gate          the checks that need no build: about fifteen seconds warm
  *   pnpm gate --full   adds `build` and `e2e` (the browser gate builds first anyway)
  *   pnpm gate --list   print the steps and stop
  *
@@ -34,6 +34,7 @@ const FAST = [
   ["check:docs", "pnpm check:docs"],
   ["check:docs --falsify", "pnpm check:docs --falsify"],
   ["check:banned-calls", "pnpm check:banned-calls"],
+  ["check:banned-calls --falsify", "pnpm check:banned-calls --falsify"],
   ["lint", "pnpm lint"],
   ["typecheck", "pnpm typecheck"],
   ["test", "pnpm test"],
