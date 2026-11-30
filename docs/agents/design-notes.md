@@ -376,8 +376,14 @@ The tree settled over three rounds the same day. Its spec is #247, and it produc
 ## Open branches
 
 - **Whether this browser honours a scroll padding for its own caret scrolling** is measured in the slice that pins the row, not assumed. The fallback is named and unused until then. **Measured 2026-11-30 (#252)**: Chrome 158 honours `scroll-padding-top` for its own caret scrolling — the same long document and caret landed at 0 without the padding and at 80 with `80px` — so the page reserves the row's height plus 8px (68px), the fallback was not written, and the readings are in `apps/web/docs/design/log.md`.
-- **The row's exact width at 360px** is arithmetic until someone reads it on the built page at all five widths. If it does not fit, the answer is a shorter status sentence or a shorter trigger label, not the scroll region coming back.
+- **The row's exact width at 360px** is arithmetic until someone reads it on the built page at all five widths. If it does not fit, the answer is a shorter status sentence or a shorter trigger label, not the scroll region coming back. **Read 2026-11-30 (#251)**: 328 / 343 / 358 / 721 / 928 at the five widths, 310px of content in a 318px inner width at 360. The resting row fits; the two states the spec did not enumerate do not, which is the fifth branch below.
 - **Whether a phone user notices the conditional 表格 control** — it appears as the caret enters a table and vanishes as it leaves. The state-only pattern has one precedent (重试) and no real-device evidence for this one.
+
+Three branches the slices produced:
+
+- **Alignment on a paragraph nested inside a list or a quote is unreachable by pointer.** The handle names the top-level block, which cannot carry `textAlign`, so the 对齐 submenu draws no row there — where the retired toolbar trigger, reading the caret's block, could align it. Two ways out: a "nearest alignable node inside the named block" rule, or a keyboard path for alignment (the extension's four bindings are deliberately off). Recorded in the Tool's rules as this move's cost.
+- **The slash menu is 726px tall.** Fifteen 44px rows and two headings do not fit a short viewport, so no phone shows the whole list at once; the Instrument scrolls each row into view to measure it. A max-height with its own scroll, or a shorter first group, is the answer if this becomes a real complaint.
+- **The two wide row states are reached by a swipe.** With 表格 present and with the failed-save sentence showing, the middle scrolls sideways at 360/375/390. No real-device swipe has been verified; it is a manual QA item, not a measured Claim.
 
 ## Rejected branches, and why
 
@@ -393,4 +399,14 @@ The tree settled over three rounds the same day. Its spec is #247, and it produc
 - **The row above the floating layer.** The handle and the floating toolbar would disappear under it as their blocks scroll into the band.
 - **Rewriting the toolbar-scroll Claim to tolerate zero travel** instead of retiring it. A threshold edited until it cannot fail is the class the instruments doc calls out.
 - **Renaming `已保存到本机` to `本地`.** 本机 names IndexedDB on this device; 本地 also reads as a local file.
-- **One pull request.** 3756 lines of Gate, two instruments and three documents in one diff is a review carrying several reasons at once, which is the thing this repository keeps out of a single change.
+- **One pull request.** 3756 lines of Gate, two instruments and three documents in one diff is a review carrying several reasons at once, which is the thing this repository keeps out of a single change. **Superseded 2026-11-30**: the five slices landed as five commits on one integration branch and one pull request, because the spec closes through a single merge; the review reads it commit by commit, which is what this bullet was protecting.
+
+**What the two-axis review changed** (recorded because it found five standards breaches, four spec findings and five judgement calls in work whose every check was already green):
+
+- **Two documents pointed at things that no longer existed.** The Tool's rules said the old no-stick reason "stays in the bullet above" after the bullet was deleted; the instruments doc still said four menus' rows were the Gate's. Both now say what is true.
+- **A claim shipped with code and a summary line but no entry in the file that owns claims** — the shape of "a threshold nobody reads". It has its reading, its predicate and its falsification now, and the exit-code list names it.
+- **`Mod-K` had lost its caret path.** The request was consumed by a surface that is not in the document while the selection is empty, so the shortcut did nothing with a caret — including inside an existing link, whose address the field would have prefilled. The row now mounts in a link-only state at the caret for that press.
+- **Alignment's "reads the named block" was unproven.** No test had the caret in one block and the handle on another. It has one now, and the value moved into the pure core so it can be asserted there too.
+- **The row could draw its children over each other at 360px**, in the two states the spec had not enumerated: the conditional 表格 (+54px) and the failed-save sentence with 重试 (+134px). Nothing measured it, because the overflow stays inside the card and the page-level claim cannot see it. The middle is a plain scroller again — the retirement was narrowed, not reversed: the resting row still fits without scrolling, and the two wide states are reached by a swipe. A reading in the pinning claim now reads both states and the file trigger's box.
+- **The card had been 62px at narrow widths and 72px at wide ones**, against a 60px placeholder: 2px of padding arithmetic plus the 10px classic scrollbar the always-overflowing region took with it. #251 made it 60 everywhere, which fixed a 12px jump on hydration nobody had recorded, and the fingerprint baseline had been taken one commit too late to show it. Both are recorded now.
+- **Five judgement calls became code changes**: the table rule lives once with a pointer from the site-level doc, the block-selection move is extracted, the two floating placements share one cascade module, two exports with no reader went, and 表格 is written as the conditional control it is.
