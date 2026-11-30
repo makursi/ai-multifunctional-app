@@ -5,7 +5,6 @@ import { Fragment, useId } from "react";
 
 import { Button } from "@/components/ui/button";
 
-import { AlignControl } from "../align-control/align-control";
 import { CommandToggle } from "../command-toggle/command-toggle";
 import type { ImageRefusal } from "../core/admission";
 import { commandById, commandsInGroup, type CommandId, type CommandSpec } from "../core/commands";
@@ -36,7 +35,10 @@ import { ValueMenu } from "../value-menu/value-menu";
  *
  * The state at the cursor comes from `useEditorCommandState`, so a mark that is on
  * says so and the block menu names the block the caret is in, without this component
- * keeping a copy of the document.
+ * keeping a copy of the document. Alignment is deliberately not among the states
+ * read here (#249): its entrance moved to the block handle, which reads the alignment
+ * of the block it names rather than the caret's, so the row above the canvas keeps no
+ * second answer to the same question.
  *
  * The save status beside the file menu is the draft's own state (#209); its
  * sentences come from the Tool's pure copy layer, and the retry control exists
@@ -223,24 +225,13 @@ export function EditorToolbar({
 
         <Separator />
 
-        {/*
-         * Alignment is one trigger over the group's three rows (#230), not three
-         * controls: the toolbar is already at its column's width, and the values
-         * of one attribute read better as a named menu than as three buttons.
-         * Nothing else in the row renders this group, and the slash menu never
-         * will — its `block` value is outside the set the menu offers.
-         */}
-        <AlignControl editor={editor} pressed={state.pressed} />
-
-        <Separator />
-
         {commandsInGroup("insert").map((command) =>
           command.id === "link" ? (
             <LinkControl
               editor={editor}
               key={command.id}
               openRequest={linkRequest}
-              pressed={state.pressed.link}
+              pressed={state.pressed.link ?? false}
             />
           ) : command.id === "image" ? (
             /*

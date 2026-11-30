@@ -14,9 +14,13 @@ import { headingCommand, type CommandId } from "../../core/commands";
  * "bold is on" flag of our own would be a second answer that goes stale between a
  * keystroke and a render.
  *
- * `pressed` is exhaustive, so a command added to the table cannot quietly arrive
- * without an answer to "is it on" — the map is `Record<CommandId, boolean>` and an
- * id with no line here is a type error.
+ * `pressed` answers every command the row renders as on/off, which is what keeps a
+ * command added to the table from quietly arriving without an answer. It is partial
+ * since #249 rather than exhaustive: the three alignment rows left it together with
+ * their trigger, because their entrance is the block handle now and the value it
+ * names is the *named block's* attribute rather than the caret's
+ * (`block-handle/block-handle.tsx`, `blockAlignment`). A row that has no toggle to
+ * draw asks a question the map does not answer, and reads as not pressed.
  */
 export interface EditorCommandState {
   /** The block at the cursor, as the id of the command that produces it. */
@@ -33,7 +37,7 @@ export interface EditorCommandState {
    * keeping a second answer.
    */
   readonly inTable: boolean;
-  readonly pressed: Record<CommandId, boolean>;
+  readonly pressed: Readonly<Partial<Record<CommandId, boolean>>>;
 }
 
 export function useEditorCommandState(editor: Editor): EditorCommandState {
@@ -79,18 +83,6 @@ export function useEditorCommandState(editor: Editor): EditorCommandState {
           "bullet-list": current.isActive("bulletList"),
           "ordered-list": current.isActive("orderedList"),
           "task-list": current.isActive("taskList"),
-          /*
-           * Alignment is one attribute with three rows, and left is the absence of
-           * it: the left row is on when neither of the other two is, so the
-           * toolbar's trigger always has one value to name. The caret's block may
-           * be one that cannot carry the attribute (a code block, an image), and
-           * the row in force is still left, which is what a block with no
-           * alignment renders as.
-           */
-          "align-left":
-            !current.isActive({ textAlign: "center" }) && !current.isActive({ textAlign: "right" }),
-          "align-center": current.isActive({ textAlign: "center" }),
-          "align-right": current.isActive({ textAlign: "right" }),
           blockquote: current.isActive("blockquote"),
           "code-block": current.isActive("codeBlock"),
           "horizontal-rule": false,

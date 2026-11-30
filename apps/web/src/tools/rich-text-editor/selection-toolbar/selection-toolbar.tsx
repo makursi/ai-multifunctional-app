@@ -143,7 +143,7 @@ export function SelectionToolbar({ editor }: { editor: Editor }) {
 
       <span aria-hidden className="h-6 w-px shrink-0 bg-border" />
 
-      <LinkControl editor={editor} pressed={state.pressed.link} />
+      <LinkControl editor={editor} pressed={state.pressed.link ?? false} />
     </div>
   );
 }

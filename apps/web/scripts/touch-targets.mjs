@@ -394,11 +394,12 @@ const PAGES = [
      * block in its own `prepare`, and the reading takes that block — the page's own
      * `hovered ?? caret`, with no pointer in this Instrument to make it hovered.
      *
-     * #230 adds two always-visible controls, so both are declared here: 高亮 is the
-     * mark group's sixth toggle, and 对齐 is one popover trigger whose name carries
-     * the value in force (`对齐：<当前>`, the stable prefix is declared for the same
-     * reason `块类型` is). The alignment rows themselves live in that popover, so
-     * they are transient like the block menu's rows and the gate presses them.
+     * #230 added two always-visible controls: 高亮, the mark group's sixth toggle, and
+     * 对齐, a popover trigger whose name carried the value in force (`对齐：<当前>`).
+     * #249 moved 对齐 out of the row and onto the block handle as that menu's second
+     * submenu, so only 高亮 is left in this list: the trigger and its popover went with
+     * the move, and the three rows are reached by the `block` hook now, with the named
+     * block's own alignment as the value in force.
      *
      * #238 row 3 is the file menu: its four rows are transient too, and they were
      * the one cluster of controls this Instrument could not see at all — every other
@@ -418,13 +419,15 @@ const PAGES = [
      * It needs no state of its own: the card is on the page from the editor's first
      * paint.
      *
-     * #238 row 1's review is the value menus' shared width: 对齐's popover grew from
-     * 144px to 176px to match 块类型's, and `values` names the two popover triggers
-     * and their menus so `value-menu-width` can open both, read their widths and the
-     * rows' widths, and read the widest row of all three (转换为, the third menu, is
-     * reached through `block`). The 3-, 7- and 12-row menus that gained a `max-h`
-     * that could never scroll are the same review: the two popovers have none now,
-     * and the twelve rows still scroll inside 块操作's own card.
+     * #238 row 1's review is the value menus' width: 对齐's popover grew from 144px
+     * to 176px to match 块类型's, and `values` names that one trigger and its menu so
+     * `value-menu-width` can open it, read its width and its rows' widths, and read
+     * its widest row. #249 re-scoped that claim rather than retiring it: 对齐 left the
+     * popover for 块操作's second column, so the claim now measures the one popover
+     * that is left and no longer compares two widths (#251 retires it with that
+     * trigger). The 3- and 7-row popovers that gained a `max-h` that could never
+     * scroll are the same review: 块类型 has none now, and the twelve rows still
+     * scroll inside 块操作's own card.
      */
     controls: [
       "切换到",
@@ -441,7 +444,6 @@ const PAGES = [
       "项目符号列表",
       "编号列表",
       "任务列表",
-      "对齐",
       "引用",
       "代码块",
       "分隔线",
@@ -456,8 +458,15 @@ const PAGES = [
     outgoing: ["body"],
     path: "/tools/rich-text-editor",
     block: {
+      // The rail's two controls, the root menu, and the two rows that open a submenu
+      // (#235, #249). The rows are selected by their own `aria-label` rather than by
+      // `aria-haspopup`, because since #249 the menu has *two* items that open one and
+      // the attribute alone no longer names which. The submenus are their named
+      // `role="menu"` lists; a submenu's column is the list's own parent.
+      align: '[aria-label="块操作"] [aria-label="对齐"]',
+      alignMenu: '[role="menu"][aria-label="对齐"]',
       canvas: '[data-slot="rich-text-canvas"]',
-      convert: '[aria-label="块操作"] [aria-haspopup="menu"]',
+      convert: '[aria-label="块操作"] [aria-label="转换为"]',
       handle: '[aria-label="块手柄"]',
       menu: '[aria-label="块操作"]',
       plus: '[aria-label="在上方插入"]',
@@ -493,15 +502,11 @@ const PAGES = [
       toolbar: '[aria-label="选中文本的格式"]',
     },
     values: {
-      // #238 row 1's shared width: the two popover value menus — 块类型 (seven rows)
-      // and 对齐 (three). The selectors are the triggers' stable name prefixes and
-      // the menus' own names. 转换为 is the third value menu and is read through the
-      // `block` hook instead: it is a column of 块操作's card rather than a popover,
-      // so its width belongs to that card's geometry, not to the popover's.
-      align: {
-        menu: '[role="menu"][aria-label="对齐"]',
-        trigger: '[aria-label^="对齐："]',
-      },
+      // The "current value" menu that is still a popover (#238 row 1, re-scoped by
+      // #249): 块类型, seven rows. 对齐 moved onto the block handle as that menu's
+      // second submenu, so it is read through the `block` hook with 转换为 instead of
+      // from here, and the shared-width comparison it used to feed has no second
+      // subject. The selector is the trigger's stable name prefix.
       blockType: {
         menu: '[role="menu"][aria-label="块类型"]',
         trigger: '[aria-label^="块类型："]',
@@ -662,13 +667,12 @@ ${WALK}
  * One value menu's width, its rows' widths, and whether any row's label is cut
  * (#238 row 1 review).
  *
- * The three value menus — 块类型's seven rows, 对齐's three and 转换为's twelve — are
- * one component (`value-menu/value-menu.tsx`), so their rows are `w-full` and one
- * width inside each menu. Two of them are popovers (块类型 and 对齐) and share one
- * menu width; the third is 块操作's second column, whose width comes from that card's
- * own geometry. This reads the width of the `role="menu"` list and each row's width,
- * and the label's own scroll width, because `truncate` is what would hide a row too
- * long for its column: a clipped label is a row the width no longer holds.
+ * 块类型's seven rows are the one value menu still drawn in a popover since #249:
+ * 对齐 is a column of 块操作's card now and 转换为 always was, so this reading is
+ * taken on the popover alone. Its rows are `w-full` and one width inside the menu.
+ * This reads the width of the `role="menu"` list and each row's width, and the
+ * label's own scroll width, because `truncate` is what would hide a row too long
+ * for its column: a clipped label is a row the width no longer holds.
  *
  * No backticks in here: the expression is itself a template literal (#108).
  */
@@ -1570,50 +1574,173 @@ async function caretInFirstBlock(client, block) {
 }
 
 /**
- * The page's width with 块操作 and its 转换为 submenu open (#236 review).
+ * One submenu of 块操作, open in the card's second column (#249).
  *
- * The two menus only exist after presses, so this reaches the state the way a
- * visitor does: the handle, then 转换为. The presses are the browser's own click
- * events rather than injected styles, and the state is waited for by its named
- * element instead of a sleep. A second press on the handle closes both menus, so
- * the hit-area claim and the page claims after this one read the page they expect.
+ * It reads the three boxes the placement comparison needs — the root menu, the
+ * submenu's column (the list's own parent) and the list itself — and walks every row
+ * with the same hit-area reading `hit-areas` uses, which is what lets 对齐's three
+ * rows be measured at the floor by the reading that measures 转换为's twelve. The
+ * rows are `role="menuitem"` buttons over `.touch-target`, so the walk is the one
+ * every other control gets; each row is scrolled into the card's own view first,
+ * because the card caps itself to the space the popover has and a row below that
+ * fold is not hit-testable from where it sits (#235).
  *
- * `missing` is the menu that did not open: a declaration that cannot reach its own
- * state is a failure, not silence. The caller reads the width before and after.
+ * It reads what is drawn; the claim decides what it means. No backticks in here:
+ * the expression is itself a template literal (#108).
  */
-async function measureBlockMenuOverflow(client, block) {
-  if ((await clickOnce(client, block.handle)) !== true) return { missing: "块手柄" };
+const BLOCK_SUBMENU = (block, menu) => {
+  const expression = `(() => {
+  const label = ${LABEL};
+${WALK}
+  const el = document.querySelector(${JSON.stringify(menu)});
+  if (el === null) return JSON.stringify({ missing: ${JSON.stringify(menu)} });
+  const root = document.querySelector(${JSON.stringify(block.menu)});
+  const box = (element) => {
+    const rect = element.getBoundingClientRect();
+    return {
+      bottom: Math.round(rect.bottom),
+      height: Math.round(rect.height),
+      left: Math.round(rect.left),
+      right: Math.round(rect.right),
+      top: Math.round(rect.top),
+      width: Math.round(rect.width),
+    };
+  };
+  // The card scrolls inside itself when the rows are taller than the space the
+  // popover has (#235): 12 rows next to the root's 8 are 530px on a short viewport.
+  // The boxes are read with the card at its top so the column's geometry is the
+  // column's, not whatever offset the last row left behind; the rows are then
+  // scrolled into view one at a time, because a row below the card's fold answers
+  // elementFromPoint with the card rather than with itself and would read 1x1.
+  const card = el.closest('[data-slot="popover-content"]');
+  if (card !== null) card.scrollTop = 0;
+  const column = el.parentElement;
+  const boxes = {
+    column: column === null ? null : box(column),
+    menu: box(el),
+    root: root === null ? null : box(root),
+  };
+  const rows = [...el.querySelectorAll('[role="menuitem"]')].map((row) => {
+    row.scrollIntoView({ block: 'center' });
+    return read(row);
+  });
+  return JSON.stringify({ ...boxes, rows });
+})()`;
+  assertNoDanglingInterpolation("BLOCK_SUBMENU", expression);
+  return expression;
+};
+
+/**
+ * 块操作 with each of its submenus open in turn: the page's width, and both
+ * submenus' columns and rows (#236 review, #249).
+ *
+ * The menus only exist after presses, so this reaches the state the way a visitor
+ * does: the handle, then the row that opens the submenu — 转换为 first, then 对齐
+ * (#249). Each submenu's rows are read with the hit-area walk while it is open, so
+ * 对齐's three are measured at the floor by the same reading that measures 转换为's
+ * twelve. The presses are the browser's own click events rather than injected
+ * styles, and each state is waited for by its named element instead of a sleep. The
+ * rows close by pressing their own row again, and the root by pressing the handle,
+ * so the hit-area claim and the page claims after this one read the page they
+ * expect; the scroll position is put back for the same reason the file menu's hook
+ * does.
+ *
+ * The handle is landed on whole pixels before anything opens, because the popover
+ * is anchored to it: every row is laid out from that box, and a row laid out from a
+ * fractional top reads short (the landing `MEASURE` gives every control, done on
+ * the anchor here because the rows themselves are fixed — the same reason the file
+ * menu's hook lands its trigger, #238 row 3).
+ *
+ * `missing` is what did not open: a declaration that cannot reach its own state is
+ * a failure, not silence. `overflow` is read with 转换为 open, the widest state the
+ * card can be in, which is what `horizontal-overflow` judges.
+ */
+async function measureBlockMenus(client, block) {
+  const scroll = await client.evaluate("window.scrollY");
+  await client.evaluate("window.scrollTo(0, 0)");
+
+  const landed = await client.evaluate(`(() => {
+    const handle = document.querySelector(${JSON.stringify(block.handle)});
+    if (handle === null) return "块手柄";
+    const top = handle.getBoundingClientRect().top;
+    window.scrollBy(0, top - Math.round(top));
+    return "landed";
+  })()`);
+  if (landed !== "landed") {
+    await client.evaluate(`window.scrollTo(0, ${scroll})`);
+    return { missing: landed };
+  }
+  await client.settle();
+
+  const restore = async () => {
+    await client.evaluate(`window.scrollTo(0, ${scroll})`);
+  };
+
+  if ((await clickOnce(client, block.handle)) !== true) {
+    await restore();
+    return { missing: "块手柄" };
+  }
 
   await waitForElement(client, block.menu);
   const menuOpen = await client.evaluate(
     `document.querySelector(${JSON.stringify(block.menu)}) !== null`,
   );
   if (menuOpen !== true) {
+    await restore();
     return { missing: "块操作" };
   }
 
-  if ((await clickOnce(client, block.convert)) !== true) {
-    await clickOnce(client, block.handle);
-    return { missing: "转换为" };
-  }
+  const submenus = {};
+  let overflow = null;
 
-  await waitForElement(client, block.submenu);
-  const submenuOpen = await client.evaluate(
-    `document.querySelector(${JSON.stringify(block.submenu)}) !== null`,
-  );
-  if (submenuOpen !== true) {
-    await clickOnce(client, block.handle);
-    return { missing: "转换为" };
-  }
+  for (const surface of [
+    { key: "convert", menu: block.submenu, name: "转换为", row: block.convert },
+    { key: "align", menu: block.alignMenu, name: "对齐", row: block.align },
+  ]) {
+    if (surface.menu === undefined || surface.row === undefined) {
+      continue;
+    }
 
-  const overflow = await client.evaluate(
-    "document.documentElement.scrollWidth - document.documentElement.clientWidth",
-  );
+    if ((await clickOnce(client, surface.row)) !== true) {
+      await clickOnce(client, block.handle);
+      await restore();
+      return { missing: surface.name };
+    }
+    await waitForElement(client, surface.menu);
+
+    // The submenu arrives with the layer's entrance animation; a box read while it
+    // is still scaling is not the box the visitor ends up with, which is the same
+    // "a reading is taken after the page stops changing" every navigation gets.
+    await client.settle();
+
+    const open = await client.evaluate(
+      `document.querySelector(${JSON.stringify(surface.menu)}) !== null`,
+    );
+    if (open !== true) {
+      await clickOnce(client, block.handle);
+      await restore();
+      return { missing: surface.name };
+    }
+
+    submenus[surface.key] = JSON.parse(await client.evaluate(BLOCK_SUBMENU(block, surface.menu)));
+
+    if (surface.key === "convert") {
+      overflow = await client.evaluate(
+        "document.documentElement.scrollWidth - document.documentElement.clientWidth",
+      );
+    }
+
+    // The row that opened the submenu closes it again: the same press, the way back
+    // into the parent menu.
+    await clickOnce(client, surface.row);
+    await waitForGone(client, surface.menu);
+  }
 
   await clickOnce(client, block.handle);
   await waitForGone(client, block.menu);
+  await restore();
 
-  return { overflow };
+  return { overflow, submenus };
 }
 
 /**
@@ -1694,65 +1821,35 @@ async function measureFileMenu(client, files) {
 }
 
 /**
- * The three value menus' widths, read by opening each one (#238 row 1 review).
+ * The remaining popover value menu's width and rows, read by opening it (#238 row 1
+ * review, re-scoped by #249).
  *
- * The two popovers are pressed by their own triggers and their `role="menu"` lists
- * are read; 转换为 is reached the way a visitor reaches it — the handle, then the
- * menu's 转换为 row — because it lives in that menu's card. Each state is waited for
- * by the element it names and settled before it is measured, and each menu is closed
- * again by the press that opened it, so the claim after this one reads the page it
- * expects.
+ * 块类型 is the one value menu that is still a popover: its trigger is pressed, its
+ * `role="menu"` list is read, and the same trigger is pressed again to close it. The
+ * state is waited for by the element it names and settled before it is measured, so
+ * the reading is of the menu the visitor ends up with. 对齐 used to be read here too
+ * and now lives in 块操作's card, so its box is `block-submenus`' subject (the
+ * `block` hook's reading) rather than this one's.
  *
  * `missing` names what did not arrive: a declaration that cannot reach its own state
  * is a failure, not silence.
  */
-async function measureValueMenus(client, page) {
-  const menus = [];
+async function measureValueMenu(client, surface) {
+  if ((await clickOnce(client, surface.trigger)) !== true) return { missing: surface.trigger };
+  await waitForElement(client, surface.menu);
 
-  for (const surface of [page.values.blockType, page.values.align]) {
-    if ((await clickOnce(client, surface.trigger)) !== true) return { missing: surface.trigger };
-    await waitForElement(client, surface.menu);
-
-    const open =
-      (await client.evaluate(
-        `document.querySelector(${JSON.stringify(surface.menu)}) !== null`,
-      )) === true;
-    if (!open) return { missing: surface.menu };
-
-    await client.settle();
-    menus.push(JSON.parse(await client.evaluate(VALUE_MENU(surface.menu))));
-
-    await clickOnce(client, surface.trigger);
-    await waitForGone(client, surface.menu);
-  }
-
-  const block = page.block;
-  if (block === undefined) return { missing: "块操作" };
-
-  if ((await clickOnce(client, block.handle)) !== true) return { missing: "块手柄" };
-  await waitForElement(client, block.menu);
-
-  if ((await clickOnce(client, block.convert)) !== true) {
-    await clickOnce(client, block.handle);
-    return { missing: "转换为" };
-  }
-  await waitForElement(client, block.submenu);
-
-  const submenu = await client.evaluate(
-    `document.querySelector(${JSON.stringify(block.submenu)}) !== null`,
-  );
-  if (submenu !== true) {
-    await clickOnce(client, block.handle);
-    return { missing: "转换为" };
-  }
+  const open =
+    (await client.evaluate(`document.querySelector(${JSON.stringify(surface.menu)}) !== null`)) ===
+    true;
+  if (!open) return { missing: surface.menu };
 
   await client.settle();
-  menus.push(JSON.parse(await client.evaluate(VALUE_MENU(block.submenu))));
+  const reading = JSON.parse(await client.evaluate(VALUE_MENU(surface.menu)));
 
-  await clickOnce(client, block.handle);
-  await waitForGone(client, block.menu);
+  await clickOnce(client, surface.trigger);
+  await waitForGone(client, surface.menu);
 
-  return { align: menus[1], blockType: menus[0], convert: menus[2] };
+  return reading;
 }
 
 /**
@@ -1942,22 +2039,25 @@ const CLAIMS = [
   },
   {
     name: "horizontal-overflow",
-    about: "the page does not scroll sideways, with 块操作 and 转换为 open where the page has them",
+    about:
+      "the page does not scroll sideways, with 块操作 and its submenus open where the page has them",
     falsification: {
       source: "give a row a fixed width wider than the narrowest case — the shape #54's 938px was",
     },
     per: "section",
     // The base state is the page's own reading. A page that declares the block
-    // hook is then read again with the two menus open: their rows are transient,
-    // and the page's width is a claim about every state a visitor can put it in,
-    // not only the one it loads in (#236's 390px case moved here from the gate).
+    // hook is then read again with the menus open: their rows are transient, and
+    // the page's width is a claim about every state a visitor can put it in, not
+    // only the one it loads in (#236's 390px case moved here from the gate). The
+    // hook opens both submenus (#249) and reports the page's width with the wider
+    // of the two — 转换为 — open.
     read: async (ctx) => {
       const measured = await ctx.read("measure", MEASURE);
       if (ctx.page.block === undefined) return { base: measured.overflow };
 
       return {
         base: measured.overflow,
-        menu: await measureBlockMenuOverflow(ctx.client, ctx.page.block),
+        menu: await measureBlockMenus(ctx.client, ctx.page.block),
       };
     },
     // Only the failure has a line: a page that does not overflow has nothing to say,
@@ -2047,24 +2147,21 @@ const CLAIMS = [
   },
   {
     name: "value-menu-width",
-    about:
-      "the three value menus draw one row width, the two popovers one menu width, and the widest row of the three is drawn whole",
+    about: "the value menu 块类型 draws one row width, and its widest row is drawn whole",
     falsification: { injection: true },
     per: "page",
-    // 块类型 and 对齐 are popovers (their triggers are always on the toolbar); 转换为
-    // is 块操作's second column, so this claim reaches it through the same page
-    // declaration `block-handle-clearance` uses (#238 row 1 review). The caret is put
-    // in the first block first, because the handle names the caret's block and only a
-    // convertible block has 转换为: the claims that ran before this one may have left
-    // an image selected.
+    /*
+     * One popover, since #249: 对齐 left the toolbar for 块操作's second column, so
+     * the cross-popover comparison this claim was written for has no second subject
+     * and is gone. What is left is the half that was always about the rows — every
+     * row fills its menu, and the widest label is not cut — read on the one value
+     * menu still drawn in a popover. #251 retires the claim with that trigger.
+     */
     only: (ctx) => ctx.page.values !== undefined,
-    prepare: async (ctx) => {
-      await caretInFirstBlock(ctx.client, ctx.page.block);
-    },
     read: async (ctx) => {
       const scroll = await ctx.client.evaluate("window.scrollY");
       await ctx.client.evaluate("window.scrollTo(0, 0)");
-      const reading = await measureValueMenus(ctx.client, ctx.page);
+      const reading = await measureValueMenu(ctx.client, ctx.page.values.blockType);
       await ctx.client.evaluate(`window.scrollTo(0, ${scroll})`);
       return reading;
     },
@@ -2073,52 +2170,36 @@ const CLAIMS = [
         return [
           {
             ok: false,
-            line: `  FAIL  the value menus have no ${reading.missing} to read — the page never opened the menu this claim is about`,
+            line: `  FAIL  the value menu has no ${reading.missing} to read — the page never opened the menu this claim is about`,
           },
         ];
       }
 
-      const { align, blockType, convert } = reading;
-      const menus = [blockType, align, convert];
-      // The two popovers are the same surface with the same width; row 1 of #238
-      // made 对齐's 144px popover 176px to match 块类型's.
-      const shared =
-        Math.abs((blockType.popover ?? 0) - (align.popover ?? 0)) <= 1 &&
-        blockType.popover !== null &&
-        align.popover !== null;
+      const menu = reading;
       // A row is `w-full`, so every row of a menu is that menu's width. One row that
       // lost it is a ragged menu, which the component exists to prevent.
-      const ragged = menus.flatMap((menu) =>
-        menu.rows
-          .filter((row) => Math.abs(row.width - menu.width) > 1)
-          .map((row) => `${row.label} ${row.width}/${menu.width}`),
-      );
+      const ragged = menu.rows
+        .filter((row) => Math.abs(row.width - menu.width) > 1)
+        .map((row) => `${row.label} ${row.width}/${menu.width}`);
       // `truncate` is the only way a row hides its words: a label whose scroll width
-      // is past its box is a row the shared width no longer holds.
-      const cut = menus.flatMap((menu) =>
-        menu.rows.filter((row) => row.clipped).map((row) => row.label),
+      // is past its box is a row the width no longer holds.
+      const cut = menu.rows.filter((row) => row.clipped).map((row) => row.label);
+      const widest = menu.rows.reduce((a, b) =>
+        (b.labelWidth ?? 0) > (a.labelWidth ?? 0) ? b : a,
       );
-      const widest = menus
-        .flatMap((menu) => menu.rows)
-        .reduce((a, b) => ((b.labelWidth ?? 0) > (a.labelWidth ?? 0) ? b : a));
-      const holds = menus.every((menu) => menu.width >= (widest.labelWidth ?? 0) - 1);
+      const holds = menu.width >= (widest.labelWidth ?? 0) - 1;
 
       const problems = [
-        shared
-          ? null
-          : `the two popover menus are not one width — 块类型 ${blockType.popover}px, 对齐 ${align.popover}px`,
         ragged.length === 0 ? null : `rows that do not fill their menu: ${ragged.join(", ")}`,
         cut.length === 0 ? null : `rows whose label is cut: ${cut.join(", ")}`,
-        holds
-          ? null
-          : `the widest row needs ${widest.labelWidth}px and one of the menus is narrower`,
+        holds ? null : `the widest row needs ${widest.labelWidth}px and the menu is narrower`,
       ].filter((problem) => problem !== null);
       const ok = problems.length === 0;
 
       return [
         {
           ok,
-          line: `  ${ok ? "PASS" : "FAIL"}  the two popover value menus are one width — 块类型 ${blockType.popover}px, 对齐 ${align.popover}px, each list ${blockType.width}px and ${align.width}px — every row fills its own menu, and the widest of the three (${widest.label}, ${widest.labelWidth}px) is drawn whole in all of them; 转换为's column is ${convert.width}px by 块操作's card geometry${
+          line: `  ${ok ? "PASS" : "FAIL"}  the 块类型 value menu is ${menu.popover}px with a ${menu.width}px list — every row fills its menu, and the widest (${widest.label}, ${widest.labelWidth}px) is drawn whole${
             ok ? "" : ` — ${problems.join("; ")}`
           }`,
         },
@@ -2615,6 +2696,117 @@ const CLAIMS = [
       ];
     },
   },
+  {
+    name: "block-submenus",
+    about:
+      "块操作's two submenus open into the card's own second column, and every row of both answers at the control floor",
+    falsification: { injection: true },
+    per: "page",
+    /*
+     * Both submenus exist only after presses, so this claim reaches them the way a
+     * visitor does — the handle, then the row that opens the submenu — which is the
+     * state-reaching pattern the file menu's hook and the three menus' hooks already
+     * establish (#238 row 3, #236). It is a claim rather than part of `hit-areas`
+     * because a submenu is not a control: the reading is a column's geometry and a
+     * set of rows' hit areas, and the only thing that can fail it is this menu's own
+     * placement or the width its rows are drawn in (#249).
+     *
+     * The rows are read with the same walk every other control gets, so 对齐's three
+     * are measured at the floor by the reading that measures 转换为's twelve: a row
+     * behind a menu is still a 44px control, and a 44px span reads 43 at the probe's
+     * resolution.
+     */
+    only: (ctx) => ctx.page.block?.alignMenu !== undefined,
+    read: (ctx) => measureBlockMenus(ctx.client, ctx.page.block),
+    judge: (reading) => {
+      if (reading.missing !== undefined) {
+        return [
+          {
+            ok: false,
+            line: `  FAIL  the block menu's submenus have no ${reading.missing} to read — the page never opened the menus this claim is about`,
+          },
+        ];
+      }
+
+      const surfaces = [
+        { key: "align", name: "对齐" },
+        { key: "convert", name: "转换为" },
+      ];
+      const floors = [];
+      const boxes = [];
+      const problems = [];
+      const columnProblems = [];
+      let shortest = null;
+
+      for (const surface of surfaces) {
+        const menu = reading.submenus?.[surface.key];
+        if (menu === undefined || menu.missing !== undefined) {
+          problems.push(`${surface.name} did not open`);
+          continue;
+        }
+        if (menu.rows.length === 0) {
+          problems.push(`${surface.name} drew no rows`);
+          continue;
+        }
+
+        const short = menu.rows.filter((row) => row.x < MIN || row.y < MIN);
+        if (short.length > 0) {
+          problems.push(
+            `${surface.name}'s ${short.map((row) => `${row.label} ${row.x}×${row.y}`).join(", ")} under the floor`,
+          );
+        }
+        const floor = Math.min(...menu.rows.map((row) => Math.min(row.x, row.y)));
+        shortest = shortest === null ? floor : Math.min(shortest, floor);
+        floors.push(`${surface.name} ${menu.rows.length} row(s)`);
+        boxes.push({ column: menu.column, name: surface.name, root: menu.root });
+      }
+
+      const convert = boxes.find((entry) => entry.name === "转换为");
+      const align = boxes.find((entry) => entry.name === "对齐");
+      const alignColumn = align?.column ?? null;
+      const convertColumn = convert?.column ?? null;
+      const alignRootRight = align?.root?.right ?? null;
+      const convertRootRight = convert?.root?.right ?? null;
+      let geometry = "";
+
+      if (alignColumn === null || convertColumn === null || alignRootRight === null) {
+        columnProblems.push("a submenu's column or its root menu was not read");
+      } else {
+        // The submenu's column is the list's own parent: the box 转换为's rows are
+        // drawn in, to the right of the root menu, at the same offset and width.
+        if (Math.abs(convertColumn.width - alignColumn.width) > 1) {
+          columnProblems.push(
+            `对齐's column is ${alignColumn.width}px and 转换为's is ${convertColumn.width}px`,
+          );
+        }
+        if (alignColumn.left < alignRootRight - 1) {
+          columnProblems.push(`对齐's column starts at ${alignColumn.left}, inside 块操作`);
+        }
+        if (convertRootRight === null) {
+          columnProblems.push("转换为's column has no root menu to compare against");
+        } else if (
+          Math.abs(convertColumn.left - convertRootRight - (alignColumn.left - alignRootRight)) > 1
+        ) {
+          columnProblems.push("对齐's column is not at 转换为's offset from 块操作");
+        }
+        geometry = `对齐 ${alignColumn.width}px at ${alignColumn.left} and 转换为 ${convertColumn.width}px at ${convertColumn.left}, each ${alignColumn.left - alignRootRight}px past 块操作's ${alignRootRight}px right edge`;
+      }
+
+      const ok = problems.length === 0;
+      const columnsOk = columnProblems.length === 0;
+
+      return [
+        {
+          ok,
+          line: `  ${ok ? "PASS" : "FAIL"}  every row of both submenus answers at ${MIN}+ — ${floors.join("; ")}, the shortest ${shortest}×${shortest}${ok ? "" : ` — ${problems.join("; ")}`}`,
+        },
+        {
+          ok: columnsOk,
+          line: `  ${columnsOk ? "PASS" : "FAIL"}  the two submenus are one column — ${geometry}${columnsOk ? "" : ` — ${columnProblems.join("; ")}`}`,
+        },
+      ];
+    },
+  },
 ];
 
 /**
@@ -2953,10 +3145,19 @@ const FALSIFY = [
   {
     case: { height: 900, width: 1024 },
     claim: "value-menu-width",
-    note: "the two popovers' shared width (#238 row 1): 对齐's popover is narrowed from 176px to 120px and its rows follow it, so every row still fills its own menu, the widest row still fits and nothing is cut — the only line that moves is the one-width half, which is the half row 1 changed",
+    note: "the rows' fill half, which is the half the re-scoped claim keeps (#249): the 块类型 popover stays 176px and its rows widen to 200px, so each row is wider than the menu it belongs to while the widest label still fits and nothing is cut — the only line that moves is the one that says every row fills its menu (#238 row 1 changed the shared width; #249 removed that half's second subject)",
     page: "rich-text-editor",
     property: "width",
-    selector: '[data-slot="popover-content"]:has([role="menu"][aria-label="对齐"])',
+    selector: '[role="menu"][aria-label="块类型"] [role="menuitem"]',
+    value: "200px",
+  },
+  {
+    case: { height: 900, width: 1024 },
+    claim: "block-submenus",
+    note: "the second submenu's column (#249): 对齐's column is narrowed from 160px to 120px, so its rows follow and still answer at 44px, the column still starts where 转换为's does — only the line that says the two submenus are one column moves, which is the half that would catch a menu drawn in a column of its own",
+    page: "rich-text-editor",
+    property: "width",
+    selector: 'div:has(> [role="menu"][aria-label="对齐"])',
     value: "120px",
   },
   {

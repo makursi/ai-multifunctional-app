@@ -212,30 +212,51 @@ export function blockTrigger(page: Page): Locator {
 }
 
 /**
- * 对齐's trigger (#230), whose name carries the alignment in force.
+ * 对齐's own menu: the second submenu of 块操作 (#249).
  *
- * It is the second popover trigger in the toolbar, and it is addressed the way
- * `blockTrigger` is: by the prefix of the accessible name that says what it is,
- * so a case can read the value in force without opening it.
+ * Alignment used to be a toolbar popover addressed by the prefix of its trigger's
+ * name; since #249 it is a row of the handle's menu that opens this list, and the
+ * value in force is the named block's rather than the caret's.
  */
-export function alignTrigger(page: Page): Locator {
-  return page.getByRole("button", { name: /^对齐：/ });
+export function blockAlignMenu(page: Page): Locator {
+  return page.getByRole("menu", { name: "对齐" });
 }
 
 /**
- * One row of the alignment popover.
+ * One row of the 对齐 menu, by the label the command table gives it.
  *
- * Scoped to the popover's own content because 左 / 居中 / 右 are short names that a
- * document's words could otherwise satisfy: the row is a control of that popover,
- * and the claim is about the row rather than about any button on the page. It is a
- * `menuitem` rather than a `button` because 对齐 is a "current value" menu like
- * 块类型 and 转换为 (`value-menu/value-menu.tsx`, #238), and every row of the three
- * is a menu item.
+ * Scoped to the menu's own content because 左 / 居中 / 右 are short names that a
+ * document's words could otherwise satisfy: the row is a control of that menu, and
+ * the claim is about the row rather than about any button on the page.
  */
-export function alignRow(page: Page, label: string): Locator {
-  return page
-    .locator('[data-slot="popover-content"]')
-    .getByRole("menuitem", { name: label, exact: true });
+export function blockAlignItem(page: Page, name: string): Locator {
+  return blockAlignMenu(page).getByRole("menuitem", { name, exact: true });
+}
+
+/**
+ * Open 块操作 and its 对齐 submenu, the two presses a visitor makes (#249).
+ *
+ * The handle names the block the menu acted on when it opened: the block holding
+ * the caret, or the block under the pointer. Both presses are coordinate presses,
+ * for the reason the conversion menu's are: a transient surface the hit-area
+ * Instrument deliberately does not declare still has to prove its rows are
+ * reachable with a pointer.
+ */
+export async function openBlockAlignMenu(page: Page): Promise<void> {
+  await pressAt(page, blockHandle(page));
+  await pressAt(page, blockMenuItem(page, "对齐"));
+  await expect(blockAlignMenu(page)).toBeVisible();
+}
+
+/**
+ * Open 对齐 and press one of its rows (#249).
+ *
+ * The three rows are the command table's `align` group; what pressing one does to
+ * the named block is still each case's own assertion.
+ */
+export async function pressBlockAlignItem(page: Page, name: string): Promise<void> {
+  await openBlockAlignMenu(page);
+  await pressAt(page, blockAlignItem(page, name));
 }
 
 /**

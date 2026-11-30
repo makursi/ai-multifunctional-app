@@ -11,11 +11,21 @@
  * Instrument's; both stand on the numbers here.
  *
  * Since #235 the menu is also a **row plan**: `blockMenuRows` returns the
- * operations, the hairline, the 转换为 row and the rows the named node adds, in
- * the order the menu draws them, computed from the block it names and its
- * position in the document. The conversion submenu's rows are not here: they are
- * the command table's own `convertsBlock` filter, because a construct a block can
- * become is a command, not a second list.
+ * operations, the hairline, the rows that open a submenu and the rows the named
+ * node adds, in the order the menu draws them, computed from the block it names
+ * and its position in the document. A submenu's own rows are not here: they are
+ * the command table's filters — `convertsBlock` for 转换为, the `align` group for
+ * 对齐 — because a construct a block can become and a value one of its attributes
+ * can take are commands, not a second list. What *is* here is which submenus the
+ * menu opens (#249): 转换为 when a command replaces the block's construct, 对齐
+ * when the block carries the alignment attribute at all, and both before the
+ * node's own rows.
+ *
+ * `blockAlignRows` is 对齐's half of that seam (#249). The three rows are the
+ * table's `align` group, and which one is in force is the *named block's* value
+ * rather than the caret's — the principle 转换为 already follows. The mapping
+ * from a command id to the value it writes lives here, once, so a row and a value
+ * cannot drift.
  *
  * #236 gave the menu the actions a block's own control needs on a phone — 复制块,
  * 拷贝文字, 清除格式 — and the two rows that only make sense for the node the
@@ -37,8 +47,9 @@
  * filter, not a second list of block types.
  */
 
+import { type TextAlignment } from "./align";
 import { CODE_LANGUAGE_LABEL, codeLanguageRowLabel } from "./code-language";
-import { conversionCommands } from "./commands";
+import { commandsInGroup, conversionCommands, type CommandId } from "./commands";
 
 /** The handle's accessible name: a button that names the block it acts on. */
 export const BLOCK_HANDLE_LABEL = "块手柄";
@@ -205,6 +216,19 @@ export const BLOCK_NODE_ROWS: readonly BlockNodeRowSpec[] = [
 export const BLOCK_CONVERT_LABEL = "转换为";
 
 /**
+ * The alignment row's words, and the accessible name of the menu it opens (#249).
+ *
+ * It is the second submenu of 块操作, beside 转换为. Its three rows are the command
+ * table's `align` group, and the value in force is the named block's own attribute
+ * rather than the caret's: alignment moved here from a trigger of its own, and the
+ * handle's rule — act on the block it names — came with it.
+ */
+export const BLOCK_ALIGN_LABEL = "对齐";
+
+/** The two submenus 块操作 opens, by the row that opens them (#235, #249). */
+export type BlockSubmenuId = "align" | "convert";
+
+/**
  * The block node names a conversion can replace in place.
  *
  * Derived from the command table's own `convertsBlock` rows instead of written out
@@ -243,7 +267,11 @@ export type BlockMenuRow =
       readonly label: string;
     }
   | { readonly kind: "separator" }
-  | { readonly kind: "convert"; readonly label: string }
+  | {
+      readonly id: BlockSubmenuId;
+      readonly kind: "submenu";
+      readonly label: string;
+    }
   | {
       readonly kind: "language";
       /** `代码语言：<当前>`, or 代码语言：无 when the block carries none. */
@@ -254,6 +282,17 @@ export type BlockMenuRow =
 
 /** The block the menu is open for: where it sits in the document, and what it is. */
 export interface BlockMenuTarget {
+  /**
+   * The alignment the block carries, or `null` when its type cannot carry one
+   * (#249).
+   *
+   * `left` is the absence of the attribute rather than a value it stores, so a
+   * block that can be aligned always has a value to name; `null` is the plan's
+   * "this block has nothing 对齐 could change" — an image, a table, a rule, a code
+   * block — and the row is not drawn for it. The row would otherwise be a press
+   * that writes nothing: `setTextAlign` applies to paragraphs and headings only.
+   */
+  readonly alignment: TextAlignment | null;
   /** How many top-level blocks the document has. */
   readonly blockCount: number;
   /** Whether the block holds any words; 拷贝文字 is disabled when it does not. */
@@ -281,22 +320,24 @@ function disabledOperation(id: BlockOperationId, target: BlockMenuTarget): boole
 }
 
 /**
- * The rows 块操作 draws for one block, in order (#235, #236, #237).
+ * The rows 块操作 draws for one block, in order (#235, #236, #237, #249).
  *
  * The six operations come first, each disabled by its own fact; then, when the
- * named block has a tail at all — a conversion it can become or a row its node
- * type adds — a hairline; then 转换为 when a command replaces its construct; then
- * the node's own rows (下载图片 on an image, 清空表格内容 on a table, 代码语言 on a
- * code block). The hairline is drawn only when something follows it, because a
- * line with nothing after it is a line drawn for no reason: a horizontal rule,
- * which can neither be converted nor has a row of its own, ends the menu at the six
- * operations.
+ * named block has a tail at all — a submenu it can open or a row its node type
+ * adds — a hairline; then 转换为 when a command replaces its construct; then 对齐
+ * when its type carries the alignment attribute; then the node's own rows (下载图片
+ * on an image, 清空表格内容 on a table, 代码语言 on a code block). The two submenu
+ * rows stay together and come before the node's own rows because they are the
+ * command table's, while a node row is a block operation the table does not have
+ * (#249). The hairline is drawn only when something follows it, because a line
+ * with nothing after it is a line drawn for no reason: a horizontal rule ends the
+ * menu at the six operations.
  *
  * 代码语言 is the one node row that names a value rather than an action, so it is
  * drawn with the language in force and carries that value for its form to open
- * prefilled. The conversion submenu's twelve rows are `conversionCommands()`, not
- * this function's business: the plan says *that* there is a submenu, the command
- * table says what is in it.
+ * prefilled. Neither submenu's rows are this function's business: the plan says
+ * *that* there is a submenu, and the command table says what is in it —
+ * `conversionCommands()` for 转换为 and `commandsInGroup("align")` for 对齐.
  */
 export function blockMenuRows(target: BlockMenuTarget): readonly BlockMenuRow[] {
   const rows: BlockMenuRow[] = BLOCK_OPERATIONS.map((operation) => ({
@@ -305,7 +346,15 @@ export function blockMenuRows(target: BlockMenuTarget): readonly BlockMenuRow[] 
     kind: "operation",
     label: operation.label,
   }));
+  const submenus: BlockMenuRow[] = [];
   const nodeRows: BlockMenuRow[] = [];
+
+  if (convertible(target.node)) {
+    submenus.push({ id: "convert", kind: "submenu", label: BLOCK_CONVERT_LABEL });
+  }
+  if (target.alignment !== null) {
+    submenus.push({ id: "align", kind: "submenu", label: BLOCK_ALIGN_LABEL });
+  }
 
   for (const row of BLOCK_NODE_ROWS) {
     if (row.node !== target.node) continue;
@@ -322,12 +371,53 @@ export function blockMenuRows(target: BlockMenuTarget): readonly BlockMenuRow[] 
     nodeRows.push({ disabled: false, id: row.id, kind: "operation", label: row.label });
   }
 
-  if (!convertible(target.node) && nodeRows.length === 0) return rows;
+  if (submenus.length === 0 && nodeRows.length === 0) return rows;
 
-  rows.push({ kind: "separator" });
-  if (convertible(target.node)) rows.push({ kind: "convert", label: BLOCK_CONVERT_LABEL });
+  return [...rows, { kind: "separator" }, ...submenus, ...nodeRows];
+}
 
-  return [...rows, ...nodeRows];
+/**
+ * The command that writes each alignment, so a row and the value in force cannot
+ * disagree about which of the three they are (#249).
+ *
+ * It is the `align` group's `block` value made concrete: the three commands are
+ * one attribute's three values, and the table names them `align-left` and so on.
+ * `Record<TextAlignment, CommandId>` is the exhaustiveness check — an alignment
+ * the model accepts with no command behind it is a `tsc` error.
+ */
+const ALIGN_COMMANDS: Readonly<Record<TextAlignment, CommandId>> = {
+  center: "align-center",
+  left: "align-left",
+  right: "align-right",
+};
+
+/** One row of 对齐, with the value in force marked the way the list draws it. */
+export interface BlockAlignRow {
+  /** Whether this row is the named block's alignment; it carries `aria-current`. */
+  readonly active: boolean;
+  /** The row's glyph, from the command table. */
+  readonly icon: string;
+  /** What `editor/execute.ts`'s `alignBlock` receives. */
+  readonly id: CommandId;
+  /** The words a visitor reads. */
+  readonly label: string;
+}
+
+/**
+ * 对齐's three rows, in the command table's order, with `alignment` marked (#249).
+ *
+ * `alignment` is the value the *named block* carries — `left` for the attribute's
+ * absence, which is why the left row is always the one in force by default. The
+ * rows come from `commandsInGroup("align")` rather than a list here, so the table
+ * stays the one place the three values are named.
+ */
+export function blockAlignRows(alignment: TextAlignment): readonly BlockAlignRow[] {
+  return commandsInGroup("align").map((command) => ({
+    active: command.id === ALIGN_COMMANDS[alignment],
+    icon: command.icon,
+    id: command.id,
+    label: command.label,
+  }));
 }
 
 /** A block's vertical band in viewport coordinates, as the DOM gives it. */

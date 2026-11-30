@@ -32,14 +32,22 @@ export function CommandToggle({
 }: {
   command: CommandSpec;
   onPressed: () => void;
-  pressed: boolean;
+  /**
+   * The caret's answer for this command.
+   *
+   * `undefined` since #249: the state hook's map no longer covers the three
+   * alignment rows, and this component is the one control every toggle-shaped
+   * command goes through. A command it renders always has an answer, so an absent
+   * one means the caller asked about a row that is not a toggle — drawn as off.
+   */
+  pressed: boolean | undefined;
 }) {
   return (
     <Toggle
       aria-label={command.label}
       className={COMMAND_TOGGLE_CLASS}
       onPressedChange={onPressed}
-      pressed={pressed}
+      pressed={pressed === true}
     >
       <span aria-hidden className={`icon ${command.icon}`} />
     </Toggle>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  BLOCK_ALIGN_LABEL,
   BLOCK_CONVERT_LABEL,
   BLOCK_DRAG_THRESHOLD,
   BLOCK_HANDLE_LABEL,
@@ -11,6 +12,7 @@ import {
   BLOCK_OPERATIONS,
   BLOCK_RAIL_GAP,
   BLOCK_RAIL_HEIGHT,
+  blockAlignRows,
   blockAtPointer,
   blockHandleHome,
   blockMenuRows,
@@ -20,6 +22,7 @@ import {
   placeBlockHandle,
   type BlockMenuRow,
 } from "@/tools/rich-text-editor/core/block";
+import { commandsInGroup } from "@/tools/rich-text-editor/core/commands";
 
 /**
  * The block handle's rules (#229): what its menu offers, where the handle is
@@ -299,7 +302,17 @@ describe("placeBlockHandle", () => {
  * and their own row. A paragraph carries neither.
  */
 describe("blockMenuRows", () => {
-  const TARGET = { blockCount: 3, hasText: true, index: 1, language: null, node: "paragraph" };
+  const TARGET = {
+    alignment: "left",
+    blockCount: 3,
+    hasText: true,
+    index: 1,
+    language: null,
+    node: "paragraph",
+  } as const;
+
+  /** A node whose type carries no alignment: the data `null` stands for. */
+  const UNALIGNED = { alignment: null } as const;
 
   const OPERATIONS: readonly BlockMenuRow[] = [
     { disabled: false, id: "move-up", kind: "operation", label: "上移" },
@@ -310,22 +323,36 @@ describe("blockMenuRows", () => {
     { disabled: false, id: "reset-format", kind: "operation", label: "清除格式" },
   ];
 
-  it("draws the operations, a hairline and 转换为 for a block that can become another", () => {
+  it("draws the operations, a hairline, 转换为 and 对齐 for a paragraph", () => {
     expect(blockMenuRows(TARGET)).toEqual([
       ...OPERATIONS,
       { kind: "separator" },
-      { kind: "convert", label: "转换为" },
+      { id: "convert", kind: "submenu", label: "转换为" },
+      { id: "align", kind: "submenu", label: "对齐" },
     ]);
     expect(BLOCK_CONVERT_LABEL).toBe("转换为");
+    expect(BLOCK_ALIGN_LABEL).toBe("对齐");
+  });
+
+  it("puts 对齐 beside 转换为, after it, as the second submenu of the menu", () => {
+    // The ticket's word is "beside": the two rows that open a menu are adjacent,
+    // 转换为 first because a conversion changes what the block is and alignment
+    // changes one of its attributes (#249).
+    const rows = blockMenuRows(TARGET);
+    const submenus = rows.filter((row) => row.kind === "submenu");
+
+    expect(submenus.map((row) => row.id)).toEqual(["convert", "align"]);
+    expect(rows.at(-2)).toEqual({ id: "convert", kind: "submenu", label: "转换为" });
+    expect(rows.at(-1)).toEqual({ id: "align", kind: "submenu", label: "对齐" });
   });
 
   it("has no 转换为 for an image or a table, but the row its own node adds", () => {
-    expect(blockMenuRows({ ...TARGET, node: "image" })).toEqual([
+    expect(blockMenuRows({ ...TARGET, ...UNALIGNED, node: "image" })).toEqual([
       ...OPERATIONS,
       { kind: "separator" },
       { disabled: false, id: "download-image", kind: "operation", label: "下载图片" },
     ]);
-    expect(blockMenuRows({ ...TARGET, node: "table" })).toEqual([
+    expect(blockMenuRows({ ...TARGET, ...UNALIGNED, node: "table" })).toEqual([
       ...OPERATIONS,
       { kind: "separator" },
       { disabled: false, id: "clear-table", kind: "operation", label: "清空表格内容" },
@@ -333,7 +360,9 @@ describe("blockMenuRows", () => {
   });
 
   it("ends at the operations for a rule, which neither converts nor adds a row", () => {
-    expect(blockMenuRows({ ...TARGET, node: "horizontalRule" })).toEqual([...OPERATIONS]);
+    expect(blockMenuRows({ ...TARGET, ...UNALIGNED, node: "horizontalRule" })).toEqual([
+      ...OPERATIONS,
+    ]);
   });
 
   it("offers 转换为 for every construct the conversion list can produce", () => {
@@ -345,20 +374,65 @@ describe("blockMenuRows", () => {
       "taskList",
       "blockquote",
     ]) {
-      expect(blockMenuRows({ ...TARGET, node }).at(-1), node).toEqual({
-        kind: "convert",
+      expect(blockMenuRows({ ...TARGET, ...UNALIGNED, node }).at(-1), node).toEqual({
+        id: "convert",
+        kind: "submenu",
         label: BLOCK_CONVERT_LABEL,
       });
+    }
+  });
+
+  it("draws 对齐 only for the types that carry the attribute, and not for a list or a code block", () => {
+    // #249: `TEXT_ALIGN_NODE_TYPES` is the scope. A list, a quote, a table and a
+    // code block are not among them — the attribute never lands on their own node —
+    // and the row's command would write nothing, so the plan does not draw it. The
+    // two types that do carry it always have a value to name, `left` for the
+    // attribute's absence.
+    for (const node of [
+      "paragraph",
+      "heading",
+      "bulletList",
+      "orderedList",
+      "taskList",
+      "blockquote",
+      "codeBlock",
+      "image",
+      "table",
+      "horizontalRule",
+    ]) {
+      const carries = node === "paragraph" || node === "heading";
+      const rows = blockMenuRows({
+        ...TARGET,
+        alignment: carries ? "left" : null,
+        node,
+      });
+      const align = rows.some((row) => row.kind === "submenu" && row.id === "align");
+
+      expect(align, node).toBe(carries);
     }
   });
 
   it("adds the language row to a code block, after 转换为", () => {
     // #237: the code block was already in the conversion list, so its own row is a
     // fourth row after the one 转换为 draws — not a replacement for it.
-    expect(blockMenuRows({ ...TARGET, node: "codeBlock" })).toEqual([
+    expect(blockMenuRows({ ...TARGET, ...UNALIGNED, node: "codeBlock" })).toEqual([
       ...OPERATIONS,
       { kind: "separator" },
-      { kind: "convert", label: BLOCK_CONVERT_LABEL },
+      { id: "convert", kind: "submenu", label: BLOCK_CONVERT_LABEL },
+      { kind: "language", label: "代码语言：无", value: null },
+    ]);
+  });
+
+  it("keeps the submenu rows together, ahead of the rows a node adds", () => {
+    // The target is data rather than a document, which is how this pins the plan's
+    // ordering rule: both submenus first, then the node's own rows. A code block
+    // that could carry an alignment is the only shape with all three, so it is the
+    // one this asserts with.
+    const rows = blockMenuRows({ ...TARGET, node: "codeBlock" });
+
+    expect(rows.slice(-3)).toEqual([
+      { id: "convert", kind: "submenu", label: BLOCK_CONVERT_LABEL },
+      { id: "align", kind: "submenu", label: BLOCK_ALIGN_LABEL },
       { kind: "language", label: "代码语言：无", value: null },
     ]);
   });
@@ -425,5 +499,45 @@ describe("blockMenuRows", () => {
       if (row.kind !== "operation") continue;
       if (row.id !== "copy-text") expect(row.disabled, row.id).toBe(false);
     }
+  });
+});
+
+/**
+ * 对齐's three rows (#249), read off the named block's value rather than the
+ * caret's.
+ *
+ * The rows are the command table's `align` group, so this asserts the pointer
+ * between a row and the value it writes in both directions: the order and words
+ * come from the table, and the row in force is the one whose command writes the
+ * value the block carries. `active` is what the list turns into `aria-current`.
+ */
+describe("blockAlignRows", () => {
+  it("draws the command table's align group, in the table's order", () => {
+    const table = commandsInGroup("align");
+
+    expect(blockAlignRows("left")).toEqual(
+      table.map((command) => ({
+        active: command.id === "align-left",
+        icon: command.icon,
+        id: command.id,
+        label: command.label,
+      })),
+    );
+    expect(blockAlignRows("left").map((row) => row.label)).toEqual(["左", "居中", "右"]);
+  });
+
+  it("marks the value in force, and only that row", () => {
+    for (const alignment of ["left", "center", "right"] as const) {
+      const active = blockAlignRows(alignment).filter((row) => row.active);
+
+      expect(active, alignment).toHaveLength(1);
+      expect(active[0]?.id, alignment).toBe(`align-${alignment}`);
+    }
+  });
+
+  it("marks 左 for a block that carries no attribute, which is what left means", () => {
+    // Left is the absence of the attribute, so the row in force by default is the
+    // one whose command clears it rather than writes `left`.
+    expect(blockAlignRows("left").find((row) => row.active)?.id).toBe("align-left");
   });
 });

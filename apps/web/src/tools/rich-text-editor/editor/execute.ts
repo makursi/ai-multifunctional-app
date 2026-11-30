@@ -342,6 +342,42 @@ export function runCommandOnBlock(editor: Editor, id: CommandId, pos: number): v
 }
 
 /**
+ * 对齐's row: the named block's alignment, in its own history group (#249).
+ *
+ * It is `runCommandOnBlock`'s first half — move the selection into the named block
+ * unless it is already there — followed by the group the block operations open and
+ * then the command table's own executor for the value, so `left` still clears the
+ * attribute rather than storing it.
+ *
+ * The group is the whole point of the separate function: `setTextAlign` writes an
+ * attribute, and ProseMirror folds a change made inside its 500ms window into the
+ * typing's undo step, so the menu's row pressed right after typing would make "one
+ * 撤销 puts the alignment back" take the paragraph's words as well — which the
+ * ticket's acceptance criterion says has to mean the alignment. The moves,
+ * 清除格式, 复制块, 清空表格内容 and 代码语言 all open one for the same reason; a
+ * conversion does not, because 转换为's subject is the block's construct and the
+ * ticket that moved alignment left its transaction alone.
+ */
+export function alignBlock(editor: Editor, id: CommandId, pos: number): void {
+  const block = blockAt(editor.state.doc, pos);
+  if (block === null) return;
+
+  const { from, to } = editor.state.selection;
+  const inside = from >= block.pos && to <= block.pos + block.node.nodeSize;
+
+  if (!inside) {
+    if (block.node.isTextblock) editor.commands.setTextSelection(block.pos + 1);
+    else editor.commands.setNodeSelection(block.pos);
+  }
+
+  const close = editor.state.tr;
+  closeHistory(close);
+  editor.view.dispatch(close);
+
+  runCommand(editor, id);
+}
+
+/**
  * Where a block of `nodeSize` starts after `count` top-level children of `doc`.
  *
  * A document position is the sum of the sizes before it; the move needs the

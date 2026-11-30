@@ -37,9 +37,11 @@ the Markdown file inlines the picture and drops only the width (#219).
 
 This slice (#229) makes a block something a visitor can act on. A 44×44 块手柄
 appears beside the block holding the caret — and beside the block under the pointer —
-and opens 块操作: 上移, 下移, 删除, a hairline, and 转换为, the row #235 turns into
-the block-type menu (正文 and, since #234, 标题 1–6, from the same command table);
-#236 adds the block's own actions and the rows a node type carries. 上移 on the first
+and opens 块操作: 上移, 下移, 删除, a hairline, then the rows that open a submenu —
+转换为, the row #235 turns into the block-type menu (正文 and, since #234, 标题 1–6,
+from the same command table), and, since #249, 对齐, whose three rows the second
+submenu draws beside the menu — and the rows a node type carries. #236 adds the
+block's own actions. 上移 on the first
 block and 下移 on the last are disabled and say which end it
 is. The same handle is the
 drag activator: dragging it reorders the document, dims the block being moved, and
@@ -54,9 +56,10 @@ with no attributes: toggled from the pinned toolbar and from the selection toolb
 written as `<mark>` in both exports and read back by both imports. It says a run is
 highlighted and leaves the fill to the site — two measured tokens per colour scheme —
 so the document carries no colour and the two files cannot disagree about one. 对齐
-is an attribute of paragraphs and headings, chosen from one toolbar trigger named
-`对齐：<当前>` whose three rows say which value is in force, with left as the absence
-of the attribute. The HTML file writes it as `style="text-align: center"` and the
+is an attribute of paragraphs and headings. Its entrance is the block handle since
+#249: 块操作's second submenu, whose three rows say which value the block the handle
+names carries, with left as the absence of the attribute. The HTML file writes it as
+`style="text-align: center"` and the
 sanitiser reads it back; the Markdown file keeps the words and drops the layout,
 which is that format's second documented degradation after the image's width. Six
 marks and the link are 375px of controls at the 44px floor, and the row keeps 8px
@@ -240,10 +243,9 @@ link-control/link-control.tsx            the link action's trigger, field, 应�
 image-insert/image-insert.tsx            插入图片: the button, the hidden file input it opens, and where a menu's file belongs (above a named block, or at the caret)
 image-panel/image-panel.tsx              the panel an image gets while selected: 替换, 替代文本, 删除, and the four width presets
 table-control/table-control.tsx          the 表格 button: the grid picker outside a table, the contextual row/column menu inside one
-block-handle/block-handle.tsx            the rail: 在上方插入 and 块手柄, the 块操作 menu with its actions, its 转换为 column and 代码语言's form, the insert menu, the handle's placement and hover, and the drop line's div
-align-control/align-control.tsx          对齐: the align group's three rows as a "current value" menu, and the value in force
-value-menu/value-menu.tsx                the "current value" menu: the trigger that names the value in force, the rows with `aria-current`, the arrow-key walk and the one close rule — 块类型, 对齐, and the list 转换为 draws beside 块操作
-value-menu/menu-focus.ts                 the enabled-row walk and the first-enabled-row open focus: the three value menus and 块操作 take both, 插入内容 only the open focus because its arrows index a filtered list
+block-handle/block-handle.tsx            the rail: 在上方插入 and 块手柄, the 块操作 menu with its actions, its 转换为 and 对齐 columns and 代码语言's form, the insert menu, the handle's placement and hover, and the drop line's div
+value-menu/value-menu.tsx                the "current value" menu: the rows with `aria-current` and the arrow-key walk, the one close rule, and the trigger that names the value in force — 块类型 is its one popover reader, and the list is what both submenus of 块操作 draw
+value-menu/menu-focus.ts                 the enabled-row walk and the first-enabled-row open focus: the value menus and 块操作 take both, 插入内容 only the open focus because its arrows index a filtered list
 editor/execute.ts                        what each command does: one executor for all four surfaces, the table's seven, and the block's eight transactional operations plus 代码语言's setBlockLanguage
 editor/download.ts                       the one blob-and-anchor download: the two exports and 下载图片's own bytes
 editor/align-extension.ts                TextAlign configured for the two node types and three values, with its four key bindings removed
@@ -341,10 +343,11 @@ one.
 6. **Format.** Every toolbar control is a real `<button>` with its own 44px box.
    Pressing a mark toggles it on the selection and sets `aria-pressed`; 高亮 is the
    sixth of them, and its `<mark>` carries no colour — the fill is the site's token.
-   The block menu names the block at the cursor and replaces it, and the 对齐 trigger
-   names the alignment in force (`对齐：<当前>`) and opens the three values, with the
-   row in force carrying `aria-current`; left is the absence of the attribute, so
-   choosing 左 removes the style. Paragraphs and headings 1–6 all take it. Lists nest
+   The block menu names the block at the cursor and replaces it, and, since #249,
+   对齐 is the menu's second submenu: its three rows name the alignment the block the
+   handle names carries, with the row in force carrying `aria-current`; left is the
+   absence of the attribute, so choosing 左 removes the style. Paragraphs and headings
+   1–6 all take it. Lists nest
    with Tab and a task item's checkbox is
    the item's own state; quote and code block toggle their block, the rule inserts
    one; the link action opens one field and sets, edits or removes the link on the
@@ -583,18 +586,21 @@ browser and covers the items marked **▣**:
 - ▣ 高亮 toggles from the pinned toolbar and from the selection toolbar at their
   coordinates, reads back as `aria-pressed`, draws a `<mark>` in the canvas, and a
   reload brings the mark back from the draft.
-- ▣ 对齐's trigger names the value in force, its three rows carry `aria-current` on
-  the one in force, and each value sets the paragraph's computed alignment; choosing
-  左 leaves no style, and headings 1–6 take the attribute too.
-- ▣ The toolbar's two current-value menus carry the row counts their rule claims —
-  seven in 块类型 and three in 对齐 (转换为's twelve are counted where that submenu
-  opens) — the first enabled row takes the focus on open, the arrows walk the rows,
-  and each of the three closes puts the focus where the rule says: a commit in the
-  canvas, an outside press where the visitor pressed, Escape on the trigger.
-- ▣ The two popover value menus are one width, every row fills its own menu, and the
-  widest row of the three (项目符号列表) is drawn whole in all of them; the third
-  surface, 转换为, is 块操作's own second column. That is the hit-area instrument's
-  `value-menu-width`.
+- ▣ 对齐's submenu — opened from 块操作's row at its coordinates, since #249 — marks
+  the value the named block carries with `aria-current` on that row and only it, each
+  value sets the block's computed alignment, choosing 左 leaves no style, one 撤销
+  takes the alignment back without the words, and headings 1–6 take the attribute too.
+- ▣ The current-value menus carry the row counts their rule claims — seven in 块类型,
+  three in 对齐, and 转换为's twelve counted where that submenu opens — the first
+  enabled row takes the focus on open, the arrows walk the rows, and each of the three
+  closes puts the focus where the rule says: a commit in the canvas, an outside press
+  where the visitor pressed, Escape back on the surface that was closed. 对齐's case
+  runs through the handle, because that is where it moved.
+- ▣ The 块类型 value menu is unchanged in width, every row fills it, and the widest row
+  (项目符号列表) is drawn whole; 对齐's three rows are measured at the floor by the same
+  reading that measures 转换为's twelve, and the two submenus draw into one column.
+  Those are the hit-area instrument's `value-menu-width` (re-scoped by #249) and
+  `block-submenus`.
 - ▣ A heading typed as `####` is named 标题 4 by the 块类型 trigger, and its row is
   the one carrying `aria-current`.
 - ▣ An aligned H4, H5 and H6 export as `<h4 style="text-align: center">` and their
@@ -667,11 +673,13 @@ for an older revision, a debounce with no window to close, 清空 as a newer ope
 and the 800ms constant. The copy: the four save sentences, the retry label, the two
 disabled history reasons, the three disabled block reasons, the clipboard refusal,
 the menus' sentences and the banned punctuation. The block handle: the menu's six
-operations and its three names (块手柄, 块操作, 转换为), the row plan for a paragraph,
-an image, a table, a rule and a code block — six operations, the hairline and 转换为
-only where the block can become another, the node row each type carries (including
-代码语言's value-in-force words), and the three end rows'
-disabled state (上移, 下移 and 拷贝文字 with no words) — the 4px drag threshold, the
+operations, its three names (块手柄, 块操作, 转换为) and its fourth (对齐), the row plan
+for a paragraph, an image, a table, a rule and a code block — six operations, the
+hairline, then the submenu rows (转换为 wherever the block can become another, 对齐
+for the two types that carry the attribute, before the node's own rows), the node row
+each type carries (including 代码语言's value-in-force words), and the three end rows'
+disabled state (上移, 下移 and 拷贝文字 with no words) — 对齐's three rows with the
+value in force marked, the 4px drag threshold, the
 44px control and the 92px rail (two controls and their 4px gap), the drop boundary at
 each block's
 midpoint (first, last, between, and an empty document), the move's index after the

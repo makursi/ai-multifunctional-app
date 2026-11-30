@@ -5,11 +5,11 @@ import { expect, test, type Download, type Page } from "@playwright/test";
 import {
   BODY_PLACEHOLDER,
   TITLE_PLACEHOLDER,
-  alignRow,
-  alignTrigger,
   altField,
   answerImportDialog,
   beginBlockDrag,
+  blockAlignItem,
+  blockAlignMenu,
   blockBottomPoint,
   blockConvertItem,
   blockConvertMenu,
@@ -50,6 +50,7 @@ import {
   notAnImage,
   open,
   openAltPopover,
+  openBlockAlignMenu,
   openBlockConvertMenu,
   openCodeLanguageForm,
   openInsertAboveMenu,
@@ -59,6 +60,7 @@ import {
   pngFile,
   pointAt,
   pressAt,
+  pressBlockAlignItem,
   pressBlockMenuItem,
   pressTableMenuItem,
   refusalNotice,
@@ -360,86 +362,138 @@ test("the block menu names the block and turns a paragraph into headings 1-6 and
 });
 
 /**
- * The toolbar's two "current value" menus — 块类型 and 对齐 — through the one
- * component that draws them (#238).
+ * The "current value" menus through the one component that draws them (#238, #249).
  *
  * They used to close differently from 转换为, and that is the behaviour this case
  * moves rather than preserves: both were Radix popovers that handed the focus back
  * to their trigger on *every* close, so choosing a row pulled the caret out of the
- * document and into the toolbar, while 转换为 already followed `rules.md`'s rule. Now
- * all three share it — **a commit leaves the focus where the command put it, an
- * outside press leaves it where the visitor put it, and Escape returns it to the
- * trigger** — and they share the keys and the marker that came with being one
- * surface: the first row takes the focus on open, the arrows walk the enabled rows,
- * and `aria-current` marks the row in force and only that row.
+ * document and into the toolbar, while 转换为 already followed `rules.md`'s rule.
+ * Now all the surfaces share it — **a commit leaves the focus where the command put
+ * it, an outside press leaves it where the visitor put it, and Escape returns it to
+ * the trigger** — and they share the keys and the marker that came with being one
+ * surface: the first row takes the focus on open, the arrows walk the rows, and
+ * `aria-current` marks the row in force and only that row.
+ *
+ * #249 moved 对齐 off the toolbar and into 块操作 as a second submenu, so this case
+ * keeps the one popover that is left (块类型) and walks the submenu that replaced
+ * it. The submenu's own extra key — ArrowLeft, the one way back into its parent —
+ * is asserted here too, because the close rule is one rule for both homes.
  *
  * The rows are pressed at their coordinates like every other control in this file,
  * because a menu row that is right and dead to the pointer is the failure this idiom
  * exists to catch.
  */
-test("the toolbar's current-value menus name their value, walk with the arrows and close by one rule", async ({
+test("the current-value menus name their value, walk with the arrows and close by one rule", async ({
   page,
 }) => {
   await open(page);
   await writeInBody(page, "当前值菜单。");
 
-  const surfaces = [
-    { count: 7, first: "正文", label: "块类型", trigger: blockTrigger, walked: "标题 1" },
-    { count: 3, first: "左", label: "对齐", trigger: alignTrigger, walked: "居中" },
-  ] as const;
-
-  for (const surface of surfaces) {
-    const trigger = surface.trigger(page);
+  // 块类型, the one value menu still drawn in a popover (#251 retires it with the
+  // row's shrink).
+  {
+    const trigger = blockTrigger(page);
     const row = (label: string) => page.getByRole("menuitem", { name: label, exact: true });
 
     await expect(trigger).toHaveAttribute("aria-haspopup", "menu");
-    await expect(trigger).toHaveAttribute("aria-label", `${surface.label}：${surface.first}`);
+    await expect(trigger).toHaveAttribute("aria-label", "块类型：正文");
 
-    // The row count, not only the rows this case presses: `rules.md` says the three
-    // surfaces carry seven, three and twelve rows, and a number in a rule with no
-    // reading is the thing this repo refuses. 转换为's twelve are counted where that
-    // submenu is opened; these are the seven and the three.
+    // The row count, not only the rows this case presses: `rules.md` says the
+    // surface carries seven rows, and a number in a rule with no reading is the
+    // thing this repo refuses. 转换为's twelve and 对齐's three are counted where
+    // those submenus are opened.
     await pressAt(page, trigger);
     await expect(page.locator('[data-slot="popover-content"]').getByRole("menuitem")).toHaveCount(
-      surface.count,
+      7,
     );
-    await expect(row(surface.first)).toBeFocused();
+    await expect(row("正文")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(trigger).toBeFocused();
 
     // Escape: the first row takes the focus on open, the arrows walk the rows, and
     // Escape is the one close that returns the focus to the trigger.
     await pressAt(page, trigger);
-    await expect(row(surface.first)).toBeFocused();
+    await expect(row("正文")).toBeFocused();
     await page.keyboard.press("ArrowDown");
-    await expect(row(surface.walked)).toBeFocused();
+    await expect(row("标题 1")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(trigger).toBeFocused();
 
     // An outside press is the visitor placing the focus themselves, so it is left
     // where they put it: here, in the block they pressed.
     await pressAt(page, trigger);
-    await expect(row(surface.first)).toBeFocused();
+    await expect(row("正文")).toBeFocused();
     await pressAt(page, documentBlocks(page).nth(1));
-    await expect(row(surface.first)).toHaveCount(0);
+    await expect(row("正文")).toHaveCount(0);
     await expect(editor(page)).toBeFocused();
 
     // A commit is the command's: it focuses the editor, so the menu must not pull
     // the focus back to the toolbar on the way out.
     await pressAt(page, trigger);
-    await pressAt(page, row(surface.walked));
-    await expect(row(surface.walked)).toHaveCount(0);
+    await pressAt(page, row("标题 1"));
+    await expect(row("标题 1")).toHaveCount(0);
     await expect(editor(page)).toBeFocused();
-    await expect(trigger).toHaveAttribute("aria-label", `${surface.label}：${surface.walked}`);
+    await expect(trigger).toHaveAttribute("aria-label", "块类型：标题 1");
 
-    // The row in force is the one the trigger now names, and it is the only one:
-    // the same contract 转换为's rows carry.
+    // The row in force is the one the trigger now names, and it is the only one.
     await pressAt(page, trigger);
-    await expect(row(surface.walked)).toHaveAttribute("aria-current", "true");
-    await expect(row(surface.first)).not.toHaveAttribute("aria-current", "true");
+    await expect(row("标题 1")).toHaveAttribute("aria-current", "true");
+    await expect(row("正文")).not.toHaveAttribute("aria-current", "true");
     await page.keyboard.press("Escape");
     await expect(trigger).toBeFocused();
   }
+
+  // 对齐, the handle's second submenu (#249): the same rows, keys and marker, in
+  // 块操作's own second column. The block is put back to a paragraph first, because
+  // the popover above turned it into a heading and both types carry alignment.
+  await pressAt(page, blockTrigger(page));
+  await pressAt(page, page.getByRole("menuitem", { name: "正文", exact: true }));
+  await bodyParagraph(page).click();
+
+  await openBlockAlignMenu(page);
+
+  // The rows are the command table's `align` group: three, in its order, and the
+  // value the named block carries is the one in force.
+  await expect(blockAlignMenu(page).getByRole("menuitem")).toHaveCount(3);
+  await expect(blockAlignItem(page, "左")).toBeFocused();
+  await expect(blockAlignItem(page, "左")).toHaveAttribute("aria-current", "true");
+  await expect(blockAlignItem(page, "居中")).not.toHaveAttribute("aria-current", "true");
+  await expect(blockAlignItem(page, "右")).not.toHaveAttribute("aria-current", "true");
+
+  // The arrows walk its rows, and Escape closes only the submenu: 块操作 stays open
+  // and the focus goes back to the row that opened it — the same fourth path 转换为
+  // has, applied to the second submenu.
+  await page.keyboard.press("ArrowDown");
+  await expect(blockAlignItem(page, "居中")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(blockAlignMenu(page)).toHaveCount(0);
+  await expect(blockMenu(page)).toBeVisible();
+  await expect(blockMenuItem(page, "对齐")).toBeFocused();
+
+  // ArrowRight opens it again; ArrowLeft is the submenu's other way back into the
+  // parent, and it is the row's `aria-expanded` that says which submenu is open.
+  await page.keyboard.press("ArrowRight");
+  await expect(blockAlignItem(page, "左")).toBeFocused();
+  await expect(blockMenuItem(page, "对齐")).toHaveAttribute("aria-expanded", "true");
+  await expect(blockMenuItem(page, "转换为")).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("ArrowLeft");
+  await expect(blockAlignMenu(page)).toHaveCount(0);
+  await expect(blockMenuItem(page, "对齐")).toBeFocused();
+
+  // A second Escape is the root's own close, back to the handle.
+  await page.keyboard.press("Escape");
+  await expect(blockMenu(page)).toHaveCount(0);
+  await expect(blockHandle(page)).toBeFocused();
+
+  // A commit — a row pressed — is the command's: both menus close and the focus
+  // stays in the canvas, where `runCommandOnBlock`'s chain put it.
+  await pressAt(page, blockHandle(page));
+  await pressAt(page, blockMenuItem(page, "对齐"));
+  await pressAt(page, blockAlignItem(page, "居中"));
+  await expect(blockMenu(page)).toHaveCount(0);
+  await expect(blockAlignMenu(page)).toHaveCount(0);
+  await expect(editor(page)).toBeFocused();
+  await expect(bodyParagraph(page)).toHaveCSS("text-align", "center");
 });
 
 test("a bulleted list nests, and a task item can be checked", async ({ page }) => {
@@ -1839,15 +1893,19 @@ test("块手柄 opens 块操作, and each end's row says which end it is", async
     "拷贝文字",
     "清除格式",
     "转换为",
+    "对齐",
   ]);
 
-  // 转换为 is one row that opens the table's conversion list, not the seven block
-  // types laid out under the actions (#235). The row says it has a menu and
-  // whether that menu is open, which is what a screen reader reads before the
-  // press and after it.
+  // 转换为 and 对齐 are the two rows that open a submenu, not the rows themselves:
+  // 转换为 carries the table's conversion list (#235) and 对齐 the alignment values
+  // (#249), each in this card's second column. The row says it has a menu and
+  // whether that menu is open, which is what a screen reader reads before the press
+  // and after it.
   const convert = blockMenuItem(page, "转换为");
   await expect(convert).toHaveAttribute("aria-haspopup", "menu");
   await expect(convert).toHaveAttribute("aria-expanded", "false");
+  await expect(blockMenuItem(page, "对齐")).toHaveAttribute("aria-haspopup", "menu");
+  await expect(blockMenuItem(page, "对齐")).toHaveAttribute("aria-expanded", "false");
 
   // The caret is in the last block, so 下移 is disabled and says which end it is.
   // The sentence is carried on the row for the pointer (`title`) and for a screen
@@ -2316,7 +2374,7 @@ test.describe("the conversion menu at 390px (#235)", () => {
       ...(await blockMenu(page).getByRole("menuitem").all()),
       ...(await blockConvertMenu(page).getByRole("menuitem").all()),
     ];
-    expect(rows, "both menus' rows are drawn while the submenu is open").toHaveLength(19);
+    expect(rows, "both menus' rows are drawn while the submenu is open").toHaveLength(20);
 
     /*
      * Reachable, not all visible at once: the card caps itself to the space the
@@ -3255,7 +3313,8 @@ test.describe("what the handle names inside a table, a code block and a list (#2
     await pressAt(page, blockHandle(page));
 
     // The menu is exactly the six actions and the table's own row: no 转换为 from
-    // the heading under the caret, and neither row the other node types add.
+    // the heading under the caret, no 对齐 (#249 — a table's type does not carry the
+    // alignment attribute), and neither row the other node types add.
     await expect(blockMenu(page).getByRole("menuitem")).toHaveText([
       "上移",
       "下移",
@@ -3266,6 +3325,7 @@ test.describe("what the handle names inside a table, a code block and a list (#2
       "清空表格内容",
     ]);
     await expect(blockMenuItem(page, "下载图片")).toHaveCount(0);
+    await expect(blockMenuItem(page, "对齐")).toHaveCount(0);
     await expect(codeLanguageRow(page)).toHaveCount(0);
     await expect(blockMenuItem(page, "转换为")).toHaveCount(0);
   });
@@ -3309,49 +3369,57 @@ test.describe("highlight and alignment (#230)", () => {
   });
 
   /*
-   * 对齐's one trigger and its three rows (#230), on a paragraph and on every
-   * heading level (#234).
+   * 对齐's three rows (#230), on a paragraph and on every heading level (#234),
+   * reached through the block handle since #249.
    *
-   * The list's own no-`aria-current` assertion is part of the state claim: the
-   * value in force is the one the trigger names and the one row that says it is
-   * current, so a row that merely looks selected cannot pass. The loop over the six
-   * levels is the ticket's "a paragraph and headings 1–6", read off each element's
-   * computed alignment rather than off a class.
+   * The list's own no-`aria-current` assertion is part of the state claim: the value
+   * in force is the one row that says it is current, and the block the handle names
+   * is where it comes from — the caret is in the same block here, which is why a
+   * caret-based reading would pass this half too. The loop over the six levels is the
+   * ticket's "a paragraph and headings 1–6", read off each element's computed
+   * alignment rather than off a class; the 撤销 step is the command's one transaction,
+   * which the toolbar trigger's popover already carried and the move did not change.
    */
   test("对齐 names the value in force, and sets it on a paragraph and on headings 1-6", async ({
     page,
   }) => {
     await open(page);
     await writeInBody(page, "对齐这一段。");
-    await selectBodyText(page);
 
-    const trigger = alignTrigger(page);
     const block = canvas(page)
       .locator("h1, h2, h3, h4, h5, h6, p")
       .filter({ hasText: "对齐这一段。" });
 
+    // The handle names the block holding the caret, so the paragraph is where the
+    // caret is put rather than where a text selection sits: the value 对齐 reads is
+    // the block's own attribute, not the selection's.
     await block.click();
-    await expect(trigger).toHaveAttribute("aria-label", "对齐：左");
+    await openBlockAlignMenu(page);
+    await expect(blockAlignItem(page, "左")).toHaveAttribute("aria-current", "true");
+    await expect(blockAlignItem(page, "居中")).not.toHaveAttribute("aria-current", "true");
+    await expect(blockAlignItem(page, "右")).not.toHaveAttribute("aria-current", "true");
 
-    await pressAt(page, trigger);
-    await expect(alignRow(page, "左")).toHaveAttribute("aria-current", "true");
-    await expect(alignRow(page, "居中")).not.toHaveAttribute("aria-current", "true");
-    await expect(alignRow(page, "右")).not.toHaveAttribute("aria-current", "true");
-
-    await pressAt(page, alignRow(page, "居中"));
-    await expect(trigger).toHaveAttribute("aria-label", "对齐：居中");
+    await pressAt(page, blockAlignItem(page, "居中"));
     await expect(block).toHaveCSS("text-align", "center");
 
-    await pressAt(page, trigger);
-    await expect(alignRow(page, "居中")).toHaveAttribute("aria-current", "true");
-    await pressAt(page, alignRow(page, "右"));
-    await expect(trigger).toHaveAttribute("aria-label", "对齐：右");
+    // One 撤销 puts it back: the row ran `runCommandOnBlock`'s one chain, which is
+    // one transaction, so the menu's row and the toolbar's undo are the same step.
+    await pressAt(page, toolbarControl(page, "撤销"));
+    expect(await block.getAttribute("style")).toBeNull();
+
+    await openBlockAlignMenu(page);
+    await pressAt(page, blockAlignItem(page, "居中"));
+    await expect(block).toHaveCSS("text-align", "center");
+
+    // Reopening names the value in force, and only it.
+    await openBlockAlignMenu(page);
+    await expect(blockAlignItem(page, "居中")).toHaveAttribute("aria-current", "true");
+    await pressAt(page, blockAlignItem(page, "右"));
     await expect(block).toHaveCSS("text-align", "right");
 
     // 左 is the absence of the attribute, not a value the document stores.
-    await pressAt(page, trigger);
-    await pressAt(page, alignRow(page, "左"));
-    await expect(trigger).toHaveAttribute("aria-label", "对齐：左");
+    await openBlockAlignMenu(page);
+    await pressAt(page, blockAlignItem(page, "左"));
     expect(await block.getAttribute("style")).toBeNull();
 
     for (const level of [1, 2, 3, 4, 5, 6] as const) {
@@ -3361,16 +3429,14 @@ test.describe("highlight and alignment (#230)", () => {
       // converting a block copies the attributes it already had, and a heading that
       // arrived centered would make the press a no-op that still passes. Reading the
       // style back as absent is the other half — 左 is the absence of the attribute.
-      await pressAt(page, trigger);
-      await pressAt(page, alignRow(page, "左"));
+      await pressBlockAlignItem(page, "左");
       expect(await block.getAttribute("style"), `heading ${level} starts from 左`).toBeNull();
 
       await pressAt(page, blockTrigger(page));
       await pressAt(page, page.getByRole("menuitem", { name: `标题 ${level}`, exact: true }));
       await expect(block).toHaveJSProperty("tagName", `H${level}`);
 
-      await pressAt(page, trigger);
-      await pressAt(page, alignRow(page, "居中"));
+      await pressBlockAlignItem(page, "居中");
 
       await expect(block).toHaveJSProperty("tagName", `H${level}`);
       await expect(block).toHaveCSS("text-align", "center");
@@ -3455,8 +3521,7 @@ test.describe("highlight and alignment (#230)", () => {
     await pressAt(page, toolbarControl(page, "高亮"));
     await expect(bodyParagraph(page).locator("mark")).toHaveCount(1);
 
-    await pressAt(page, alignTrigger(page));
-    await pressAt(page, alignRow(page, "居中"));
+    await pressBlockAlignItem(page, "居中");
     await expect(bodyParagraph(page)).toHaveCSS("text-align", "center");
 
     const markdown = await readDownload(await downloadFromFileMenu(page, "导出 Markdown"));
@@ -3548,8 +3613,7 @@ test.describe("headings 4-6 (#234)", () => {
         .locator(`h${String(level)}`)
         .filter({ hasText: word });
       await heading.click();
-      await pressAt(page, alignTrigger(page));
-      await pressAt(page, alignRow(page, "居中"));
+      await pressBlockAlignItem(page, "居中");
       await expect(heading).toHaveCSS("text-align", "center");
     }
 

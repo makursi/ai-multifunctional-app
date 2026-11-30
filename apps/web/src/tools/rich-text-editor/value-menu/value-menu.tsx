@@ -10,14 +10,14 @@ import { firstEnabledRow, stepMenuFocus } from "./menu-focus";
 
 /**
  * The "current value" menu: one trigger that names the value in force, and the rows
- * that value can take (#238).
+ * that value can take (#238, #249).
  *
  * 块类型, 对齐 and 块操作's 转换为 were the same surface written three times: a
  * trigger whose accessible name carries the value in force, rows from one filter
- * over the command table, `aria-current` on the row in force, and one rule for where
- * the focus goes when the menu closes. They read different state — the caret's
- * block type, the caret's alignment, the block the handle names — which is why the
- * shape waited for an owner and an API. This module is that decision.
+ * over the command table, `aria-current` on the row in force, and one rule for
+ * where the focus goes when the menu closes. They read different state — the
+ * caret's block type, the block's alignment, the block the handle names — which is
+ * why the shape waited for an owner and an API. This module is that decision.
  *
  * **Owner.** The Tool, not the site: `src/tools/rich-text-editor/value-menu/`. Only
  * this editor has a command table to filter and a value in force to name, so there
@@ -25,41 +25,42 @@ import { firstEnabledRow, stepMenuFocus } from "./menu-focus";
  *
  * **What it owns.**
  *
- * - The trigger, whose accessible name is the label, a full-width colon and the value
- *   in force (`块类型：正文`) — so the value is readable without opening the menu.
+ * - The trigger, whose accessible name is the label, a full-width colon and the
+ *   value in force (`块类型：正文`) — so the value is readable without opening the
+ *   menu. It carries no glyph option: that was 对齐's alone, and #249 deleted it
+ *   with its last consumer rather than keeping an `icon` every other call site
+ *   would pass `undefined` to.
  * - The menu surface: `role="menu"`, named by `label`, rows that are
  *   `role="menuitem"` buttons.
  * - The rows' rendering: the row's glyph, its words, `aria-current="true"` on the
  *   one in force. The look of the row in force is the attribute itself
  *   (`aria-[current=true]:bg-secondary`, the slash menu's row), so a marker and the
  *   attribute cannot disagree about which row is in force. There is no disabled row
- *   here: none of the three surfaces can produce one, and the block menu's own rows —
- *   which can — carry their reasons in `block-handle/` where that plan lives. A
- *   `reason` field every caller passes `null` to was the API this component used to
- *   declare "disabled" with, and it is gone rather than kept for a consumer that does
- *   not exist.
- * - The arrow-key walk: ArrowDown / ArrowUp step through the enabled rows and wrap
- *   at both ends, and the first enabled row takes the focus when the menu appears.
- * - The close rule, which is `rules.md`'s block-menu rule rather than a second
- *   one: **a commit leaves the focus where the command put it, an outside press
- *   leaves it where the visitor put it, and Escape returns it to the trigger.**
+ *   here: none of the surfaces can produce one, and the block menu's own rows —
+ *   which can — carry their reasons in `block-handle/` where that plan lives.
+ * - The arrow-key walk: ArrowDown / ArrowUp step through the rows and wrap at both
+ *   ends, and the first row takes the focus when the menu appears.
+ * - The close rule, which is `rules.md`'s block-menu rule rather than a second one:
+ *   **a commit leaves the focus where the command put it, an outside press leaves it
+ *   where the visitor put it, and Escape returns it to the trigger.**
  *
  * **What the consumer supplies.** The label prefix, the value in force as a string,
  * the rows, and what to do on a select. Nothing about commands, alignment or the
  * block handle crosses this boundary: the component never reads the command table.
- * Each surface still builds its rows from its own filter — `commandsInGroup("block")`,
- * `commandsInGroup("align")`, `conversionCommands()` — because a list here would be
- * the second copy of the table this Tool exists without.
+ * Each surface still builds its rows from its own filter — `commandsInGroup("block")`
+ * or `core/block.ts`'s `blockAlignRows` — because a list here would be the second
+ * copy of the table this Tool exists without.
  *
- * **The two homes.** A value menu is either a popover its trigger opens (`ValueMenu`,
- * which is 块类型 and 对齐) or a list drawn beside its trigger inside another menu
- * (`ValueMenuList`, which is 转换为). A submenu's trigger is a row of 块操作 and its
- * list is a column of 块操作's own card, so the parent owns the placement and the
- * layer while this module owns the list and its keys. `ValueMenu` is that same list
- * in a popover, so both homes share one row renderer, one walk and one close rule;
- * the submenu's extra key — ArrowLeft, the one way back into its parent — is the
- * only thing `ValueMenu` does not have, because a popover has no parent menu to
- * return to.
+ * **The two homes, and why the trigger's is on borrowed time.** A value menu is
+ * either a popover its trigger opens (`ValueMenu`) or a list drawn beside its
+ * trigger inside another menu (`ValueMenuList`). Since #249 the popover half has one
+ * reader left — 块类型, whose trigger leaves the row in #251 — while 对齐 and 转换为
+ * are both *submenus*: a row of 块操作 opens them, and the parent owns the placement
+ * and the layer while this module owns the list and its keys. `ValueMenu` is that
+ * same list in a popover, so the homes share one row renderer, one walk and one
+ * close rule; the submenu's extra key — ArrowLeft, the one way back into its parent
+ * — is the only thing `ValueMenu` does not have, because a popover has no parent
+ * menu to return to.
  */
 
 /**
@@ -80,8 +81,6 @@ export interface ValueMenuRow<Id extends string = string> {
 }
 
 export interface ValueMenuProps<Id extends string = string> {
-  /** The value's glyph, for a trigger that draws one instead of the value's words. */
-  readonly icon?: string;
   /** The menu's name, and the prefix of the trigger's: `块类型：正文`. */
   readonly label: string;
   readonly onSelect: (id: Id) => void;
@@ -91,7 +90,7 @@ export interface ValueMenuProps<Id extends string = string> {
 }
 
 export interface ValueMenuListProps<Id extends string = string> {
-  /** The menu's name; `转换为` is the one a submenu carries. */
+  /** The menu's name; `转换为` and `对齐` are the ones a submenu carries. */
   readonly label: string;
   /**
    * A submenu's one extra key: ArrowLeft closes this list into the menu that opened
@@ -103,13 +102,7 @@ export interface ValueMenuListProps<Id extends string = string> {
 }
 
 /** The row in force is the one the trigger names; the trigger says so in its name. */
-export function ValueMenu<Id extends string>({
-  icon,
-  label,
-  onSelect,
-  rows,
-  value,
-}: ValueMenuProps<Id>) {
+export function ValueMenu<Id extends string>({ label, onSelect, rows, value }: ValueMenuProps<Id>) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement | null>(null);
   /*
@@ -136,7 +129,7 @@ export function ValueMenu<Id extends string>({
          * own box with `.touch-target` on the button itself rather than on a
          * wrapper. `aria-haspopup` is overridden from Radix's default because what
          * this opens is a menu, not a dialog, and the value in force is in the
-         * accessible name rather than in the visible glyph.
+         * accessible name rather than in a visible glyph.
          */}
         <Button
           aria-haspopup="menu"
@@ -145,24 +138,20 @@ export function ValueMenu<Id extends string>({
           ref={trigger}
           variant="ghost"
         >
-          {icon === undefined ? (
-            <span>{value}</span>
-          ) : (
-            <span aria-hidden className={`icon ${icon}`} />
-          )}
+          <span>{value}</span>
           <span aria-hidden className="icon icon-[ph--caret-down-bold] text-[12px]" />
         </Button>
       </PopoverTrigger>
       <PopoverContent
         align="start"
         /*
-         * The two popovers are three and seven 44px rows, so they fit the viewport at
-         * every width this page is measured at and have nothing to scroll. A `max-h`
-         * with `overflow-y: auto` here would be a scrollbar for content that cannot
-         * scroll — speculative, so it is not here. The one surface that can need the
-         * scroll is 块操作's card: 转换为 adds twelve rows to its eight, and that
-         * card's own content is what scrolls inside the available height
-         * (`block-handle/block-handle.tsx`, the root popover).
+         * 块类型 is seven 44px rows, so it fits the viewport at every width this page
+         * is measured at and has nothing to scroll. A `max-h` with `overflow-y: auto`
+         * here would be a scrollbar for content that cannot scroll — speculative, so
+         * it is not here. The one surface that can need the scroll is 块操作's card:
+         * 转换为 adds twelve rows to its eight, and that card's own content is what
+         * scrolls inside the available height (`block-handle/block-handle.tsx`, the
+         * root popover).
          */
         className="w-44 p-1"
         collisionPadding={8}
@@ -194,9 +183,9 @@ export function ValueMenu<Id extends string>({
  * The menu list itself: the rows, their current value, and the arrow-key walk.
  *
  * It is the whole of a value menu except the trigger, which is why `ValueMenu` is a
- * thin popover around it and why 转换为 can draw it inside 块操作's own card: one
- * renderer for the rows, so the three surfaces cannot drift apart about what a row
- * looks like or what the arrows do.
+ * thin popover around it and why 转换为 and 对齐 can draw it inside 块操作's own
+ * card (#249): one renderer for the rows, so the surfaces cannot drift apart about
+ * what a row looks like or what the arrows do.
  */
 export function ValueMenuList<Id extends string>({
   label,
@@ -209,8 +198,8 @@ export function ValueMenuList<Id extends string>({
   /*
    * The row is what a keyboard acts on, so the row takes the focus when the menu
    * appears rather than the container. Mounting is the same event in both homes —
-   * the popover's content and the submenu's column exist only while the menu is
-   * open — which is what lets one effect serve both.
+   * the popover's content and a submenu's column exist only while the menu is open —
+   * which is what lets one effect serve both.
    */
   useEffect(() => {
     if (menu.current !== null) firstEnabledRow(menu.current);

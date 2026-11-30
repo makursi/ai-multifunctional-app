@@ -21,9 +21,12 @@ here re-runs it.
 - [ ] **▣** Each of 加粗, 斜体, 下划线, 删除线, 行内代码 and 高亮 toggles on and off
       when pressed at its coordinates, and its button's `aria-pressed` follows; 高亮
       is pressed from both toolbars and a reload keeps the `<mark>`.
-- [ ] **▣** 对齐's trigger names the value in force, its three rows carry
-      `aria-current`, and each value sets the paragraph's or the heading's alignment;
-      左 leaves no style, and headings 1–6 take the attribute too.
+- [ ] **▣** 对齐 is the second submenu of 块操作 since #249: opening it from 块操作's
+      对齐 row marks the value the named block carries with `aria-current` on that row
+      and only it, each value sets the paragraph's or the heading's alignment, 左
+      leaves no style, one 撤销 takes the alignment back without the words, Escape and
+      ArrowLeft close it into 对齐 and leave 块操作 open, and headings 1–6 take the
+      attribute too.
 - [ ] **▣** A heading typed as `####` is named 标题 4 by the 块类型 trigger, and the
       row carrying `aria-current` is that level's.
 - [ ] **▣** An aligned H4, H5 and H6 export as `<h4 style="text-align: center">` (and
@@ -229,16 +232,16 @@ here re-runs it.
 - [ ] Both colour schemes: the highlight fill is visibly a tint rather than a second
       page — on the canvas and in the exported HTML file — and the ink on it reads as
       body text. The measured pair is `highlight` / `highlightInk` in `src/lib/tokens.ts`.
-- [ ] The 对齐 popover in both schemes: the trigger's icon, the three rows, the
-      `aria-current` row's treatment and the card's hairline read as one surface, and
-      the trigger is the same height as 块类型 beside it. The two popovers are also one
-      width, every row of the three value menus carries its own glyph, and no label is
-      cut with an ellipsis at the narrowest window — the numbers are
-      `value-menu-width`'s, the look is a person's.
-- [ ] The 块类型 and 对齐 popovers in both schemes at 360px: their rows are not
-      squeezed, no scrollbar appears inside a three- or seven-row menu, and opening
-      转换为 beside 块操作 at that width still shows both columns without the card
-      running off the viewport (its own scroll, not a page scroll).
+- [ ] 对齐's submenu in both schemes: 块操作's 对齐 row, the three rows with their own
+      glyphs, the `aria-current` row's treatment and the card's hairline read as one
+      surface, and the column is the same box 转换为's rows are drawn in beside 块操作.
+      Every row of 块类型 fills its menu and no label is cut with an ellipsis at the
+      narrowest window — that is `value-menu-width`'s number after #249 — and the two
+      submenus' columns and their 44px rows are `block-submenus`'.
+- [ ] The 块类型 popover and both submenus in both schemes at 360px: their rows are not
+      squeezed, no scrollbar appears inside 块类型's seven-row menu, and opening
+      转换为 or 对齐 beside 块操作 at that width still shows both columns without the
+      card running off the viewport (its own scroll, not a page scroll).
 - [ ] The import confirmation in both schemes: the overlay dims the page rather than
       washing it out, the title and the description read as one question, focus lands
       on 取消, Escape cancels, Tab reaches both buttons, and both are 44px tall.
@@ -273,10 +276,12 @@ here re-runs it.
       whether the slash menu and the floating row are announced by their names, with
       the slash menu's fifteen rows reading as two groups, 转换为 and 插入.
 - [ ] A screen reader announces 块手柄 and 在上方插入 as menu buttons (`aria-haspopup`),
-      the handle's menu as 块操作, each row as a menu item, 转换为 as a menu item that
-      opens a menu, the second menu as 转换为 with its twelve rows, and the disabled
-      上移 / 下移 / 拷贝文字 rows with the sentence that says why; Escape in the
-      submenu returns the reader to 转换为 before it closes 块操作, and 在上方插入's
+      the handle's menu as 块操作, each row as a menu item, 转换为 and 对齐 as two menu
+      items that open a menu, the second menus as 转换为 with its twelve rows and 对齐
+      with its three (the block's own value marked `aria-current`), and the disabled
+      上移 / 下移 / 拷贝文字 rows with the sentence that says why; Escape in either
+      submenu returns the reader to the row that opened it before it closes 块操作, and
+      在上方插入's
       menu is announced as 插入内容 with the same fifteen rows, in the same 转换为
       and 插入 groups, as `/`. On a code
       block the 代码语言 row is announced with the language in force (代码语言：无
