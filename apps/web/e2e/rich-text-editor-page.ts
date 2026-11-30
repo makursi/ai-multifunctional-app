@@ -158,14 +158,14 @@ export async function pressAt(page: Page, control: Locator): Promise<void> {
 /**
  * A toolbar control by the name a screen reader reads on it.
  *
- * It is scoped to the pinned toolbar's region because there are two toolbars on this
- * page: the one above the canvas and the one that follows a selection, which offers
- * the same six marks and the link. A document-wide query would find both names and
- * fail on the ambiguity rather than on the control.
+ * It is scoped to the row region because the page has two toolbars: the one above
+ * the canvas, now named 编辑器工具栏 (#251), and the one that follows a selection,
+ * which still offers the six marks and the link. A document-wide query would find
+ * both mark names and fail on the ambiguity rather than on the control.
  */
 export function toolbarControl(page: Page, name: string): Locator {
   return page
-    .getByRole("toolbar", { name: "格式工具栏" })
+    .getByRole("toolbar", { name: "编辑器工具栏" })
     .getByRole("button", { name, exact: true });
 }
 
@@ -206,9 +206,24 @@ export function slashMenuGroup(page: Page, name: string): Locator {
   return slashMenu(page).getByRole("group", { name, exact: true });
 }
 
-/** The block menu's trigger, whose name carries the block at the cursor. */
-export function blockTrigger(page: Page): Locator {
-  return page.getByRole("button", { name: /^块类型：/ });
+/**
+ * Apply one row of the slash menu through the page's own gesture.
+ *
+ * #251 moved the row's lists, 引用, 代码块 and 分隔线 into this menu, so this is the
+ * path that re-asserts them: the trigger is typed where a writer types it, the
+ * label filters the menu to the one row, and the row is *pressed at its
+ * coordinates* rather than applied with Enter — a row behind a menu is still a
+ * control a pointer has to reach, and the buttons the row lost were proved that
+ * way. The plugin removes the typed `/query` as it applies the command.
+ */
+export async function applySlashCommand(page: Page, label: string): Promise<void> {
+  await page.keyboard.type("/");
+  await expect(slashMenu(page)).toBeVisible();
+  await page.keyboard.type(label);
+  await expect(slashMenuItems(page)).toHaveCount(1);
+  await expect(slashItem(page, label)).toBeVisible();
+  await pressAt(page, slashItem(page, label));
+  await expect(slashMenu(page)).toBeHidden();
 }
 
 /**
@@ -786,6 +801,34 @@ export function replacementPng(name = "替换.png"): ImageFile {
  */
 export function blockHandle(page: Page): Locator {
   return page.getByRole("button", { name: "块手柄", exact: true });
+}
+
+/**
+ * Wait until 块手柄 is drawn beside the block that holds the caret.
+ *
+ * Until #251 this wait read the row's 块类型 trigger: moving the caret into another
+ * block changed that trigger's accessible name, which meant the editor's
+ * transaction had committed and the handle's own render — and with it the fixed
+ * position a coordinate press needs — had followed. The trigger left the row with
+ * the rest of its formatting commands, so the state is now read where it lives:
+ * the handle's top edge is placed on the top edge of the block it names
+ * (`core/block.ts`'s `placeBlockHandle`), and the rail is only clamped at the
+ * viewport's edges, which these cases stay away from. It is a wait for the state
+ * that receives the next press, not a geometry claim.
+ */
+export async function waitForHandleToNameCaret(page: Page): Promise<void> {
+  await expect
+    .poll(async () => {
+      const caret = await caretBlock(page);
+      if (caret === null) return false;
+
+      const block = await documentBlocks(page).nth(caret.index).boundingBox();
+      const handle = await blockHandle(page).boundingBox();
+      if (block === null || handle === null) return false;
+
+      return Math.abs(handle.y - block.y) <= 1;
+    })
+    .toBe(true);
 }
 
 /** The 块操作 menu, by the name its region carries. */

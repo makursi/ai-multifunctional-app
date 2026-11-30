@@ -5,9 +5,8 @@ import { Fragment, useId } from "react";
 
 import { Button } from "@/components/ui/button";
 
-import { CommandToggle } from "../command-toggle/command-toggle";
 import type { ImageRefusal } from "../core/admission";
-import { commandById, commandsInGroup, type CommandId, type CommandSpec } from "../core/commands";
+import { commandsInGroup, type CommandSpec } from "../core/commands";
 import { HISTORY_DISABLED_REASON, SAVE_RETRY_LABEL, SAVE_STATUS_TEXT } from "../core/copy";
 import type { ImageDestination } from "../core/image";
 import type { SaveStatus } from "../core/save";
@@ -15,45 +14,51 @@ import { runCommand } from "../editor/execute";
 import { FileMenu } from "../file-menu/file-menu";
 import { useEditorCommandState } from "../hooks/use-editor-command-state/use-editor-command-state";
 import { ImageInsert, type ImageOpenRequest } from "../image-insert/image-insert";
-import { LinkControl } from "../link-control/link-control";
 import { TableControl } from "../table-control/table-control";
-import { ValueMenu } from "../value-menu/value-menu";
 
 /**
- * The toolbar above the canvas: every command the table names, grouped the way
- * the table groups them, and the save status at the right end beside the file
- * menu.
+ * The row above the canvas: 撤销, 重做 and 插入图片 in the middle, the save status and
+ * the 文件 menu at the right end — and 表格, but only while the caret is inside a
+ * table (#250, #251).
  *
- * It is the table's renderer, not a second list. The groups come from
- * `commandsInGroup` in table order, so a command added to the core appears here
- * without an edit. What each command does is `runCommand` (`editor/execute.ts`),
- * which the slash menu, the selection toolbar and the block menu's block-type
- * rows run too: one table, one executor, four surfaces. The file menu's four
- * actions are the exception, and they say why in `file-menu/file-menu.tsx`: they
- * are file I/O around the document rather than editor commands, so they have no
- * row in the table and no executor.
+ * It is no longer the command table's renderer. Since #251 nothing at rest needs a
+ * menu, so the six inline marks, the three lists, the 块类型 trigger, 链接, 引用,
+ * 代码块 and 分隔线 left this row for the surfaces that already own them: the slash
+ * menu (headings, lists, 引用, 代码块, 分隔线), the toolbar that follows a selection
+ * (the six marks and the link), and the block handle (block types and alignment,
+ * through 转换为 and 对齐). The three things left here are the ones a writer reaches
+ * mid-sentence without selecting anything: the recovery the keyboard cannot always
+ * give a phone, the picture insert, and the two page-level states — whether the draft
+ * is safe and the file menu. A command added to the table therefore does not appear
+ * here; its home is decided by what it acts on, not by the table's `group` axis.
  *
- * The state at the cursor comes from `useEditorCommandState`, so a mark that is on
- * says so and the block menu names the block the caret is in, without this component
- * keeping a copy of the document. Alignment is deliberately not among the states
- * read here (#249): its entrance moved to the block handle, which reads the alignment
- * of the block it names rather than the caret's, so the row above the canvas keeps no
- * second answer to the same question. 表格 is the one command whose control is
- * conditional (#250): it is drawn only while `inTable` says the caret is inside a
- * table, because its one state is the contextual menu — the grid picker that made it
- * a two-state control was deleted with the size choice it offered.
+ * The middle region is a plain flex row, not a scroll container. Its own vertical
+ * padding is load-bearing: the row's 60px is 44px of controls plus 3px above and
+ * below here, 4px above and below on the outer card, and the card's two 1px
+ * hairlines — the same 60 the pre-hydration placeholder commits to
+ * (`RichTextEditor.tsx`). Drop the padding and the row silently becomes 54px, so the
+ * placeholder would promise a height the row no longer has and the canvas would
+ * move on the first paint. A row too wide for its column is not this region's
+ * problem either: it widens the page, which the hit-area Instrument's
+ * `horizontal-overflow` claim already reads.
+ *
+ * 表格 is the one conditional control (#250): it is drawn only while `inTable` says
+ * the caret is inside a table, because its one state is the contextual menu. It sits
+ * inside the flexing middle, so its appearance never moves the save status or 文件.
  *
  * The save status beside the file menu is the draft's own state (#209); its
- * sentences come from the Tool's pure copy layer, and the retry control exists
- * only while a write is refused. 清空 goes through the same draft store: the
- * writing surface empties the canvas and removes the record in one action, so a
- * cleared document is not saved back as an empty one.
+ * sentences come from the Tool's pure copy layer, and the retry control exists only
+ * while a write is refused. 清空 goes through the same draft store: the writing
+ * surface empties the canvas and removes the record in one action, so a cleared
+ * document is not saved back as an empty one.
+ *
+ * The region's name is 编辑器工具栏 rather than 格式工具栏: a row with no formatting
+ * command left in it cannot go on being called a format toolbar, and the name is
+ * what a screen reader reads for the region it is in. `role="toolbar"` stays.
  */
 
 export interface EditorToolbarProps {
   readonly editor: Editor;
-  /** Bumped when `Mod-K` asks for the link action (#207). */
-  readonly linkRequest: number;
   readonly saveStatus: SaveStatus;
   /** 重试, shown only in the failure state. */
   readonly onRetry: () => void;
@@ -76,21 +81,6 @@ export interface EditorToolbarProps {
   readonly onImportRefusal: (refusal: ImageRefusal | null) => void;
 }
 
-/** Commands that read as on/off at the cursor; the rest are one-shot actions. */
-const TOGGLE_COMMANDS: ReadonlySet<CommandId> = new Set([
-  "bold",
-  "italic",
-  "underline",
-  "strike",
-  "code",
-  "highlight",
-  "bullet-list",
-  "ordered-list",
-  "task-list",
-  "blockquote",
-  "code-block",
-]);
-
 /** A hairline between two groups of controls. */
 function Separator() {
   return <span aria-hidden className="h-6 w-px shrink-0 bg-border" />;
@@ -98,7 +88,6 @@ function Separator() {
 
 export function EditorToolbar({
   editor,
-  linkRequest,
   saveStatus,
   onRetry,
   onClear,
@@ -113,52 +102,24 @@ export function EditorToolbar({
     runCommand(editor, command.id);
   };
 
-  const blockLabel = commandById(state.block).label;
-
-  const toggle = (command: CommandSpec) => (
-    <CommandToggle
-      command={command}
-      key={command.id}
-      onPressed={() => run(command)}
-      pressed={state.pressed[command.id]}
-    />
-  );
-
-  const action = (command: CommandSpec) => (
-    <Button
-      aria-label={command.label}
-      className="touch-target size-11"
-      key={command.id}
-      onClick={() => run(command)}
-      size="icon"
-      variant="ghost"
-    >
-      <span aria-hidden className={`icon ${command.icon}`} />
-    </Button>
-  );
-
   return (
     /*
-     * The row is the content column's width, not the canvas's 720px: sixteen
-     * controls at the 44px floor do not fit a reading measure, and the toolbar
-     * is page chrome above the measure rather than part of it. The middle groups
-     * scroll as one region and the file menu is a sibling outside that region,
-     * which is what keeps the right end still at 390px.
+     * The row is the content column's width, not the canvas's 720px: it is page
+     * chrome above the measure rather than part of it, so it may be wider than the
+     * words. `data-slot` is the fingerprint's anchor for the region, and the card
+     * keeps its own box, so a move of the row still reads as a move of the row.
      */
     <div
-      aria-label="格式工具栏"
+      aria-label="编辑器工具栏"
       className="flex items-center gap-2 rounded-lg border border-border bg-background p-1"
       data-slot="rich-text-toolbar"
       role="toolbar"
     >
-      <div
-        className="flex min-w-0 flex-1 [scrollbar-width:thin] items-center gap-2.5 overflow-x-auto px-1 py-1 [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border"
-        data-slot="rich-text-toolbar-scroll"
-      >
+      <div className="flex min-w-0 flex-1 items-center gap-2.5 px-1 py-[3px]">
         {commandsInGroup("history").map((command) => {
           /*
-           * 撤销 and 重做 are the only controls in this toolbar that are disabled
-           * at rest, and a greyed control with no reason is a dead end
+           * 撤销 and 重做 are the only controls in this row that are disabled at
+           * rest, and a greyed control with no reason is a dead end
            * (`apps/web/docs/design/components.md`). The sentence follows the
            * state, comes from the pure copy layer, and reaches both channels a
            * disabled button has: `title` for the pointer, an associated
@@ -178,7 +139,7 @@ export function EditorToolbar({
               <Button
                 aria-describedby={describedBy}
                 aria-label={command.label}
-                className="touch-target size-11"
+                className="touch-target size-11 shrink-0"
                 disabled={disabled}
                 onClick={() => run(command)}
                 size="icon"
@@ -199,81 +160,24 @@ export function EditorToolbar({
         <Separator />
 
         {/*
-         * 块类型 is the toolbar's first "current value" trigger (#238). The shape is
-         * `value-menu/value-menu.tsx`, so this is only what the block group supplies
-         * to it: the command table's seven rows (正文 and 标题 1–6), `state.block` as
-         * the value in force, and `runCommand` as the select. The trigger's name is
-         * `块类型：<当前块>` and the row in force carries `aria-current`, so the
-         * state is readable without opening the menu.
+         * 插入图片 is the row's one insert action. The command table's `insert`
+         * group still names it (and 链接, 引用, 代码块, 分隔线 and 表格 beside it),
+         * but only 表格 has a second home in this row: the other rows left for the
+         * slash menu and the floating toolbar in #251. 表格 is drawn from
+         * `state.inTable` rather than from the group, because its presence is the
+         * selection's answer.
          */}
-        <ValueMenu
-          label="块类型"
-          onSelect={(id) => runCommand(editor, id)}
-          rows={commandsInGroup("block").map((command) => ({
-            active: state.block === command.id,
-            icon: command.icon,
-            id: command.id,
-            label: command.label,
-          }))}
-          value={blockLabel}
-        />
+        <ImageInsert onFile={onInsertImage} openRequest={imageRequest} />
 
-        <Separator />
-
-        {commandsInGroup("mark").map(toggle)}
-
-        <Separator />
-
-        {commandsInGroup("list").map(toggle)}
-
-        <Separator />
-
-        {commandsInGroup("insert").map((command) =>
-          command.id === "link" ? (
-            <LinkControl
-              editor={editor}
-              key={command.id}
-              openRequest={linkRequest}
-              pressed={state.pressed.link ?? false}
-            />
-          ) : command.id === "image" ? (
-            /*
-             * 图片 is interface-shaped like the link: it has a row in the table and
-             * no chain in the executor map, because what it opens is a file input.
-             * This is that input, and the row renders as the button beside it. The
-             * slash menu applies the same row and reaches this input through
-             * `imageRequest`.
-             */
-            <ImageInsert key={command.id} onFile={onInsertImage} openRequest={imageRequest} />
-          ) : command.id === "table" ? (
-            /*
-             * 表格 is the other interface command, and since #250 it has one state:
-             * it exists only while the caret is inside a table, and then it opens the
-             * contextual menu. Outside a table there is no control at all — a
-             * disabled one with no reason is the dead end this Tool has a rule
-             * against, and 重试 is the precedent for a control that exists in one
-             * state. `state.inTable` is the selection's own answer, so the control
-             * cannot disagree with the caret, and it sits in the flexing middle
-             * region, so its appearance never moves the save status or 文件.
-             */
-            state.inTable ? (
-              <TableControl editor={editor} key={command.id} />
-            ) : null
-          ) : TOGGLE_COMMANDS.has(command.id) ? (
-            toggle(command)
-          ) : (
-            action(command)
-          ),
-        )}
+        {state.inTable ? <TableControl editor={editor} /> : null}
       </div>
 
       <div className="flex shrink-0 items-center gap-2 border-l border-border pl-2.5">
         {/*
          * The save status is page chrome beside the file menu, not a control in
-         * the scrolling groups: it must stay readable while the middle scrolls,
-         * and it is the one thing on this row that changes without the visitor
-         * pressing anything. `<output>` carries the implicit `role="status"` a
-         * screen reader announces politely for each sentence; the region's
+         * the middle: it is the one thing on this row that changes without the
+         * visitor pressing anything. `<output>` carries the implicit `role="status"`
+         * a screen reader announces politely for each sentence; the region's
          * `data-slot` is what the fingerprint anchors. The minimum width stops
          * 未保存 and 保存中 from shifting the file menu on every keystroke, while
          * the failure sentence is allowed to be its own width because it is both

@@ -15,6 +15,13 @@ import { LinkControl } from "../link-control/link-control";
 /**
  * The toolbar that follows a selection: the inline marks and the link action.
  *
+ * Since #251 this row is where the link action's keyboard request lands: the pinned
+ * row no longer carries a link control, so `Mod-K` — which the editor's own keydown
+ * handler turns into a counter, because the address field is React's — is handed to
+ * the same `LinkControl` this row draws. A request made while no selection exists
+ * therefore has no surface to open into, which is honest: the link action needs
+ * selected text, and this row exists exactly when there is some.
+ *
  * It is placed from the selection's own rectangle, above it and `GAP` away, so it is
  * near the words and never on them; a selection near the top of the viewport flips
  * the row below itself rather than off the page, and a selection near either side is
@@ -61,7 +68,14 @@ function selectionBox(editor: Editor, from: number, to: number): Box {
   };
 }
 
-export function SelectionToolbar({ editor }: { editor: Editor }) {
+export function SelectionToolbar({
+  editor,
+  linkRequest,
+}: {
+  editor: Editor;
+  /** Bumped by `Mod-K`, which the writing surface owns (#207, moved here by #251). */
+  linkRequest: number;
+}) {
   const state = useEditorCommandState(editor);
   const selection = useEditorState({
     editor,
@@ -143,7 +157,11 @@ export function SelectionToolbar({ editor }: { editor: Editor }) {
 
       <span aria-hidden className="h-6 w-px shrink-0 bg-border" />
 
-      <LinkControl editor={editor} pressed={state.pressed.link ?? false} />
+      <LinkControl
+        editor={editor}
+        openRequest={linkRequest}
+        pressed={state.pressed.link ?? false}
+      />
     </div>
   );
 }

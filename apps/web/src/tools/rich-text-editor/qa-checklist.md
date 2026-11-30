@@ -19,27 +19,30 @@ here re-runs it.
 - [ ] **▣** Typing the title replaces the title's placeholder, and both placeholders
       are gone once both blocks have text.
 - [ ] **▣** Each of 加粗, 斜体, 下划线, 删除线, 行内代码 and 高亮 toggles on and off
-      when pressed at its coordinates, and its button's `aria-pressed` follows; 高亮
-      is pressed from both toolbars and a reload keeps the `<mark>`.
+      when pressed at its coordinates in the selection toolbar, and its button's
+      `aria-pressed` follows; 高亮's case does the same and a reload keeps the `<mark>`.
+      (Since #251 this row is the marks' only resting surface: the row above the canvas
+      no longer renders them.)
 - [ ] **▣** 对齐 is the second submenu of 块操作 since #249: opening it from 块操作's
       对齐 row marks the value the named block carries with `aria-current` on that row
       and only it, each value sets the paragraph's or the heading's alignment, 左
       leaves no style, one 撤销 takes the alignment back without the words, Escape and
       ArrowLeft close it into 对齐 and leave 块操作 open, and headings 1–6 take the
       attribute too.
-- [ ] **▣** A heading typed as `####` is named 标题 4 by the 块类型 trigger, and the
-      row carrying `aria-current` is that level's.
+- [ ] **▣** A heading typed as `####` is named 标题 4 by the 转换为 submenu's
+      `aria-current` (#251 retired the 块类型 trigger), and the row carrying it is that
+      level's.
 - [ ] **▣** An aligned H4, H5 and H6 export as `<h4 style="text-align: center">` (and
       so on for 5 and 6), the Markdown file keeps the level's markers and drops the
       layout, and importing that HTML file back draws the alignment at every level.
 - [ ] **▣** Alignment is offered by neither the slash menu (fifteen rows) nor
-      the 块类型 popover (seven rows).
+      转换为 (twelve rows).
 - [ ] **▣** The Markdown export writes `<mark>` and drops the alignment; the HTML
       export writes `<mark>`, the stylesheet's `mark` rule and
       `style="text-align: center"`, and importing that file back draws both.
-- [ ] **▣** The block menu names 正文 / 标题 1 / 标题 2 / 标题 3 / 标题 4 / 标题 5 /
-      标题 6 as the caret moves, and each level turns the paragraph into that heading
-      and back.
+- [ ] **▣** The block menu's 转换为 names 正文 / 标题 1 / 标题 2 / 标题 3 / 标题 4 /
+      标题 5 / 标题 6 as the block the handle points at changes, and each row turns
+      the paragraph into that heading and back.
 - [ ] **▣** 项目符号列表 nests a second item with Tab, and 任务列表's checkbox checks
       the item.
 - [ ] **▣** 引用, 代码块 and 分隔线 insert their block; 清空 empties the document.
@@ -214,9 +217,11 @@ here re-runs it.
       title and the body untouched, and 替换 replaces them.
 - [ ] **▣** Pasted HTML is sanitised by the editor's own paste path: a pasted
       `<script>` does not run or reach the document, while its words and marks do.
-- [ ] **▣** At 390px the file menu still opens and every row in it is there. The
-      toolbar's scrolling and pinned end, and the page's horizontal overflow, are the
-      hit-area instrument's claims.
+- [ ] **▣** At 390px the file menu still opens and every row in it is there. The row
+      fits its column without sideways scrolling (#251 retired the middle scroll
+      region), the page's horizontal overflow is the hit-area instrument's
+      `horizontal-overflow` claim, and the row's measured width is recorded in
+      `rules.md`.
 - [ ] **▣** The homepage card links to `/tools/rich-text-editor`, and the sitemap
       lists the route.
 - [ ] **▣** The page makes no request off this origin while typing, formatting,
@@ -237,11 +242,8 @@ here re-runs it.
 - [ ] 对齐's submenu in both schemes: 块操作's 对齐 row, the three rows with their own
       glyphs, the `aria-current` row's treatment and the card's hairline read as one
       surface, and the column is the same box 转换为's rows are drawn in beside 块操作.
-      Every row of 块类型 fills its menu and no label is cut with an ellipsis at the
-      narrowest window — that is `value-menu-width`'s number after #249 — and the two
-      submenus' columns and their 44px rows are `block-submenus`'.
-- [ ] The 块类型 popover and both submenus in both schemes at 360px: their rows are not
-      squeezed, no scrollbar appears inside 块类型's seven-row menu, and opening
+      The two submenus' columns and their 44px rows are `block-submenus`'.
+- [ ] Both submenus in both schemes at 360px: their rows are not squeezed, and opening
       转换为 or 对齐 beside 块操作 at that width still shows both columns without the
       card running off the viewport (its own scroll, not a page scroll).
 - [ ] The import confirmation in both schemes: the overlay dims the page rather than
@@ -271,9 +273,10 @@ here re-runs it.
       committed character takes the body placeholder away, and composing after a `/`
       filters the slash menu rather than applying a command mid-composition. The
       gate types characters, not composition events.
-- [ ] A screen reader announces the editing surface as 文档内容, the toolbar as
-      格式工具栏, each icon control by its name, the pressed state of a mark, and the
-      block-type trigger as 块类型：<当前块>; whether it also reads the placeholders (they are
+- [ ] A screen reader announces the editing surface as 文档内容, the row above the
+      canvas as 编辑器工具栏, each control by its name (撤销, 重做, 插入图片, 文件, and
+      表格 only inside a table), and the pressed state of a mark in the floating row;
+      whether it also reads the placeholders (they are
       CSS `::before` content, which screen readers are not obliged to announce); and
       whether the slash menu and the floating row are announced by their names, with
       the slash menu's fifteen rows reading as two groups, 转换为 and 插入.
@@ -319,15 +322,15 @@ here re-runs it.
 - [ ] The 代码语言 form in both colour schemes: the row that names the value, its
       label, the prefilled input and 应用 read as one surface with the 块操作 card,
       and 代码语言：无 reads as a value rather than as a missing control.
-- [ ] Tab reaches the toolbar controls in order, Enter or Space presses a toggle,
-      the block menu and the file menu open and close with the keyboard, and Escape
-      closes the link popover.
+- [ ] Tab reaches the row's controls in order, the file menu opens and closes with the
+      keyboard, and the block menu and its submenus work from the keyboard.
 - [ ] Tab reaches the editing surface, the canvas's hairline becomes ink while it
       holds the focus (not the browser's blue ring), the caret is visible, and the
       line is back to the hairline after the focus leaves.
 - [ ] At 360, 375, 390, 768 and 1024 px the canvas keeps its reading measure; the
-      instrument prints the toolbar's scrolling, its pinned right end, the page's
-      overflow and every control's hit area, and a person reads those numbers.
+      instrument prints the row's fit (the page's horizontal overflow), the slash
+      menu's fifteen rows, the file menu's rows and every control's hit area, and a
+      person reads those numbers.
 - [ ] At 390px the failure sentence and 重试 together still leave the file menu on
       screen and the page without horizontal overflow: that is the widest the right
       end ever gets.
@@ -361,8 +364,6 @@ here re-runs it.
 - [ ] A long title is cut at 40 characters in the filename, and an empty one falls back
       to 文档. The file menu's four rows, their names and their 44px are the hit-area
       instrument's `hit-areas` reading, which opens the menu itself and prints every
-      row, and that the menu's right edge stays inside the viewport is
-      `toolbar-scroll-end`; a person reads those numbers rather than opening the menu
-      to measure it.
+      row; a person reads those numbers rather than opening the menu to measure it.
 - [ ] A long code line scrolls inside its block instead of widening the canvas, and
       a checked task item's line-through and dimmed text are legible in both schemes.

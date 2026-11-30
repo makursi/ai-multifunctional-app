@@ -303,14 +303,16 @@ export const COMMANDS: readonly CommandSpec[] = [
   /*
    * Alignment (#230): a group of three rows whose `block` is `textBlock`, a
    * construct the slash menu's set deliberately does not contain. The menu offers
-   * commands that produce a block; alignment changes one that already exists, so
-   * it must not appear there — nor in the 块类型 popover, which reads the same
-   * predicate. The three rows are one popover in the toolbar, not three controls:
+   * commands that produce a block; alignment changes one that already exists, so it
+   * must not appear there, and it is refused by 转换为's predicate for the same
+   * reason. The three rows are one submenu on the block handle, not three controls:
    * the column is already at its width and these are one attribute's three values.
+   * (#251 removed the toolbar's 块类型 popover, which used to read the same `block`
+   * predicate; no runtime surface reads `commandsInGroup("block")` any more.)
    *
    * Left is the absence of the attribute, so its executor unsets it rather than
-   * setting `left`; the command still exists because the toolbar has to offer the
-   * value, and `aria-current` has to be able to name it.
+   * setting `left`; the command still exists because the handle's 对齐 submenu has
+   * to offer the value, and `aria-current` has to be able to name it.
    */
   {
     block: "textBlock",
@@ -414,11 +416,13 @@ export function commandsInGroup(group: CommandGroup): readonly CommandSpec[] {
  * The commands that replace a block's construct in place (#235): 转换为's rows.
  *
  * It is one predicate over the same table rather than a second list. The block
- * menu's submenu renders this filter, the 块类型 popover keeps
- * `commandsInGroup("block")` and the slash menu keeps `SLASH_BLOCKS`, so the same
- * table feeds three surfaces and none of them can name a construct the others do
- * not. The order is the table's, which is what makes 正文, 标题 1–6, the three
- * lists, 引用 and 代码块 read the same way in every surface.
+ * menu's submenu renders this filter and the slash menu keeps `SLASH_BLOCKS`, so the
+ * same table feeds both surfaces and neither can name a construct the other does
+ * not. `commandsInGroup("block")` still names the seven block rows in the table, but
+ * it has no runtime reader since 块类型's trigger left the page with #251; the
+ * heading rows are reached through this filter instead. The order is the table's,
+ * which is what makes 正文, 标题 1–6, the three lists, 引用 and 代码块 read the same
+ * way in every surface.
  *
  * The set is twelve. The ticket that introduced it said "thirteen" and then named
  * twelve constructs; the template this Tool was written against offers ten
@@ -502,8 +506,8 @@ export function filterCommands(query: string): readonly CommandSpec[] {
  * size choice it offered.
  *
  * `textBlock` is the one construct in the table that is deliberately absent:
- * alignment (#230) modifies a block instead of producing one, so neither the
- * slash menu nor the 块类型 popover may list it.
+ * alignment (#230) modifies a block instead of producing one, so the slash menu may
+ * not list it, and 转换为's predicate refuses it by the same `block` value.
  *
  * `heading` covers six levels and fifteen rows in all since #234: 正文, 标题 1–6,
  * the three lists, 引用, 代码块, 分隔线, 图片 and 表格.

@@ -16,7 +16,7 @@ import {
   pressAt,
   saveStatus,
   selectBodyText,
-  toolbarControl,
+  selectionControl,
   writeInBody,
   writeInTitle,
 } from "./rich-text-editor-page";
@@ -175,7 +175,11 @@ test("the Rich Text Editor reaches nothing off this origin, and prints nothing",
   await expect(saveStatus(page)).toHaveText("已保存到本机");
 
   await selectBodyText(page);
-  await pressAt(page, toolbarControl(page, "加粗"));
+  // A mark is pressed so the formatting path is on this run too. Since #251 the
+  // marks live in the selection toolbar, which is what renders them now; the claim
+  // here is not about formatting but about the page making no request off this
+  // origin, so the surface only has to be one a visitor really uses.
+  await pressAt(page, selectionControl(page, "加粗"));
 
   // The path is awaited, not only the download event: a download that never
   // finished would have exercised the click and not the bytes.

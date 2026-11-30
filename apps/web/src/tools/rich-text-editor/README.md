@@ -14,9 +14,9 @@ silently, with no prompt, and 清空 in the file menu empties the canvas and rem
 the stored record. Text has no size limit: a browser refusal to write is the only
 failure. Images carry their own admission rules (#216), below.
 
-This slice (#216) adds images. 插入图片 in the insert group opens a file picker, and
-a file can also be dropped on the canvas or pasted from the clipboard; all three
-paths go through one admission and one insert. An image is kept as a `data:` URL in
+This slice (#216) adds images. 插入图片 in the row above the canvas opens a file
+picker, and a file can also be dropped on the canvas or pasted from the clipboard; all
+three paths go through one admission and one insert. An image is kept as a `data:` URL in
 the document itself — there is no upload service and the CSP draws nothing from
 another origin — so it survives a reload with the draft. JPEG, PNG and WebP up to
 5 MB, GIF up to 2 MB, at most ten images and 40 MB of image bytes per document; a
@@ -52,10 +52,11 @@ below an 856px viewport, so it never covers a glyph; below that width the text
 measure narrows instead.
 
 This slice (#230) adds the sixth inline mark and block alignment. 高亮 is one mark
-with no attributes: toggled from the pinned toolbar and from the selection toolbar,
-written as `<mark>` in both exports and read back by both imports. It says a run is
-highlighted and leaves the fill to the site — two measured tokens per colour scheme —
-so the document carries no colour and the two files cannot disagree about one. 对齐
+with no attributes: toggled from the selection toolbar (since #251 the only resting
+surface that renders the marks), written as `<mark>` in both exports and read back
+by both imports. It says a run is highlighted and leaves the fill to the site — two
+measured tokens per colour scheme — so the document carries no colour and the two
+files cannot disagree about one. 对齐
 is an attribute of paragraphs and headings. Its entrance is the block handle since
 #249: 块操作's second submenu, whose three rows say which value the block the handle
 names carries, with left as the absence of the attribute. The HTML file writes it as
@@ -68,9 +69,9 @@ selection row scrolls sideways inside its own box rather than shrinking a contro
 wrapping, or growing past the viewport's edge.
 
 This slice (#234) names the last three heading levels. 标题 4, 标题 5 and 标题 6 join
-the command table's block group, so the 块类型 popover, the slash menu and the block's
-own menu offer 正文 and 标题 1–6 from that one table, and a heading the visitor typed
-as `####` is named rather than reported as 正文. The schema is not narrowed:
+the command table's block group, so the slash menu and the block's own 转换为 offer
+正文 and 标题 1–6 from that one table, and a heading the visitor typed as `####` is
+named rather than reported as 正文. The schema is not narrowed:
 `Heading` keeps StarterKit's six levels, because its `levels` option renders an
 out-of-range level as an `<h1>` and a JSON path (a hand-edited draft, the Markdown
 reader's own output) never passes through the parser the option governs. Alignment's
@@ -158,6 +159,30 @@ The 10 × 10 grid picker is gone — its cells, its hover readout, its second
 recorded as a degradation of the Tool rather than kept alive as a surface for one
 number.
 
+This slice (#251) shrinks the row above the canvas to the four controls a writer
+needs without leaving the keyboard: 撤销, 重做 and 插入图片 in the middle, the save
+status and 文件 at the right end — plus 表格 only while the caret is inside a table
+(#250). Everything that left it already has a home: the six inline marks and the
+link are in the toolbar that follows a selection (the `Mod-K` request moved there
+with the link control), headings, the three lists, 引用, 代码块 and 分隔线 are in the
+slash menu, and block types and alignment are in the block handle's 转换为 and 对齐.
+The row is no longer a renderer of the command table — a command added to the table
+does not appear here by default; its surface is decided by what it acts on. The
+middle scroll region and its anchor retired with the controls that needed it: at
+360px the row itself is 328px wide, its contents take 310px, and the page does not
+scroll sideways at any of the five measured widths. The row is exactly 60px tall —
+the same box the pre-hydration placeholder reserves — which it had stopped being
+when the card's two hairlines were left out of the arithmetic; the middle region's
+vertical padding is 3px now, and the placeholder and the row agree. Its accessible
+name is 编辑器工具栏, because it is a row of page-level actions rather than a format
+toolbar. The ValueMenu trigger half, the alignment control, the toolbar's toggle set
+and its block-type state were deleted with their last consumers; the list half of
+the value menu and its keyboard walk remain, drawn by 转换为 and 对齐. The hit-area
+Instrument's declared list shrank to the shell's two, the row's four and the rail's
+two, and its `slash` hook now types `/`, opens the menu, measures all fifteen rows
+at the 44px floor (scrolling each into view first, because the menu is 726px tall)
+and takes the trigger back out.
+
 This slice (#208) adds the three ways to write without leaving the keyboard. Typing
 `/` at the start of a paragraph opens a menu of the block commands; typing after the
 slash filters it, the arrow keys move the choice, Enter applies it and Escape closes
@@ -189,15 +214,16 @@ picture would have been — so a file with a tenth picture too many is cut to te
 rather than imported whole. Both parsers and both writers now disagree about
 nothing but the image's width, which is the one thing Markdown cannot carry.
 
-The toolbar (#207) is what the document is written with. A visitor can start
-writing, turn a paragraph into 标题 1–6 and back, mark a selection bold, italic,
-underlined, struck through, highlighted or inline code, set that block's alignment
-left, centred or right, make bulleted, numbered and task lists (nested, and a task
-can be checked), insert a quote, a code block and a rule, set, edit and remove a
-link on selected text, undo and redo, and clear the document from the file menu.
-The toolbar reads the state at the cursor, so a mark that is on says so, the block
-menu names the block the caret is in, and the alignment trigger names the value in
-force.
+The row above the canvas (#207, re-cut in #251) is what a writer reaches without
+leaving the keyboard: 撤销, 重做 and 插入图片 at rest, with the save status and the
+文件 menu at the right end and 表格 appearing only while the caret is inside a table.
+Everything else the document can do lives on the surface it acts on: the toolbar
+that follows a selection for the six marks and the link, the slash menu for the
+constructs a line can become or receive, and the block handle's 转换为 and 对齐 for a
+block's type and alignment. The row reads the editor's state only for the two
+history buttons and the conditional table control, so a mark that is on says so in
+the row that renders it, and the save status is the one thing on this row that
+changes without a press.
 
 The exports landed in #210. The file menu offers 导出 Markdown and 导出 HTML, and each
 one writes the document's current bytes to a download: GitHub Flavored Markdown with
@@ -214,15 +240,16 @@ drop.
 Everything the four surfaces can do comes from one table in the Tool's pure core
 (`core/commands.ts`): the slash menu offers its block rows, the floating toolbar its
 marks plus the link, the block menu its conversion list (正文, 标题 1–6, the three
-lists, 引用 and 代码块, from the `convertsBlock` predicate), and the
-pinned toolbar all of them. What each command _does_ is
-one executor in `editor/execute.ts`, and that map is typed
+lists, 引用 and 代码块, from the `convertsBlock` predicate), and the row above the
+canvas its two history buttons and the two interface commands (插入图片 and, while
+the caret is in a table, 表格). What each command _does_ is one executor in
+`editor/execute.ts`, and that map is typed
 `Record<Exclude<CommandId, "link" | "image" | "table">, …>`, so a command in the
 table with no handler is a `tsc` error rather than a dead button. 链接, 图片 and
-表格 are the three commands that are an interface rather than a chain: the pinned
-toolbar and the floating toolbar both open the same `link-control/link-control.tsx`,
-插入图片 opens the file input beside it, and 表格 opens the contextual row/column menu
-while the caret is inside a table — outside one there is no 表格 control at all, and
+表格 are the three commands that are an interface rather than a chain: the floating
+toolbar opens `link-control/link-control.tsx` (and `Mod-K` asks it to), 插入图片
+opens the file input beside it, and 表格 opens the contextual row/column menu while
+the caret is inside a table — outside one there is no 表格 control at all, and
 inserting a table is the slash menu's `/表格` row (#250). The file menu is the one
 surface **not** rendered from that table and has no rows in it: 导入, the two
 exports and 清空 are file I/O around the document rather than editor commands, and
@@ -248,19 +275,19 @@ rules, the export and filename rules, the two placeholders and why the canvas is
 
 ```
 RichTextEditor.tsx                       the writing surface: the draft gate, TipTap, the extensions, the canvas typography, the paste sanitiser
-toolbar/toolbar.tsx                      the pinned toolbar: the groups from the table, the disabled history reasons, the save status
+toolbar/toolbar.tsx                      the row above the canvas: 撤销, 重做 and 插入图片 in the middle, the conditional 表格, the save status and 文件 at the right end
 file-menu/file-menu.tsx                  the file menu: 导入, the two exports and 清空, with its hidden input and its confirmation
 slash-menu/slash-menu-extension.ts       `/` at the start of a paragraph, and the plugin that follows the caret
 slash-menu/slash-menu.tsx                the menu itself: its two labelled groups, rows, arrow keys, Enter — also drawn by 在上方插入
 slash-menu/apply-slash-command.ts        what applying one 插入内容 row does, shared by the slash menu and the insert button
-selection-toolbar/selection-toolbar.tsx  the row that follows a selection: the marks and the link, placed clear of the words
+selection-toolbar/selection-toolbar.tsx  the row that follows a selection: the marks and the link, placed clear of the words; it receives the `Mod-K` request (#251)
 command-toggle/command-toggle.tsx        one command as a toggle, the pressed state's one appearance and hit area
 link-control/link-control.tsx            the link action's trigger, field, 应用 and 移除
 image-insert/image-insert.tsx            插入图片: the button, the hidden file input it opens, and where a menu's file belongs (above a named block, or at the caret)
 image-panel/image-panel.tsx              the panel an image gets while selected: 替换, 替代文本, 删除, and the four width presets
 table-control/table-control.tsx          the conditional 表格 control: the contextual row/column menu, drawn only while the caret is inside a table
 block-handle/block-handle.tsx            the rail: 在上方插入 and 块手柄, the 块操作 menu with its actions, its 转换为 and 对齐 columns and 代码语言's form, the insert menu, the handle's placement and hover, and the drop line's div
-value-menu/value-menu.tsx                the "current value" menu: the rows with `aria-current` and the arrow-key walk, the one close rule, and the trigger that names the value in force — 块类型 is its one popover reader, and the list is what both submenus of 块操作 draw
+value-menu/value-menu.tsx                the "current value" menu's list: the rows with `aria-current` and the arrow-key walk, the one close rule; drawn by 转换为 and 对齐 in 块操作's second column (the popover trigger half retired with 块类型 in #251)
 value-menu/menu-focus.ts                 the enabled-row walk and the first-enabled-row open focus: the value menus and 块操作 take both, 插入内容 only the open focus because its arrows index a filtered list
 editor/execute.ts                        what each command does: one executor for all four surfaces, the table's seven, and the block's eight transactional operations plus 代码语言's setBlockLanguage
 editor/download.ts                       the one blob-and-anchor download: the two exports and 下载图片's own bytes
@@ -321,10 +348,11 @@ apps/web/e2e/
 ```
 
 The page entry the instruments carry is not a file: one line in
-`apps/web/scripts/touch-targets.mjs` names this page, its always-visible controls, and
-the three states its claims reach (a selected run of text, the toolbar scrolled to its
-end, and an image selected with the panel drawn); one line in
-`apps/web/scripts/ui-fingerprint.mjs` declares its anchors, including
+`apps/web/scripts/touch-targets.mjs` names this page — its eight resting controls
+(the shell's two, the row's four and the rail's two) — and the four states its claims
+reach (a selected run of text, an image selected with the panel drawn, the caret
+inside a table so 表格 exists, and the slash menu open with its rows read); one line
+in `apps/web/scripts/ui-fingerprint.mjs` declares its anchors, including
 `rich-text-save-status`. The fingerprint's baseline is a local file, not a repository
 one.
 
@@ -356,20 +384,16 @@ one.
    writes at once instead of waiting; if the browser refuses the write, the status
    says 保存失败，草稿还在页面上。 and a 重试 control re-attempts exactly the operation
    that failed.
-6. **Format.** Every toolbar control is a real `<button>` with its own 44px box.
-   Pressing a mark toggles it on the selection and sets `aria-pressed`; 高亮 is the
-   sixth of them, and its `<mark>` carries no colour — the fill is the site's token.
-   The block menu names the block at the cursor and replaces it, and, since #249,
-   对齐 is the menu's second submenu: its three rows name the alignment the block the
-   handle names carries, with the row in force carrying `aria-current`; left is the
-   absence of the attribute, so choosing 左 removes the style. Paragraphs and headings
-   1–6 all take it. Lists nest
-   with Tab and a task item's checkbox is
-   the item's own state; quote and code block toggle their block, the rule inserts
-   one; the link action opens one field and sets, edits or removes the link on the
-   selection. Undo and redo work from the toolbar and from the keyboard, because they
-   are the editor's own history; while one of them is disabled it says why, on the
-   control itself (没有可撤销的步骤。 / 没有可重做的步骤。).
+6. **Format.** The row above the canvas holds 撤销, 重做 and 插入图片 in the middle,
+   the save status and 文件 at the right end, and 表格 while the caret is in a table.
+   Every control is a real `<button>` with its own 44px box; the two history buttons
+   say why they are disabled when they are (没有可撤销的步骤。 / 没有可重做的步骤。).
+   The document's formatting commands live where they act: a non-empty selection
+   shows the selection toolbar, whose six marks toggle with `aria-pressed` and whose
+   link field sets, edits or removes a link, and typing `/` opens the menu of the
+   constructs a line can become or receive. 高亮 is the sixth mark, and its `<mark>`
+   carries no colour — the fill is the site's token. Undo and redo work from the row
+   and from the keyboard, because they are the editor's own history.
 7. **Handle a block.** The rail's second button, 在上方插入, and its 44×44 块手柄
    are always in the document and in the tab order. The handle is drawn beside the
    block holding the caret, moves to the block under the pointer, and the pair sits
@@ -425,8 +449,9 @@ one.
    `` `未闭合 `` and `**未闭合` stay text — the gate holds both ends.
 10. **Select and format.** A non-empty selection shows the floating toolbar just above
     the words (below them when there is no room above), with the six inline marks and
-    the link action; pressing one applies it to the same document selection the pinned
-    toolbar acts on. It is not in the document at all while the selection is empty.
+    the link action; pressing one applies it to the document selection the editor
+    holds, and `Mod-K` opens the link field in the same row. It is not in the document
+    at all while the selection is empty.
 11. **清空.** The file menu's 清空 replaces the canvas with `EMPTY_DOCUMENT` without
     emitting an editor update, and removes the stored record rather than writing an
     empty one. A reload therefore finds no draft to restore. A write that was already
@@ -503,14 +528,18 @@ browser and covers the items marked **▣**:
   title's, and the typed text reads back out of the contenteditable.
 - ▣ Text typed into a paragraph survives a page-wide change and the document
   rendering again around a second block.
-- ▣ Each of the five inline marks is pressed **at its coordinates**, applies to the
-  selection, shows `aria-pressed="true"`, and removes itself on the second press.
-- ▣ The 块类型 trigger names the current block and turns the body paragraph into
-  标题 1, 标题 2, 标题 3, 标题 4, 标题 5 and 标题 6 and back to 正文.
+- ▣ Each of the five inline marks is pressed **at its coordinates** in the selection
+  toolbar, applies to the selection, shows `aria-pressed="true"`, and removes itself
+  on the second press; 高亮's own case does the same and proves the reload keeps the
+  mark.
+- ▣ 转换为 names the block the handle points at and turns a paragraph into 标题 1, 标题
+  2, 标题 3, 标题 4, 标题 5 and 标题 6 and back to 正文, with the row in force carrying
+  `aria-current`.
 - ▣ A bulleted list nests with Tab, and a task item's checkbox checks the item
   (`data-checked` flips, the input is checked).
-- ▣ 引用, 代码块 and 分隔线 insert their block, and the file menu's 清空 empties the
-  document and brings the body placeholder back.
+- ▣ 引用, 代码块 and 分隔线 are applied through the slash menu's own rows, at their
+  coordinates, and the file menu's 清空 empties the document and brings the body
+  placeholder back.
 - ▣ 表格 exists only inside a table: it is absent outside one, `/表格` inserts the
   documented 3 × 3 with a header row, typing in a cell edits it, and inside the table
   the control appears under the same name with `aria-haspopup="menu"` and its
@@ -534,8 +563,10 @@ browser and covers the items marked **▣**:
 - ▣ A paragraph that begins with the same characters but makes no rule stays text
   (`#没有空格`, `>没有空格`, `-没有空格`, `1.没有空格`, an unclosed backtick, an
   unclosed `**`), and a slash inside a sentence is a slash.
-- ▣ The selection toolbar shows the six marks and the link on a selection, applies
-  加粗 at its own coordinates, and is gone when the selection becomes a caret. Its
+- ▣ The selection toolbar shows the six marks and the link on a selection, each mark
+  toggling at its own coordinates, and the link action sets a link on selected text,
+  reopens with its address prefilled, edits it, and removes it; `Control+K` opens the
+  same field. The row is gone when the selection becomes a caret. Its
   placement (outside the selected words, inside the viewport) is the hit-area
   instrument's `selection-toolbar-clearance`, not this file's: it is geometry, and
   the site's tier rule puts that in `apps/web/scripts/`.
@@ -605,38 +636,37 @@ browser and covers the items marked **▣**:
   enabled row focused, and Escape closes it. The rail's geometry — both buttons
   44×44, clear of the block's text, inside the viewport — is the hit-area instrument's
   `block-handle-clearance`.
-- ▣ 高亮 toggles from the pinned toolbar and from the selection toolbar at their
-  coordinates, reads back as `aria-pressed`, draws a `<mark>` in the canvas, and a
-  reload brings the mark back from the draft.
+- ▣ 高亮 toggles from the selection toolbar at its coordinates, reads back as
+  `aria-pressed`, draws a `<mark>` in the canvas, and a reload brings the mark back
+  from the draft.
 - ▣ 对齐's submenu — opened from 块操作's row at its coordinates, since #249 — marks
   the value the named block carries with `aria-current` on that row and only it, each
   value sets the block's computed alignment, choosing 左 leaves no style, one 撤销
   takes the alignment back without the words, and headings 1–6 take the attribute too.
-- ▣ The current-value menus carry the row counts their rule claims — seven in 块类型,
-  three in 对齐, and 转换为's twelve counted where that submenu opens — the first
-  enabled row takes the focus on open, the arrows walk the rows, and each of the three
-  closes puts the focus where the rule says: a commit in the canvas, an outside press
-  where the visitor pressed, Escape back on the surface that was closed. 对齐's case
-  runs through the handle, because that is where it moved.
-- ▣ The 块类型 value menu is unchanged in width, every row fills it, and the widest row
-  (项目符号列表) is drawn whole; 对齐's three rows are measured at the floor by the same
-  reading that measures 转换为's twelve, and the two submenus draw into one column.
-  Those are the hit-area instrument's `value-menu-width` (re-scoped by #249) and
-  `block-submenus`.
-- ▣ A heading typed as `####` is named 标题 4 by the 块类型 trigger, and its row is
-  the one carrying `aria-current`.
+- ▣ The two submenus carry the row counts their rule claims — three in 对齐 and
+  转换为's twelve counted where that submenu opens — the first enabled row takes the
+  focus on open, the arrows walk the rows, and each close puts the focus where the
+  rule says: a commit in the canvas, an outside press where the visitor pressed,
+  Escape back on the surface that was closed. 对齐's case runs through the handle,
+  because that is where it lives.
+- ▣ 对齐's three rows are measured at the floor by the same reading that measures
+  转换为's twelve, and the two submenus draw into one column — the hit-area
+  instrument's `block-submenus`.
+- ▣ A heading typed as `####`, and a paragraph converted through 转换为, have their
+  level marked by `aria-current` on the conversion row in force (#251 retired the
+  块类型 trigger that used to name it).
 - ▣ An aligned H4, H5 and H6 export as `<h4 style="text-align: center">` and their
   own level, Markdown keeps the six markers and drops the layout, and importing the
   HTML file back draws the alignment at every level.
 - ▣ Alignment is offered by neither the slash menu (the fifteen block commands)
-  nor the 块类型 popover (the seven block rows).
+  nor 转换为 (the twelve conversion rows).
 - ▣ The Markdown export writes `<mark>` and drops the alignment; the HTML export
   writes `<mark>`, the stylesheet's `mark` rule and `style="text-align: center"`, and
   importing that file back draws both.
-- ▣ At 390px the file menu still opens and every row in it is there. The middle
-  groups scrolling while the right end stays put, and the page not gaining a
-  horizontal scrollbar, are the hit-area instrument's `toolbar-scroll-end` and
-  `horizontal-overflow` claims.
+- ▣ At 390px the file menu still opens and every row in it is there. The row fits its
+  column without sideways scrolling (the page's overflow is the hit-area instrument's
+  `horizontal-overflow` claim), and the middle scroll region with its
+  `toolbar-scroll-end` claim retired in #251.
 - ▣ Typing and pausing writes the one record and reports 已保存到本机; the record
   carries schema version 1, a numeric timestamp and the typed document.
 - ▣ A reload in the same browser context restores the title, the body and the bold
@@ -684,8 +714,8 @@ force produces this document" is the gate's claim (see `rules.md`). The conversi
 predicate: `convertsBlock` is true on exactly the twelve rows the ticket names and
 `conversionCommands()` returns them in the table's order, while the marks, the link,
 the image, the table, the rule, the three alignments and the two history commands
-are all refused; the 块类型 popover is still seven rows and the slash menu still
-fifteen. Alignment's model:
+are all refused; `commandsInGroup("block")` still returns the seven block rows and
+the slash menu still fifteen. Alignment's model:
 the two node types, the three values, the one canonical HTML form — left and
 anything outside the model answer no style, and both writers read it from there — and
 the scope constant admitting all six heading levels. The
@@ -742,24 +772,24 @@ markup. The one structural claim a unit test cannot make, that
 every id has an executor, is the typed executor map in `editor/execute.ts`: `tsc` is
 what holds it.
 
-Still by hand: opening the page in both colour schemes and reading the toolbar, the
-pressed state, the highlight's fill and the ink on it, the alignment trigger's row in
-force, the save status in all four states, the slash menu, the floating row, the
-import confirmation, the canvas and its placeholders against the palette; typing
-Chinese through a real IME, which a Playwright keyboard does not simulate (the gate
-types characters, not composition events) — both into a paragraph and after a `/`;
-whether the slash menu follows the caret when the page scrolls while it is open, and
-whether it opens where a person expects on a phone keyboard; whether a screen reader
-announces the two placeholders, the toolbar's name, each control's state, the save
-status's changes, the slash menu's role and highlighted row, the import confirmation's
-title and buttons, and the second toolbar as 选中文本的格式 rather than as a duplicate
-of the first; focus order through the toolbar, the popovers and the confirmation; the
-canvas's line becoming ink while the editing surface holds the focus; the draft
-surviving a real tab close rather than a Playwright reload; a browser that refuses the
-write for quota rather than the gate's injected refusal; and the whole page at 360,
-375, 390, 768 and 1024 px still reading as a page whose canvas keeps its measure (the
-overflow, the toolbar's scrolling and pinned end, the hit areas, the selection row's
-clearance and the image panel's clearance are printed by the hit-area instrument,
-which a person reads rather than re-measures).
+Still by hand: opening the page in both colour schemes and reading the row and the
+floating row, the pressed state, the highlight's fill and the ink on it, 对齐's row
+in force, the save status in all four states, the slash menu, the import
+confirmation, the canvas and its placeholders against the palette; typing Chinese
+through a real IME, which a Playwright keyboard does not simulate (the gate types
+characters, not composition events) — both into a paragraph and after a `/`; whether
+the slash menu follows the caret when the page scrolls while it is open, and whether
+it opens where a person expects on a phone keyboard; whether a screen reader
+announces the two placeholders, the row's name (编辑器工具栏), each control's state,
+the save status's changes, the slash menu's role and highlighted row, the import
+confirmation's title and buttons, and the second toolbar as 选中文本的格式 rather
+than as a duplicate of the first; focus order through the row, the popovers and the
+confirmation; the canvas's line becoming ink while the editing surface holds the
+focus; the draft surviving a real tab close rather than a Playwright reload; a
+browser that refuses the write for quota rather than the gate's injected refusal;
+and the whole page at 360, 375, 390, 768 and 1024 px still reading as a page whose
+canvas keeps its measure (the overflow, the row's width and the slash menu's rows,
+the hit areas, the selection row's clearance and the image panel's clearance are
+printed by the hit-area instrument, which a person reads rather than re-measures).
 
 The manual QA checklist — every item the gate asserts and every item a person still checks — is in [`qa-checklist.md`](./qa-checklist.md).

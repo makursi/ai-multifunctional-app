@@ -97,9 +97,9 @@ export function codeLanguageClass(value: unknown): string | null {
 /**
  * The row's words: the field's name and the value in force, 无 when there is none.
  *
- * It is the same "current value" shape 块类型：<当前块> and 对齐：<当前> already use,
- * so a visitor reads what the block says before opening the field; the separator is
- * the full-width colon those two use.
+ * It is the same "current value" shape 块类型：<当前块> used before #251 removed
+ * that trigger, so a visitor reads what the block says before opening the field;
+ * the separator is the full-width colon the Tool's current-value rows share.
  */
 export function codeLanguageRowLabel(language: string | null): string {
   return `${CODE_LANGUAGE_LABEL}：${language ?? CODE_LANGUAGE_NONE}`;

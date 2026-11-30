@@ -88,9 +88,10 @@ const PREVIEW_MAX_SHARE = 0.45;
  * names how many copies of the shared fixture it takes, in `fileCount` (#200).
  * `layout` asks for the cover generator's two-column check (see `LAYOUT`);
  * `pinned` says the page's result row is the subject of the `pinned-action-row`
- * claim; `selection` and `scrolling` declare the states the selection toolbar and
- * the toolbar's scrolling claim have to be read in; `image` declares the file input,
- * the panel and the picture that `image-panel-clearance` reaches (see the
+ * claim; `selection`, `image`, `table` and `slash` declare the states the selection
+ * toolbar, the image panel, the conditional 表格 control and the slash menu have to
+ * be read in; `image` declares the file input, the panel and the picture that
+ * `image-panel-clearance` reaches (see the
  * rich-text-editor entry); `sections` says the page's controls live in an editor that
  * shows one panel at a time, so each section names its own and each is visited
  * (#91). A section declares two dimensions of "its own": `carriers` (selectors whose
@@ -305,54 +306,50 @@ const PAGES = [
      * from the other side: an overlay is harmless only while nothing inside the
      * control needs the pointer.
      *
-     * Every toolbar control carries the class on its own `<button>` and is named:
-     * the icon-only ones by `aria-label`, the block menu by `块类型：<current block>`
-     * (the declared name is the stable prefix), and the file menu by `文件`. The
-     * block menu's items, the link field, 导入, 导出 Markdown, 导出 HTML and 清空
-     * live in popovers, so they only exist once a control is pressed; the gate opens
-     * the file menu, presses each item at its coordinates and reads the downloaded
-     * bytes or the imported document back. This Instrument still declares only what
-     * is on the page without opening anything, which is #210's sanctioned fallback:
-     * a declared name that cannot be found in the state the page is measured in
-     * would be a failure rather than coverage. The two placeholders are painted
-     * `::before` sentences, so they are not controls and no name here can reach
-     * them.
+     * **The resting row is four controls since #251.** Above the canvas sit 撤销,
+     * 重做 and 插入图片 in the middle, then the save status and 文件 at the right end,
+     * plus 表格 only while the caret is inside a table (#250). That is the whole
+     * declared list below: the shell's two, the row's four and the rail's two. The six
+     * marks, the three lists, the 块类型 trigger, 链接, 引用, 代码块 and 分隔线 left
+     * the row for the surfaces that already owned them — the slash menu, the toolbar
+     * that follows a selection and the block handle — and they are not declared here
+     * because this list means "present when the page loads". They are still measured,
+     * through the surface each one moved to: the gate presses every moved command at
+     * its coordinates, the `slash` hook below reads the menu the rows moved into, and
+     * the rail's two menus are read by `block-submenus`.
      *
-     * #209 adds the save status beside 文件. It is a sentence, not a control, so it
-     * does not enter `controls`; the retry it adds in the failure state does not
-     * exist on the page this Instrument opens, and declaring a name that is not
-     * there would make the page fail for being in its normal state. The retry is
-     * still a real 44px `<button>`, and the gate presses it at its coordinates
-     * after refusing a write.
+     * The document's own two sentences are painted `::before` (the placeholders), so
+     * they are not controls and no name here can reach them.
      *
-     * #208's two surfaces are transient in the same way and are declared the same
-     * way: the slash menu exists only between typing `/` and applying a row, and the
-     * selection toolbar only while a selection is not empty (it is not in the
-     * document at all otherwise, which is why it cannot be measured in this
-     * Instrument's default state). Both carry the class on every one of their own
-     * buttons, and the gate presses them at their coordinates; nothing here names
-     * them, because a name in this list is a control that must be there on load.
+     * #209's save status beside 文件 is a sentence, not a control, so it does not
+     * enter `controls`; the retry it adds in the failure state does not exist on the
+     * page this Instrument opens, and declaring a name that is not there would make
+     * the page fail for being in its normal state. The retry is still a real 44px
+     * `<button>`, and the gate presses it at its coordinates after refusing a write.
      *
-     * #211's 导入 is a row in the same popover, and its confirmation is an alert
+     * #208's two surfaces are transient in the same way: the slash menu exists only
+     * between typing `/` and applying a row, and the selection toolbar only while a
+     * selection is not empty (it is not in the document at all otherwise). The gate
+     * presses them at their coordinates, and #251's `slash` hook reaches the menu's
+     * rows with the same walk as every other control; nothing here names them,
+     * because a name in this list is a control that must be there on load.
+     *
+     * #211's 导入 is a row in the file popover, and its confirmation is an alert
      * dialog that only exists after a file is chosen while the draft is non-empty.
      * Neither is declared here for #210's reason; the gate presses 导入 at its
      * coordinates, answers the dialog, and reads the imported blocks back. The row
      * and the two dialog buttons carry `.touch-target`, so a scan that catches them
      * open still measures 44px.
      *
-     * #216's 插入图片 is an always-visible button in the insert group, so it is
-     * declared here like the other toolbar controls; it is a real `<button>` that
-     * opens a hidden file input, and the input is not a control a visitor presses.
-     * #217's 表格 used to be declared beside it as one button in two states. Since
-     * #250 it exists only while the caret is inside a table, so it is *not* declared
-     * here any more: this list means "present when the page loads", and a declared
-     * name that is absent in the state the page is opened in would fail the page for
-     * being in its normal state. `table` is the hook that reaches that state — it
-     * types `/表格` into the body paragraph, applies the row, and measures the
-     * control and the seven rows of its contextual menu with the same walk as every
-     * other control (#250). The grid picker it used to open outside a table was
-     * deleted with the size choice it offered, so neither its cells nor a second
-     * `aria-haspopup` state exist any more.
+     * #216's 插入图片 is an always-visible button in the middle, so it is declared
+     * here; it is a real `<button>` that opens a hidden file input, and the input is
+     * not a control a visitor presses. #217's 表格 used to be declared beside it as
+     * one button in two states. Since #250 it exists only while the caret is inside a
+     * table, so it is *not* declared here any more: `table` is the hook that reaches
+     * that state — it types `/表格` into the body paragraph, applies the row, and
+     * measures the control and the seven rows of its contextual menu with the same
+     * walk as every other control (#250). The grid picker it used to open outside a
+     * table was deleted with the size choice it offered.
      *
      * #216's refusal sentence is an `Alert` between the toolbar and the canvas, and
      * it exists only after a file is refused, so it is not declared either: a name
@@ -362,47 +359,46 @@ const PAGES = [
      * The cover (#212) is the homepage card's illustration and does not change this
      * page. `outgoing` is the whole document: this page has one layer.
      *
-     * Three claims need a state this page is not in when it loads, and all are read
+     * Two claims need a state this page is not in when it loads, and both are read
      * here rather than by the gate: geometry is what an Instrument is for
      * (`docs/adr/0012-playwright-for-the-browser-gate.md`). `selection` fills the
      * title block through a real input event and selects it, which is the only state
      * the selection toolbar exists in, so `selection-toolbar-clearance` can compare
-     * the row's box with the selection's box. `scrolling` names the toolbar's
-     * scrolling region and the one control outside it, so `toolbar-scroll-end` can
-     * scroll the region and read both boxes again. `image` names the file input
-     * behind 插入图片, the panel that input's insert opens and the picture that panel
-     * edits: the claim sets the input with the shared fixture, the insert leaves the
-     * new image selected (#216), and `image-panel-clearance` compares the panel's box
+     * the row's box with the selection's box. `image` names the file input behind
+     * 插入图片, the panel that input's insert opens and the picture that panel edits:
+     * the claim sets the input with the shared fixture, the insert leaves the new
+     * image selected (#216), and `image-panel-clearance` compares the panel's box
      * with the picture's and the viewport. The gate used to read the panel's boxes;
      * this is where they moved (#215 review).
      *
      * #229's 块手柄 is an always-visible control, so it is declared by name like the
-     * toolbar's buttons, and `block` names the card it is measured against, the
-     * rail's two controls and the two menus `horizontal-overflow` opens before it
-     * reads: the block menu's trigger row, the menu itself and its 转换为 submenu.
-     * That claim needs no state of its own: the handle is on the page from the
-     * moment the editor is, and the caret starts in the first block.
+     * row's buttons, and `block` names the card it is measured against, the rail's
+     * two controls and the two menus `horizontal-overflow` opens before it reads:
+     * the block menu's trigger row, the menu itself and its 转换为 submenu. That
+     * claim needs no state of its own: the handle is on the page from the moment the
+     * editor is, and the caret starts in the first block.
      *
      * #236 adds 在上方插入, the rail's second control. It is always visible beside
-     * the handle and carries `.touch-target` on its own button, so it joins the
-     * list and the `block` hook; the claim then reads the whole rail — both
-     * buttons — against the block and the viewport. The 插入内容 menu it opens is a
-     * transient surface like the block menu's rows, so the gate presses it rather
-     * than this Instrument declaring it.
+     * the handle and carries `.touch-target` on its own button, so it joins the list
+     * and the `block` hook; the claim then reads the whole rail — both buttons —
+     * against the block and the viewport. The 插入内容 menu it opens is a transient
+     * surface like the block menu's rows, so the gate presses it rather than this
+     * Instrument declaring it.
      *
-     * The rail's own block is found through the caret, not through the handle's
-     * top: the viewport clamp can move the pair up to 48px off the block's top, so
-     * a top-nearest walk can name the neighbour and pass while the rail overlaps
-     * its own block. `block-handle-clearance` puts a caret in the first top-level
-     * block in its own `prepare`, and the reading takes that block — the page's own
+     * The rail's own block is found through the caret, not through the handle's top:
+     * the viewport clamp can move the pair up to 48px off the block's top, so a
+     * top-nearest walk can name the neighbour and pass while the rail overlaps its
+     * own block. `block-handle-clearance` puts a caret in the first top-level block
+     * in its own `prepare`, and the reading takes that block — the page's own
      * `hovered ?? caret`, with no pointer in this Instrument to make it hovered.
      *
      * #230 added two always-visible controls: 高亮, the mark group's sixth toggle, and
      * 对齐, a popover trigger whose name carried the value in force (`对齐：<当前>`).
-     * #249 moved 对齐 out of the row and onto the block handle as that menu's second
-     * submenu, so only 高亮 is left in this list: the trigger and its popover went with
-     * the move, and the three rows are reached by the `block` hook now, with the named
-     * block's own alignment as the value in force.
+     * #249 moved 对齐 onto the block handle as that menu's second submenu; #251 then
+     * removed 高亮 and the rest of the marks from the row, so no formatting control
+     * is declared any more. 对齐's three rows are reached by the `block` hook with
+     * the named block's own alignment as the value in force (`block-submenus`), and
+     * the marks are the selection toolbar's — the gate presses them there.
      *
      * #238 row 3 is the file menu: its four rows are transient too, and they were
      * the one cluster of controls this Instrument could not see at all — every other
@@ -422,39 +418,31 @@ const PAGES = [
      * It needs no state of its own: the card is on the page from the editor's first
      * paint.
      *
-     * #238 row 1's review is the value menus' width: 对齐's popover grew from 144px
-     * to 176px to match 块类型's, and `values` names that one trigger and its menu so
-     * `value-menu-width` can open it, read its width and its rows' widths, and read
-     * its widest row. #249 re-scoped that claim rather than retiring it: 对齐 left the
-     * popover for 块操作's second column, so the claim now measures the one popover
-     * that is left and no longer compares two widths (#251 retires it with that
-     * trigger). The 3- and 7-row popovers that gained a `max-h` that could never
-     * scroll are the same review: 块类型 has none now, and the twelve rows still
-     * scroll inside 块操作's own card.
-     */
-    controls: [
+     * #251 moves the slash menu's rows into this Instrument's sight. They were the
+     * one moved surface with no reading at all: a row behind `/` is a 44px control,
+     * and the argument is the file menu's (#238 row 3). `slash` names the menu's
+     * `role="menu"` list and `measureSlashMenu` reaches it the way a writer does —
+     * the trigger typed into the body paragraph, the menu waited for by its own
+     * name, every row brought onto the screen and walked with the same reading — then
+     * takes the trigger
+     * back out and puts the scroll where it found it.
+     *
+     * #251 also retires two claims with their subjects. `toolbar-scroll-end` and
+     * its `scrolling` hook go with the middle scroll region: its predicate required
+     * that region to overflow, so a four-control row would have reddened it by
+     * construction rather than passed. `value-menu-width` and its `values` hook go
+     * with 块类型's popover: it was the last popover trigger in the row, and the
+     * claim's only subject left the page with it. 转换为 and 对齐 remain 块操作's
+     * second column, read by `block-submenus`.
+     */ controls: [
       "切换到",
       "返回首页",
       "撤销",
       "重做",
-      "块类型",
-      "加粗",
-      "斜体",
-      "下划线",
-      "删除线",
-      "行内代码",
-      "高亮",
-      "项目符号列表",
-      "编号列表",
-      "任务列表",
-      "引用",
-      "代码块",
-      "分隔线",
-      "链接",
       "插入图片",
+      "文件",
       "在上方插入",
       "块手柄",
-      "文件",
     ],
     name: "rich-text-editor",
     outgoing: ["body"],
@@ -495,13 +483,20 @@ const PAGES = [
       column: '[data-slot="tool-page"]',
       editable: '[aria-label="文档内容"]',
     },
-    scrolling: {
-      end: '[aria-label="文件"]',
-      region: '[data-slot="rich-text-toolbar-scroll"]',
-    },
     selection: {
       block: '[data-slot="rich-text-canvas"] h1',
       toolbar: '[aria-label="选中文本的格式"]',
+    },
+    slash: {
+      // The menu `/` opens (#251), the one moved surface this Instrument had no
+      // reading for. Its rows exist only between the trigger and a close, so the
+      // hook reaches that state the way a writer does: the trigger typed into the
+      // body paragraph, the menu waited for by this name, the rows read with the
+      // same walk every other control is read with, then the trigger taken back out.
+      // The menu's name is the component's own (`SLASH_MENU_LABEL`), so a renamed
+      // region is a menu this hook cannot find rather than rows that quietly go
+      // unmeasured.
+      menu: '[role="menu"][aria-label="插入内容"]',
     },
     table: {
       // The 表格 control and its contextual menu (#250). Neither exists on the page
@@ -525,17 +520,6 @@ const PAGES = [
       ],
       slashMenu: '[role="menu"][aria-label="插入内容"]',
       trigger: '[aria-label="表格"]',
-    },
-    values: {
-      // The "current value" menu that is still a popover (#238 row 1, re-scoped by
-      // #249): 块类型, seven rows. 对齐 moved onto the block handle as that menu's
-      // second submenu, so it is read through the `block` hook with 转换为 instead of
-      // from here, and the shared-width comparison it used to feed has no second
-      // subject. The selector is the trigger's stable name prefix.
-      blockType: {
-        menu: '[role="menu"][aria-label="块类型"]',
-        trigger: '[aria-label^="块类型："]',
-      },
     },
   },
 ];
@@ -754,40 +738,45 @@ ${WALK}
 };
 
 /**
- * One value menu's width, its rows' widths, and whether any row's label is cut
- * (#238 row 1 review).
+ * The slash menu's rows, read while the menu is open (#251).
  *
- * 块类型's seven rows are the one value menu still drawn in a popover since #249:
- * 对齐 is a column of 块操作's card now and 转换为 always was, so this reading is
- * taken on the popover alone. Its rows are `w-full` and one width inside the menu.
- * This reads the width of the `role="menu"` list and each row's width, and the
- * label's own scroll width, because `truncate` is what would hide a row too long
- * for its column: a clipped label is a row the width no longer holds.
+ * The menu is the page's own `/` surface: a `role="menu"` list named 插入内容,
+ * appended to the body by the suggestion plugin and anchored to the caret. Its rows
+ * are `role="menuitem"` buttons over `.touch-target`, so the walk is the one every
+ * other control gets: a 44px row reads 43 at the probe's resolution.
+ *
+ * The menu is fifteen 44px rows and two group headings — 726px — so on any viewport
+ * this Instrument sweeps it is taller than the space below the caret, and its last
+ * rows would answer `elementFromPoint` below the fold. Each row is therefore scrolled
+ * into view before it is walked and landed on whole pixels first, the two steps
+ * `MEASURE` gives every control (#91). Unlike a popover, which is fixed to the
+ * viewport, this menu is positioned in the document: scrolling the page under it
+ * moves it, so the row really is on screen when the walk starts. The whole reading
+ * is one synchronous expression, before the menu's own `autoUpdate` re-anchors it to
+ * the caret and the page comes back.
  *
  * No backticks in here: the expression is itself a template literal (#108).
  */
-const VALUE_MENU = (menu) => {
+const SLASH_MENU = (slash) => {
   const expression = `(() => {
-  const el = document.querySelector(${JSON.stringify(menu)});
-  if (el === null) return JSON.stringify({ missing: ${JSON.stringify(menu)} });
-  const round = (value) => Math.round(value * 100) / 100;
-  const popover = el.closest('[data-slot="popover-content"]');
-  const rows = [...el.querySelectorAll('[role="menuitem"]')].map((row) => {
-    const label = row.querySelector('span.truncate');
-    return {
-      clipped: label !== null && label.scrollWidth > label.clientWidth + 1,
-      label: (row.innerText || '').replace(/\\s+/g, ' ').trim(),
-      labelWidth: label === null ? null : round(label.scrollWidth),
-      width: round(row.getBoundingClientRect().width),
-    };
+  const label = ${LABEL};
+${WALK}
+  const menu = document.querySelector(${JSON.stringify(slash.menu)});
+  if (menu === null) return JSON.stringify({ open: false });
+  const rows = [...menu.querySelectorAll('[role="menuitem"]')].map((row) => {
+    row.scrollIntoView({ block: 'center' });
+    const before = row.getBoundingClientRect();
+    window.scrollBy(0, before.top - Math.round(before.top));
+    return read(row);
   });
   return JSON.stringify({
-    popover: popover === null ? null : round(popover.getBoundingClientRect().width),
+    menuTop: Math.round(menu.getBoundingClientRect().top + window.scrollY),
+    open: true,
     rows,
-    width: round(el.getBoundingClientRect().width),
+    scrollY: Math.round(window.scrollY),
   });
 })()`;
-  assertNoDanglingInterpolation("VALUE_MENU", expression);
+  assertNoDanglingInterpolation("SLASH_MENU", expression);
   return expression;
 };
 
@@ -1196,45 +1185,6 @@ const BLOCK_HANDLE = (block) => `(() => {
 assertNoDanglingInterpolation("BLOCK_HANDLE", BLOCK_HANDLE({ canvas: "", handle: "", plus: "" }));
 
 /**
- * The toolbar's scrolling region and the control outside it, before and after the
- * region is scrolled to its end.
- *
- * Read in one expression so both positions belong to the same page state: a
- * readiness race between two evaluations would read the control before the scroll
- * landed and call a moving control pinned. The region is put back to 0 before the
- * "before" reading — the hit-area claim scrolls every control into view, and that
- * scrolls this region too — and left at 0 afterwards, so a later reading of the page
- * starts where this one did.
- *
- * No backticks in here: the expression is itself a template literal (#108).
- */
-const TOOLBAR_SCROLL = (scrolling) => `(() => {
-  const region = document.querySelector(${JSON.stringify(scrolling.region)});
-  const end = document.querySelector(${JSON.stringify(scrolling.end)});
-  if (region === null) return JSON.stringify({ missing: "region" });
-  if (end === null) return JSON.stringify({ missing: "end" });
-  const box = (el) => {
-    const rect = el.getBoundingClientRect();
-    return { left: Math.round(rect.left), right: Math.round(rect.right) };
-  };
-  // The hit-area reading scrolls every control into view before measuring it, which
-  // also scrolls this region sideways, so the start of the walk is put back to zero
-  // here rather than inherited from whatever the previous claim left behind.
-  region.scrollLeft = 0;
-  const before = {
-    end: box(end),
-    left: Math.round(region.scrollLeft),
-    scrollable: Math.round(region.scrollWidth - region.clientWidth),
-  };
-  region.scrollLeft = region.scrollWidth;
-  const after = { end: box(end), left: Math.round(region.scrollLeft) };
-  region.scrollLeft = 0;
-  return JSON.stringify({ after, before, viewport: window.innerWidth });
-})()`;
-
-assertNoDanglingInterpolation("TOOLBAR_SCROLL", TOOLBAR_SCROLL({ end: "", region: "" }));
-
-/**
  * The canvas's reading measure, the card that carries it, and the site column it
  * is set in (#238 row 4).
  *
@@ -1440,6 +1390,12 @@ async function selectTextOnce(client, selection) {
     if (block === null) return "missing";
     const editable = block.closest('[contenteditable="true"]');
     if (editable === null) return "missing";
+    // The block is brought on screen before the probe goes in: the claims before
+    // this one can leave the page scrolled to the canvas's end, and a block above
+    // the viewport receives no typing here (measured: the probe text went to the
+    // body instead). The claim reads the row's box against the selection's, so a
+    // selection off screen would have nothing true to compare either.
+    block.scrollIntoView({ block: "center" });
     editable.focus();
     return (block.textContent ?? "").trim() === "" ? "empty" : "text";
   })()`);
@@ -1449,6 +1405,42 @@ async function selectTextOnce(client, selection) {
   }
 
   if (inserted === "empty") {
+    /*
+     * The probe goes in through a real press on the block, not through a DOM range.
+     * A range plus a synthetic `selectionchange` is not always adopted as the
+     * editor's selection: after the claims before this one the editor's state still
+     * points into the body, and the typing then lands there while the title stays
+     * empty (measured on the rich-text page after the slash hook's undo). A press at
+     * the block's own coordinates is the gesture a visitor makes, and it puts both
+     * the DOM selection and ProseMirror's state in the block.
+     */
+    const point = await client.evaluate(`(() => {
+      const block = document.querySelector(${JSON.stringify(selection.block)});
+      if (block === null) return "block";
+      block.scrollIntoView({ block: "center" });
+      const rect = block.getBoundingClientRect();
+      return JSON.stringify({
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+      });
+    })()`);
+    if (point === "block") throw new Error("the probe's block is not on the page");
+    const { x, y } = JSON.parse(point);
+
+    await client.send("Input.dispatchMouseEvent", {
+      button: "left",
+      clickCount: 1,
+      type: "mousePressed",
+      x,
+      y,
+    });
+    await client.send("Input.dispatchMouseEvent", {
+      button: "left",
+      clickCount: 1,
+      type: "mouseReleased",
+      x,
+      y,
+    });
     await client.send("Input.insertText", { text: "选中一段话。" });
 
     let arrived = false;
@@ -1460,7 +1452,20 @@ async function selectTextOnce(client, selection) {
       if (arrived) break;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    if (!arrived) throw new Error("the probe text never reached the selection's block");
+    if (!arrived) {
+      const state = await client.evaluate(`(() => {
+        const block = document.querySelector(${JSON.stringify(selection.block)});
+        const anchor = window.getSelection() === null ? null : window.getSelection().anchorNode;
+        const holder = anchor === null ? null : (anchor instanceof Element ? anchor : anchor.parentElement);
+        return JSON.stringify({
+          active: document.activeElement === null ? null : document.activeElement.tagName + '/' + (document.activeElement.getAttribute('aria-label') || ''),
+          block: block === null ? null : block.tagName + ':' + (block.textContent || ''),
+          caret: holder === null ? null : holder.tagName + ':' + (holder.textContent || '').slice(0, 40),
+          scrollY: Math.round(window.scrollY),
+        });
+      })()`);
+      throw new Error(`the probe text never reached the selection's block — ${state}`);
+    }
   }
 
   const selected = await client.evaluate(`(() => {
@@ -1911,35 +1916,209 @@ async function measureFileMenu(client, files) {
 }
 
 /**
- * The remaining popover value menu's width and rows, read by opening it (#238 row 1
- * review, re-scoped by #249).
+ * The slash menu's rows, reached by typing its trigger (#251).
  *
- * 块类型 is the one value menu that is still a popover: its trigger is pressed, its
- * `role="menu"` list is read, and the same trigger is pressed again to close it. The
- * state is waited for by the element it names and settled before it is measured, so
- * the reading is of the menu the visitor ends up with. 对齐 used to be read here too
- * and now lives in 块操作's card, so its box is `block-submenus`' subject (the
- * `block` hook's reading) rather than this one's.
+ * The rows exist only between typing `/` at the start of a body paragraph and
+ * closing the menu, so this hook reaches that state the way a writer does and puts
+ * it back afterwards. The caret is put at the paragraph's start by a real press at
+ * its own coordinates, not by a DOM range: after the claims before this one the
+ * editor's state still points into the body, and a range plus `selectionchange` is
+ * not always adopted as the selection, so a typed trigger lands somewhere else and
+ * no menu opens (measured on the page after the table hook). The trigger itself is a
+ * real `Input.insertText`, which is the browser's own typing: the suggestion plugin's
+ * match and ProseMirror's document see the same event a writer's slash produces. The
+ * menu is waited for by its own name, and the reading is taken once the page has
+ * settled (`SLASH_MENU` puts each row on screen and on whole pixels before walking
+ * it).
  *
- * `missing` names what did not arrive: a declaration that cannot reach its own state
- * is a failure, not silence.
+ * The paragraph is cleared through the page's own 文件 → 清空 first. That is not a
+ * reading convenience: the slash menu is anchored to the caret and flips above it
+ * when the space below runs out, and the claims before this one leave their own
+ * subjects in the draft — an image per case from `image-panel-clearance`, a title
+ * probe — so by the middle of a sweep the first body paragraph sits low enough on a
+ * 900px page that the menu opens *above* it, at negative document coordinates, where
+ * its first rows cannot be brought on screen at all (measured: thirteen of fifteen
+ * read 1x1 or 41 that way). 清空 is the state the gate's own slash cases start from,
+ * and this hook already edits the document (it types the trigger and undoes it).
+ *
+ * The paragraph is then scrolled to the top of the viewport before the press, which
+ * is load-bearing for the same reason: with the paragraph at the top there is more
+ * room below than above, the menu opens downward and every row's document position
+ * is positive.
+ *
+ * Closing is the trigger's undo, not an Escape: Escape closes the menu but leaves
+ * the slash as text (`rules.md`), and a hook that left a `/` behind would feed it
+ * back into the next case's draft. Escape first, then 撤销 — the editor's own
+ * history — takes the typed character back out, so the paragraph this hook found is
+ * the paragraph it leaves. The page is scrolled by the reading itself (each row is
+ * brought into view), so the scroll this hook found is restored before it returns.
+ * `missing` is what did not arrive: a declaration that cannot reach its own state is
+ * a failure, not silence.
  */
-async function measureValueMenu(client, surface) {
-  if ((await clickOnce(client, surface.trigger)) !== true) return { missing: surface.trigger };
-  await waitForElement(client, surface.menu);
+/**
+ * Empty the editor through the page's own 文件 → 清空 row (#251).
+ *
+ * The slash hook needs a document whose first body paragraph sits high enough that
+ * the menu opens downward (see its comment), and the claims before it leave their own
+ * subjects in the draft. 清空 is the page's own action — the file menu's last row — so
+ * this is the gesture a visitor makes, not a second way to write the document. The
+ * row is clicked through the DOM's own click event because that is what the page's
+ * handler is attached to, and the state is waited for by the empty title and the
+ * closed popover rather than by a sleep.
+ */
+async function clearRichTextDocument(client) {
+  const opened = await client.evaluate(`(() => {
+    const trigger = document.querySelector('[aria-label="文件"]');
+    if (trigger === null) return false;
+    trigger.click();
+    return true;
+  })()`);
+  if (opened !== true) return "文件";
 
-  const open =
-    (await client.evaluate(`document.querySelector(${JSON.stringify(surface.menu)}) !== null`)) ===
-    true;
-  if (!open) return { missing: surface.menu };
+  let pressed = false;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    pressed =
+      (await client.evaluate(`(() => {
+        const row = [...document.querySelectorAll('button, [role="menuitem"]')].find(
+          (candidate) => (candidate.textContent || '').trim() === '清空',
+        );
+        if (row === undefined) return false;
+        row.click();
+        return true;
+      })()`)) === true;
+    if (pressed) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (!pressed) return "清空";
+
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const cleared = await client.evaluate(`(() => {
+      const title = document.querySelector('[data-slot="rich-text-canvas"] h1');
+      const editable = document.querySelector('[contenteditable="true"]');
+      const row = [...document.querySelectorAll('button')].some(
+        (candidate) => (candidate.textContent || '').trim() === '清空',
+      );
+      return (
+        title !== null &&
+        (title.textContent || '').trim() === '' &&
+        editable !== null &&
+        (editable.children.length === 2) &&
+        !row
+      );
+    })()`);
+    if (cleared === true) return "cleared";
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return "清空";
+}
+
+async function measureSlashMenu(client, slash) {
+  const scroll = await client.evaluate("window.scrollY");
+
+  const cleared = await clearRichTextDocument(client);
+  if (cleared !== "cleared") {
+    await client.evaluate(`window.scrollTo(0, ${scroll})`);
+    return { missing: cleared };
+  }
+
+  const placed = await client.evaluate(`(() => {
+    const editable = document.querySelector('[contenteditable="true"]');
+    if (editable === null) return '编辑器';
+    const block = [...editable.children].find((child) => child.tagName === 'P');
+    if (block === undefined) return '正文段';
+    window.scrollTo(0, 0);
+    block.scrollIntoView({ block: 'start' });
+    const rect = block.getBoundingClientRect();
+    return JSON.stringify({ x: rect.left + 2, y: rect.top + rect.height / 2 });
+  })()`);
+  if (!placed.startsWith("{")) {
+    await client.evaluate(`window.scrollTo(0, ${scroll})`);
+    return { missing: placed };
+  }
+  const point = JSON.parse(placed);
+
+  await client.send("Input.dispatchMouseEvent", {
+    button: "left",
+    clickCount: 1,
+    type: "mousePressed",
+    x: point.x,
+    y: point.y,
+  });
+  await client.send("Input.dispatchMouseEvent", {
+    button: "left",
+    clickCount: 1,
+    type: "mouseReleased",
+    x: point.x,
+    y: point.y,
+  });
+  await client.send("Input.insertText", { text: "/" });
+
+  const triggered = await client.evaluate(`(() => {
+    const editable = document.querySelector('[contenteditable="true"]');
+    const block = editable === null ? null : [...editable.children].find((child) => child.tagName === 'P');
+    return block !== null && (block.textContent || '').startsWith('/');
+  })()`);
+  if (triggered !== true) {
+    await client.evaluate(`window.scrollTo(0, ${scroll})`);
+    return { missing: "正文段开头的 /" };
+  }
+
+  await waitForElement(client, slash.menu);
+
+  const open = await client.evaluate(
+    `document.querySelector(${JSON.stringify(slash.menu)}) !== null`,
+  );
+  if (open !== true) {
+    await client.evaluate(`window.scrollTo(0, ${scroll})`);
+    return { missing: "插入内容" };
+  }
 
   await client.settle();
-  const reading = JSON.parse(await client.evaluate(VALUE_MENU(surface.menu)));
+  const reading = JSON.parse(await client.evaluate(SLASH_MENU(slash)));
 
-  await clickOnce(client, surface.trigger);
-  await waitForGone(client, surface.menu);
+  if (reading.open !== true) {
+    await client.evaluate(`window.scrollTo(0, ${scroll})`);
+    return { missing: "插入内容（读数前关闭了）" };
+  }
 
-  return reading;
+  // The browser's own Escape closes the menu and keeps the slash; the editor's own
+  // undo then takes that slash back out. Both are real key events, so the plugin's
+  // key handler and ProseMirror's history are the handlers a writer's keys reach.
+  await client.send("Input.dispatchKeyEvent", {
+    code: "Escape",
+    key: "Escape",
+    nativeVirtualKeyCode: 27,
+    type: "keyDown",
+    windowsVirtualKeyCode: 27,
+  });
+  await client.send("Input.dispatchKeyEvent", {
+    code: "Escape",
+    key: "Escape",
+    nativeVirtualKeyCode: 27,
+    type: "keyUp",
+    windowsVirtualKeyCode: 27,
+  });
+  await waitForGone(client, slash.menu);
+
+  await client.send("Input.dispatchKeyEvent", {
+    code: "KeyZ",
+    key: "z",
+    modifiers: 2,
+    nativeVirtualKeyCode: 90,
+    type: "keyDown",
+    windowsVirtualKeyCode: 90,
+  });
+  await client.send("Input.dispatchKeyEvent", {
+    code: "KeyZ",
+    key: "z",
+    modifiers: 2,
+    nativeVirtualKeyCode: 90,
+    type: "keyUp",
+    windowsVirtualKeyCode: 90,
+  });
+
+  await client.evaluate(`window.scrollTo(0, ${scroll})`);
+  return reading.open === true ? reading : { missing: "插入内容" };
 }
 
 /**
@@ -2383,78 +2562,18 @@ const CLAIMS = [
     },
   },
   {
-    name: "value-menu-width",
-    about: "the value menu 块类型 draws one row width, and its widest row is drawn whole",
-    falsification: { injection: true },
-    per: "page",
-    /*
-     * One popover, since #249: 对齐 left the toolbar for 块操作's second column, so
-     * the cross-popover comparison this claim was written for has no second subject
-     * and is gone. What is left is the half that was always about the rows — every
-     * row fills its menu, and the widest label is not cut — read on the one value
-     * menu still drawn in a popover. #251 retires the claim with that trigger.
-     */
-    only: (ctx) => ctx.page.values !== undefined,
-    read: async (ctx) => {
-      const scroll = await ctx.client.evaluate("window.scrollY");
-      await ctx.client.evaluate("window.scrollTo(0, 0)");
-      const reading = await measureValueMenu(ctx.client, ctx.page.values.blockType);
-      await ctx.client.evaluate(`window.scrollTo(0, ${scroll})`);
-      return reading;
-    },
-    judge: (reading) => {
-      if (reading.missing !== undefined) {
-        return [
-          {
-            ok: false,
-            line: `  FAIL  the value menu has no ${reading.missing} to read — the page never opened the menu this claim is about`,
-          },
-        ];
-      }
-
-      const menu = reading;
-      // A row is `w-full`, so every row of a menu is that menu's width. One row that
-      // lost it is a ragged menu, which the component exists to prevent.
-      const ragged = menu.rows
-        .filter((row) => Math.abs(row.width - menu.width) > 1)
-        .map((row) => `${row.label} ${row.width}/${menu.width}`);
-      // `truncate` is the only way a row hides its words: a label whose scroll width
-      // is past its box is a row the width no longer holds.
-      const cut = menu.rows.filter((row) => row.clipped).map((row) => row.label);
-      const widest = menu.rows.reduce((a, b) =>
-        (b.labelWidth ?? 0) > (a.labelWidth ?? 0) ? b : a,
-      );
-      const holds = menu.width >= (widest.labelWidth ?? 0) - 1;
-
-      const problems = [
-        ragged.length === 0 ? null : `rows that do not fill their menu: ${ragged.join(", ")}`,
-        cut.length === 0 ? null : `rows whose label is cut: ${cut.join(", ")}`,
-        holds ? null : `the widest row needs ${widest.labelWidth}px and the menu is narrower`,
-      ].filter((problem) => problem !== null);
-      const ok = problems.length === 0;
-
-      return [
-        {
-          ok,
-          line: `  ${ok ? "PASS" : "FAIL"}  the 块类型 value menu is ${menu.popover}px with a ${menu.width}px list — every row fills its menu, and the widest (${widest.label}, ${widest.labelWidth}px) is drawn whole${
-            ok ? "" : ` — ${problems.join("; ")}`
-          }`,
-        },
-      ];
-    },
-  },
-  {
     name: "hit-areas",
     about: `every .touch-target control answers at ${MIN}+ on both axes`,
     falsification: { injection: true },
     per: "section",
-    // The page's own list is the reading. Two more readings are taken with a surface
-    // the page as it loads cannot show, and they are read after the list, never
-    // instead of it: a page that declares a file menu is read once more with that
-    // menu open (#238 row 3), and a page that declares the conditional 表格 control
-    // is read once more in the in-table state that control exists in (#250). Opening
-    // a menu or inserting a table changes the page, and the list is a reading of the
-    // page this claim was handed.
+    // The page's own list is the reading. Three more readings are taken with a
+    // surface the page as it loads cannot show, and they are read after the list,
+    // never instead of it: a page that declares a file menu is read once more with
+    // that menu open (#238 row 3), a page that declares the conditional 表格 control
+    // is read once more in the in-table state that control exists in (#250), and a
+    // page that declares the slash menu is read once more with `/` typed and the
+    // menu open (#251). Opening a menu or inserting a table changes the page, and
+    // the list is a reading of the page this claim was handed.
     read: async (ctx) => {
       const measured = await ctx.read("measure", MEASURE);
       const extra = {};
@@ -2464,6 +2583,9 @@ const CLAIMS = [
       }
       if (ctx.page.table !== undefined) {
         extra.table = await measureTableControl(ctx.client, ctx.page.table);
+      }
+      if (ctx.page.slash !== undefined) {
+        extra.slash = await measureSlashMenu(ctx.client, ctx.page.slash);
       }
 
       return Object.keys(extra).length === 0 ? measured : { ...measured, ...extra };
@@ -2515,6 +2637,30 @@ const CLAIMS = [
                 : hitAreaLine(row);
             }),
           );
+        }
+      }
+
+      if (measured.slash !== undefined) {
+        const menu = measured.slash;
+        if (menu.missing !== undefined) {
+          lines.push({
+            ok: false,
+            line: `  FAIL  the slash menu's rows could not be read — ${menu.missing} did not arrive`,
+          });
+        } else if (menu.rows.length === 0) {
+          lines.push({
+            ok: false,
+            line: "  FAIL  the slash menu opened with no row to read, so the reading guarded nothing",
+          });
+        } else {
+          const menuLines = menu.rows.map(hitAreaLine);
+          if (menuLines.some((entry) => !entry.ok)) {
+            menuLines.push({
+              ok: true,
+              line: `  NOTE  the slash menu was read at document top ${menu.menuTop} with the page at scroll ${menu.scrollY}`,
+            });
+          }
+          lines.push(...menuLines);
         }
       }
 
@@ -2820,49 +2966,6 @@ const CLAIMS = [
           line: `  ${ok ? "PASS" : "FAIL"}  the row is ${
             above ? "above" : below ? "below" : "across"
           } the selected words and ${inside ? "inside" : "outside"} the viewport — bar ${bar.top}..${bar.bottom} x ${bar.left}..${bar.right}, words ${words.top}..${words.bottom}, viewport ${viewport.width}x${viewport.height}`,
-        },
-      ];
-    },
-  },
-  {
-    name: "toolbar-scroll-end",
-    about:
-      "the toolbar's middle scrolls sideways on a narrow screen while the control outside it stays put",
-    falsification: { injection: true },
-    per: "page",
-    // Only the narrow pass: a row that fits has nothing to scroll, and the reading
-    // would be a claim about a state the rule is not about. The gate used to read
-    // this at 390px; it is here because it is geometry (#207 review).
-    only: (ctx) => ctx.page.scrolling !== undefined && ctx.narrow,
-    read: (ctx) => ctx.read("scrolling", TOOLBAR_SCROLL(ctx.page.scrolling)),
-    judge: (reading) => {
-      if (reading.missing !== undefined) {
-        return [
-          {
-            ok: false,
-            line: `  FAIL  the toolbar's scrolling claim has no ${reading.missing} to read`,
-          },
-        ];
-      }
-      const { after, before, viewport } = reading;
-      // A row that fits proves nothing: the claim's subject is the scrolling, and a
-      // state without it has to be red rather than quietly green.
-      if (before.scrollable <= 0) {
-        return [
-          {
-            ok: false,
-            line: `  FAIL  the toolbar's middle does not overflow (${before.scrollable}px of travel), so the pinned end was not exercised`,
-          },
-        ];
-      }
-      const moved = after.left > 0;
-      const pinned = Math.abs(after.end.left - before.end.left) <= 1;
-      const inside = before.end.right <= viewport;
-      const ok = before.left === 0 && moved && pinned && inside;
-      return [
-        {
-          ok,
-          line: `  ${ok ? "PASS" : "FAIL"}  the middle scrolled while the end stayed put — scroll ${before.left} → ${after.left} of ${before.scrollable}px, end x ${before.end.left} → ${after.end.left} (right edge ${before.end.right} of ${viewport})`,
         },
       ];
     },
@@ -3352,20 +3455,20 @@ const FALSIFY = [
   },
   {
     case: { height: 900, width: 390 },
-    claim: "toolbar-scroll-end",
-    note: "the toolbar's scrolling region: with its overflow back to visible the row cannot scroll at all, so the 'the middle really scrolled' half of the claim goes red — the pinned end cannot move on its own, because nothing moved",
-    page: "rich-text-editor",
-    property: "overflow",
-    selector: '[data-slot="rich-text-toolbar-scroll"]',
-    value: "visible",
-  },
-  {
-    case: { height: 900, width: 390 },
     claim: "hit-areas",
     note: "the menu rows behind the page's own surfaces, which exist only while a surface is open — and this reading opens them, so an unlayered rule lands on the rows while they are there. Each row is 44px tall and its overlay is 44px, and the rows sit against each other with no hairline between them: at 40px the row above a neighbour loses its lower reach to that neighbour's overlay and measures 35 instead of 43, while the rows with room stay at 43 — the walk is what moved, not the box. The file menu's four rows are the entry's subject since #238 row 3, and the 表格 control's seven rows are the same injection's second subject since #250 (the `table` hook reaches the in-table state and opens the menu itself)",
     page: "rich-text-editor",
     property: "height",
     selector: '[data-slot="popover-content"] .touch-target',
+    value: "40px",
+  },
+  {
+    case: { height: 900, width: 390 },
+    claim: "hit-areas",
+    note: "the slash menu's rows (#251): the hook types the trigger and opens the menu itself, so an unlayered rule lands on the rows while they are open. Taking a row's height from 44 to 40 leaves every row of the menu below the floor — a 40px box holds 39 interior sample points — so the slash menu's lines go red while the page's own controls stay green. Before #251 the rows behind `/` were the one moved surface no reading reached, which is why the claim gained this hook rather than a second one",
+    page: "rich-text-editor",
+    property: "height",
+    selector: '[role="menu"][aria-label="插入内容"] [role="menuitem"]',
     value: "40px",
   },
   {
@@ -3412,15 +3515,6 @@ const FALSIFY = [
     property: "transform",
     selector: '[data-slot="rich-text-canvas"]',
     value: "translateX(300px)",
-  },
-  {
-    case: { height: 900, width: 1024 },
-    claim: "value-menu-width",
-    note: "the rows' fill half, which is the half the re-scoped claim keeps (#249): the 块类型 popover stays 176px and its rows widen to 200px, so each row is wider than the menu it belongs to while the widest label still fits and nothing is cut — the only line that moves is the one that says every row fills its menu (#238 row 1 changed the shared width; #249 removed that half's second subject)",
-    page: "rich-text-editor",
-    property: "width",
-    selector: '[role="menu"][aria-label="块类型"] [role="menuitem"]',
-    value: "200px",
   },
   {
     case: { height: 900, width: 1024 },
@@ -3475,8 +3569,8 @@ const FALSIFY = [
  * and #161 is the day one of them was worth a falsification run — the 404's way
  * home, which is an entry of its own because a claim is proved on the page the
  * sweep measures it on. #200's pinned action row and the rich-text-editor entries
- * (the toolbar's scrolling and, since #238 row 3, the file menu's rows) name theirs
- * for the same reason.
+ * (the menu rows: the file menu's since #238 row 3, the 表格 control's since #250 and
+ * the slash menu's since #251) name theirs for the same reason.
  *
  * Two of the entries were written from the mechanism rather than from a run (#109):
  * `order: 2` on the canvas column puts it after the editor whatever the narrow rule

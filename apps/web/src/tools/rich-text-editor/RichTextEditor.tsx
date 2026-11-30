@@ -180,8 +180,10 @@ function handleCanvasDragOver(event: DragEvent<HTMLDivElement>) {
  * missing or broken record is just the empty document.
  *
  * The toolbar's own placeholder is the height the toolbar will have, so the canvas
- * does not jump when the editor arrives: the row is 44px of controls plus two 4px
- * paddings, and the placeholder is that box and nothing else.
+ * does not jump when the editor arrives: the row is 44px of controls, 3px of the
+ * middle region's padding above and below, 4px of the card's padding above and
+ * below, and the card's two 1px hairlines — 60px, which is the placeholder's box and
+ * nothing else.
  */
 export function RichTextEditor() {
   const draft = useDraft();
@@ -233,13 +235,18 @@ function EditorSurface({
   onClear,
 }: EditorSurfaceProps) {
   /*
-   * The link action's keyboard request (#207).
+   * The link action's keyboard request (#207, re-wired by #251).
    *
    * The address field is React's (`link-control/link-control.tsx`), so TipTap's
    * keymap cannot open it: a shortcut that only ran a chain would have nowhere to put
    * the address. `handleKeyDown` is the seam that sees the key before the keymap and
    * can hand the request to React; the counter is what makes a second `Mod-K` a
    * second open rather than a no-op.
+   *
+   * The counter is consumed by the selection toolbar, which is where the link
+   * control now lives: #251 removed the row's formatting commands, and the floating
+   * toolbar draws the same control, so the writing surface keeps the counter and the
+   * row that only exists beside selected text receives it.
    */
   const [linkRequest, setLinkRequest] = useState(0);
 
@@ -652,7 +659,6 @@ function EditorSurface({
           <EditorToolbar
             editor={editor}
             imageRequest={imageRequest}
-            linkRequest={linkRequest}
             onClear={handleClear}
             onImportRefusal={announceImageRefusal}
             onInsertImage={insertImage}
@@ -682,7 +688,7 @@ function EditorSurface({
            * drawn only while the selection is an image, and it is placed from the
            * picture's own box, so it sits here for the same reason.
            */}
-          <SelectionToolbar editor={editor} />
+          <SelectionToolbar editor={editor} linkRequest={linkRequest} />
           <ImagePanel editor={editor} onReplaceImage={replaceImage} />
         </>
       )}
