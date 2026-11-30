@@ -38,7 +38,10 @@ import { ValueMenu } from "../value-menu/value-menu";
  * keeping a copy of the document. Alignment is deliberately not among the states
  * read here (#249): its entrance moved to the block handle, which reads the alignment
  * of the block it names rather than the caret's, so the row above the canvas keeps no
- * second answer to the same question.
+ * second answer to the same question. 表格 is the one command whose control is
+ * conditional (#250): it is drawn only while `inTable` says the caret is inside a
+ * table, because its one state is the contextual menu — the grid picker that made it
+ * a two-state control was deleted with the size choice it offered.
  *
  * The save status beside the file menu is the draft's own state (#209); its
  * sentences come from the Tool's pure copy layer, and the retry control exists
@@ -244,12 +247,18 @@ export function EditorToolbar({
             <ImageInsert key={command.id} onFile={onInsertImage} openRequest={imageRequest} />
           ) : command.id === "table" ? (
             /*
-             * 表格 is the other interface command: the same button opens the grid
-             * picker outside a table and the contextual menu inside one (#217). What
-             * changes between the two states comes from `state.inTable`, which is the
-             * selection's own answer, so the button cannot disagree with the caret.
+             * 表格 is the other interface command, and since #250 it has one state:
+             * it exists only while the caret is inside a table, and then it opens the
+             * contextual menu. Outside a table there is no control at all — a
+             * disabled one with no reason is the dead end this Tool has a rule
+             * against, and 重试 is the precedent for a control that exists in one
+             * state. `state.inTable` is the selection's own answer, so the control
+             * cannot disagree with the caret, and it sits in the flexing middle
+             * region, so its appearance never moves the save status or 文件.
              */
-            <TableControl editor={editor} inTable={state.inTable} key={command.id} />
+            state.inTable ? (
+              <TableControl editor={editor} key={command.id} />
+            ) : null
           ) : TOGGLE_COMMANDS.has(command.id) ? (
             toggle(command)
           ) : (

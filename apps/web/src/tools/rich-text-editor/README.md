@@ -143,6 +143,21 @@ the code block) and no other node type's, 上移 / 下移 move a table as one bl
 删除 takes a table, a code fence or the whole list away in one transaction that one
 撤销 restores. `rules.md` records the answer.
 
+This slice (#250) makes 表格 a control that exists only inside a table. With the
+caret in a table cell the row shows 表格, and pressing it opens the seven-row
+contextual menu — insert row above or below, insert column before or after, delete
+row, delete column, delete table — in the order and with the effects it had. With
+the caret anywhere else there is no 表格 control at all: it is absent rather than
+disabled, because a disabled control with no reason is the dead end this Tool has a
+rule against (重试 is the precedent for a control that exists in one state), and it
+sits in the flexing middle region, so its appearance and disappearance never move
+the save status or the file trigger. A writer who wants a table types `/表格`: the
+slash menu's row inserts the documented 3 × 3 with a header row, as it always did.
+The 10 × 10 grid picker is gone — its cells, its hover readout, its second
+`aria-haspopup` state and its two-step gesture — and the 1–10 × 1–10 choice is
+recorded as a degradation of the Tool rather than kept alive as a surface for one
+number.
+
 This slice (#208) adds the three ways to write without leaving the keyboard. Typing
 `/` at the start of a paragraph opens a menu of the block commands; typing after the
 slash filters it, the arrow keys move the choice, Enter applies it and Escape closes
@@ -206,8 +221,9 @@ one executor in `editor/execute.ts`, and that map is typed
 table with no handler is a `tsc` error rather than a dead button. 链接, 图片 and
 表格 are the three commands that are an interface rather than a chain: the pinned
 toolbar and the floating toolbar both open the same `link-control/link-control.tsx`,
-插入图片 opens the file input beside it, and 表格 opens the grid picker outside a
-table and the contextual row/column menu inside one. The file menu is the one
+插入图片 opens the file input beside it, and 表格 opens the contextual row/column menu
+while the caret is inside a table — outside one there is no 表格 control at all, and
+inserting a table is the slash menu's `/表格` row (#250). The file menu is the one
 surface **not** rendered from that table and has no rows in it: 导入, the two
 exports and 清空 are file I/O around the document rather than editor commands, and
 `file-menu/file-menu.tsx` is their one home.
@@ -242,7 +258,7 @@ command-toggle/command-toggle.tsx        one command as a toggle, the pressed st
 link-control/link-control.tsx            the link action's trigger, field, 应用 and 移除
 image-insert/image-insert.tsx            插入图片: the button, the hidden file input it opens, and where a menu's file belongs (above a named block, or at the caret)
 image-panel/image-panel.tsx              the panel an image gets while selected: 替换, 替代文本, 删除, and the four width presets
-table-control/table-control.tsx          the 表格 button: the grid picker outside a table, the contextual row/column menu inside one
+table-control/table-control.tsx          the conditional 表格 control: the contextual row/column menu, drawn only while the caret is inside a table
 block-handle/block-handle.tsx            the rail: 在上方插入 and 块手柄, the 块操作 menu with its actions, its 转换为 and 对齐 columns and 代码语言's form, the insert menu, the handle's placement and hover, and the drop line's div
 value-menu/value-menu.tsx                the "current value" menu: the rows with `aria-current` and the arrow-key walk, the one close rule, and the trigger that names the value in force — 块类型 is its one popover reader, and the list is what both submenus of 块操作 draw
 value-menu/menu-focus.ts                 the enabled-row walk and the first-enabled-row open focus: the value menus and 块操作 take both, 插入内容 only the open focus because its arrows index a filtered list
@@ -260,7 +276,7 @@ core/commands.ts                         the one command table, its filters, the
 core/align.ts                            alignment's model: the two node types, the three values, and the one canonical HTML form both directions share
 core/block.ts                            the block handle's rules: its words, the row plan with the six operations and the node rows (下载图片, 清空表格内容, 代码语言), the rail's height, the 44px and 4px constants, the two homes' placement, and the drop arithmetic
 core/code-language.ts                    a code block's language: the field's one rule, the row's words and the value both writers read
-core/table.ts                            the table's rules: the grid's extent, the one-click default, and the seven actions' words
+core/table.ts                            the table's rules: the one default size and the seven actions' words
 core/image-panel.ts                      the panel's rules: the four presets, the four controls' words, and where the bar sits
 core/admission.ts                        what an image may be: the sniffed type, the two per-file limits, the count and the total, and what a replacement is measured against
 core/document.ts                         what an empty document is, whether it says anything, where its title comes from, and the two readers both writers share (code text and heading level)
@@ -278,7 +294,7 @@ hooks/use-draft/use-draft.ts             the timer, the store and React: silent 
 core/__tests__/commands.test.ts          the table's contract in Vitest
 core/__tests__/align.test.ts             alignment's model: its two node types, three values, and the canonical form
 core/__tests__/admission.test.ts         the image rules: each sniff, each limit, the document's count and total
-core/__tests__/table.test.ts             the table's rules: the grid, the default size, the seven actions
+core/__tests__/table.test.ts             the table's rules: the default size and the seven actions
 core/__tests__/image-panel.test.ts       the panel's rules: the four presets, its words, and where the bar goes
 core/__tests__/block.test.ts             the block handle's rules: the menu's words, the row plan per node type, the rail's placement, the drop boundary and move
 core/__tests__/code-language.test.ts     the language field's rule, the row's words, and the form both writers read
@@ -495,6 +511,12 @@ browser and covers the items marked **▣**:
   (`data-checked` flips, the input is checked).
 - ▣ 引用, 代码块 and 分隔线 insert their block, and the file menu's 清空 empties the
   document and brings the body placeholder back.
+- ▣ 表格 exists only inside a table: it is absent outside one, `/表格` inserts the
+  documented 3 × 3 with a header row, typing in a cell edits it, and inside the table
+  the control appears under the same name with `aria-haspopup="menu"` and its
+  seven-row menu adds and removes the rows and columns it names; 删除表格 takes the
+  table away, leaves one empty paragraph to type in, and the control disappears with
+  it.
 - ▣ After 清空, a press at the empty body paragraph's own coordinates leaves the caret
   in the body (its block is read before the key), and one character typed there lands
   in the body while the title stays empty.

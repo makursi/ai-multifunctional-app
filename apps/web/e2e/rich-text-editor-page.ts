@@ -475,24 +475,16 @@ export function canvas(page: Page): Locator {
 }
 
 /**
- * The toolbar's 表格 button (#217): one control in two states.
+ * The toolbar's 表格 control (#217, #250): one state, and it is not on the page at
+ * rest.
  *
- * Outside a table it opens the grid picker, inside a table the contextual menu. The
- * name is the same in both, so every press goes through it; what the button opens is
- * asserted by the region that appears and by `aria-haspopup`.
+ * Since #250 it renders only while the caret is inside a table, and then it opens the
+ * contextual row/column menu — there is no grid picker and no `aria-haspopup` that
+ * changes with the state. A case that asks for this locator outside a table is
+ * asserting the control's absence, which is why `toHaveCount(0)` is the honest form.
  */
 export function tableTrigger(page: Page): Locator {
   return toolbarControl(page, "表格");
-}
-
-/** The grid picker's region, by the name its section carries. */
-export function tableGrid(page: Page): Locator {
-  return page.getByRole("region", { name: "表格大小" });
-}
-
-/** One cell of the grid picker, by the size a screen reader reads on it. */
-export function tableGridCell(page: Page, rows: number, columns: number): Locator {
-  return tableGrid(page).getByRole("button", { name: `${rows} 行 × ${columns} 列`, exact: true });
 }
 
 /** The contextual 表格 menu, by the name its region carries. */
@@ -506,15 +498,24 @@ export function tableMenuItem(page: Page, label: string): Locator {
 }
 
 /**
- * Insert a table of the chosen size through the page's own grid picker.
+ * Insert the documented table through the page's one entrance: `/表格`.
  *
- * Both presses are coordinate presses: the trigger is a toolbar control, and the
- * cells are the transient surface the hit-area instrument deliberately does not
- * declare, so this is the path that proves they are reachable with a pointer.
+ * The slash menu's row has no second step, so applying it inserts
+ * `TABLE_DEFAULT_SIZE` — 3 × 3 with a header row — and the caret lands in the
+ * table's first cell. The presses are a real keyboard's: typing the trigger is what
+ * a writer does, and Enter is the row's own key.
  */
-export async function insertTableOfSize(page: Page, rows: number, columns: number): Promise<void> {
-  await pressAt(page, tableTrigger(page));
-  await pressAt(page, tableGridCell(page, rows, columns));
+export async function insertDefaultTable(page: Page): Promise<void> {
+  await bodyParagraph(page).click();
+  // The slash menu opens only at the start of a paragraph (`startOfLine`), so a body
+  // paragraph that already carries words needs the caret put back at its first
+  // position before the trigger is typed.
+  await page.keyboard.press("Home");
+  await page.keyboard.type("/");
+  await expect(slashItem(page, "表格")).toHaveCount(1);
+  await page.keyboard.type("表格");
+  await page.keyboard.press("Enter");
+  await expect(canvas(page).locator("table")).toHaveCount(1);
 }
 
 /** Open the contextual menu from inside the table and press one of its rows. */

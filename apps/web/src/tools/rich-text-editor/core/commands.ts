@@ -380,9 +380,10 @@ export const COMMANDS: readonly CommandSpec[] = [
    * they follow 链接 for the same reason: what they do is an interface, not a
    * TipTap chain. Neither is in the executor map, so `runCommand` answers `false`
    * for both and the surface that owns the interface runs it: 图片 opens the
-   * toolbar's file input, and 表格 opens the grid picker outside a table and the
-   * contextual 表格 menu inside one. 表格 while the caret is in a table is a state
-   * of one command, not a second row.
+   * toolbar's file input, and 表格 opens the contextual 表格 menu while the caret is
+   * in a table. Since #250 that menu is the control's only state: outside a table
+   * there is no control at all, and the row's slash-menu entrance inserts the
+   * documented 3 × 3 directly rather than opening a size picker.
    */
   {
     block: "image",
@@ -496,8 +497,9 @@ export function filterCommands(query: string): readonly CommandSpec[] {
  * surface that owns the file input: the row runs no chain, so `runCommand`
  * answers `false` and the menu hands the request to that surface. 表格 has no
  * second step, so applying it inserts the documented 3 × 3 directly
- * (`TABLE_DEFAULT_SIZE`); the command says a table arrives, and the surface
- * decides whether it arrives at a chosen size or the default one.
+ * (`TABLE_DEFAULT_SIZE`); since #250 this row is the only entrance that inserts a
+ * table, because the grid picker the toolbar's control opened was deleted with the
+ * size choice it offered.
  *
  * `textBlock` is the one construct in the table that is deliberately absent:
  * alignment (#230) modifies a block instead of producing one, so neither the

@@ -141,25 +141,33 @@ export function runCommand(editor: Editor, id: CommandId): boolean {
 }
 
 /**
- * Insert a table of the chosen size, with a header row.
+ * Insert a table of the given size, with a header row.
  *
- * This is the table command's one insert path: the grid picker commits the size the
- * visitor chose with it, and the slash menu applies the documented default with it
- * (`TABLE_DEFAULT_SIZE`), so the two cannot produce different table shapes. The
- * first row is a header because both writers treat the first row as the header row
- * (#219/#220) and the spec gives no cell styling with which to mark one later.
+ * This is the table command's one insert path. Since #250 it has one entrance —
+ * the slash menu's 表格 row, which applies the documented default
+ * (`TABLE_DEFAULT_SIZE`) — because the grid picker that used to choose a size was
+ * deleted with the 10 × 10 choice it offered. The first row is a header because
+ * both writers treat the first row as the header row (#219/#220) and the spec gives
+ * no cell styling with which to mark one later.
  *
  * Where the table goes is `insertionPointAfterSelectedNode`'s question, and the
  * answer is what #217's own gate case taught: an image insert leaves that image
  * selected (#216's transaction, deliberately, because it is how the next insert
- * appends), and `insertTable` replaces whatever the selection is — so a table picked
- * while the image was still selected replaced the picture and the export carried a
- * table with no image. A selected node therefore gets `insertContentAt` with the
- * extension's own `createTable`, which inserts *after* it; a caret or a range keeps
- * the plain command, because there the selection is where the visitor wants the grid
- * and replacing it is the ordinary insert. Both surfaces benefit: the picker reaches
- * this function with the image still selected, and the slash menu reaches it after
- * deleting its `/query` range, which leaves a caret.
+ * appends), and `insertTable` replaces whatever the selection is — so a table
+ * inserted while the image was still selected replaced the picture and the export
+ * carried a table with no image. A selected node therefore gets `insertContentAt`
+ * with the extension's own `createTable`, which inserts *after* it; a caret or a
+ * range keeps the plain command, because there the selection is where the visitor
+ * wants the grid and replacing it is the ordinary insert.
+ *
+ * The selected-node branch has no page entrance since #250: both remaining
+ * entrances — the slash menu and 在上方插入's 插入内容 menu — arrive with a caret
+ * (`apply-slash-command.ts` deletes the `/query` range, and `insertParagraphAbove`
+ * sets a text selection in the paragraph it just made). It stays as the function's
+ * contract for a caller that inserts without moving the caret, and the gate's case
+ * that used to prove it now asserts the reachable outcome instead: an image and a
+ * table inserted through the page's own surfaces coexist in the canvas and in both
+ * exports.
  *
  * The extension is configured with `resizable: false` in `RichTextEditor.tsx`: the
  * spec excludes column widths and free drag-to-resize, so the grid this inserts is

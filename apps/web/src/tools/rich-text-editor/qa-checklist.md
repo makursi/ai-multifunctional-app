@@ -155,11 +155,13 @@ here re-runs it.
       inside the viewport) is the hit-area instrument's `block-handle-clearance`.
 - [ ] **▣** Tab reaches 块手柄 and 在上方插入, Enter or Space opens each menu, its first
       enabled row takes the focus, and Escape closes it.
-- [ ] **▣** 表格 opens the grid picker; choosing 2 rows × 3 columns inserts a 2 × 3
-      table with a header row, and typing in a cell edits that cell.
-- [ ] **▣** Inside a table the same button opens the seven-row 表格 menu, and each
-      action adds or removes the row, column or table it names; 删除表格 leaves a
-      paragraph to type in.
+- [ ] **▣** 表格 exists only inside a table: with the caret anywhere else there is no
+      such control at all (not a disabled one), and `/表格` inserts the documented
+      3 × 3 table with a header row, and typing in a cell edits that cell.
+- [ ] **▣** Inside a table the control appears under the same name, always with
+      `aria-haspopup="menu"`, and opens the seven-row 表格 menu; each action adds or
+      removes the row, column or table it names, 删除表格 leaves a paragraph to type
+      in, and the control disappears with the table.
 - [ ] **▣** `/表格` inserts the documented 3 × 3 table; deleting it with 删除表格
       leaves exactly one empty paragraph, and the caret types into it.
 - [ ] **▣** 撤销 and 重做 work from the toolbar and from the keyboard; a mark

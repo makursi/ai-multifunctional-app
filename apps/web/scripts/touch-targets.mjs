@@ -340,16 +340,19 @@ const PAGES = [
      * and the two dialog buttons carry `.touch-target`, so a scan that catches them
      * open still measures 44px.
      *
-     * #216's 插入图片 and #217's 表格 are both always-visible buttons in the insert
-     * group, so both are declared here like the other toolbar controls. 插入图片 is
-     * a real `<button>` that opens a hidden file input, and the input is not a
-     * control a visitor presses. 表格 is one button in two states: outside a table
-     * it opens the grid picker, and inside one the contextual row/column menu. Both
-     * of 表格's surfaces are transient — they exist only while the popover is open —
-     * so neither the grid's cells nor the menu's rows are named here, for 导入's
-     * reason. Every one of them carries `.touch-target` on its own button, so a
-     * scan that catches the surface open still measures 44px, and the gate opens it
-     * and presses its cells and rows.
+     * #216's 插入图片 is an always-visible button in the insert group, so it is
+     * declared here like the other toolbar controls; it is a real `<button>` that
+     * opens a hidden file input, and the input is not a control a visitor presses.
+     * #217's 表格 used to be declared beside it as one button in two states. Since
+     * #250 it exists only while the caret is inside a table, so it is *not* declared
+     * here any more: this list means "present when the page loads", and a declared
+     * name that is absent in the state the page is opened in would fail the page for
+     * being in its normal state. `table` is the hook that reaches that state — it
+     * types `/表格` into the body paragraph, applies the row, and measures the
+     * control and the seven rows of its contextual menu with the same walk as every
+     * other control (#250). The grid picker it used to open outside a table was
+     * deleted with the size choice it offered, so neither its cells nor a second
+     * `aria-haspopup` state exist any more.
      *
      * #216's refusal sentence is an `Alert` between the toolbar and the canvas, and
      * it exists only after a file is refused, so it is not declared either: a name
@@ -449,7 +452,6 @@ const PAGES = [
       "分隔线",
       "链接",
       "插入图片",
-      "表格",
       "在上方插入",
       "块手柄",
       "文件",
@@ -500,6 +502,29 @@ const PAGES = [
     selection: {
       block: '[data-slot="rich-text-canvas"] h1',
       toolbar: '[aria-label="选中文本的格式"]',
+    },
+    table: {
+      // The 表格 control and its contextual menu (#250). Neither exists on the page
+      // as it loads: the control renders only while the caret is inside a table, so
+      // the hook reaches that state the way a visitor does — the slash menu's 表格
+      // row, which inserts the documented 3 × 3 — and then measures the control and
+      // the menu's seven rows with the walk every other control is read with. The
+      // menu's rows are the same list `core/table.ts` gives the page, so a renamed
+      // action is a name this hook cannot find rather than a row that quietly goes
+      // unmeasured.
+      canvasTable: '[data-slot="rich-text-canvas"] table',
+      menu: '[role="menu"][aria-label="表格操作"]',
+      rows: [
+        "上方插入行",
+        "下方插入行",
+        "左侧插入列",
+        "右侧插入列",
+        "删除行",
+        "删除列",
+        "删除表格",
+      ],
+      slashMenu: '[role="menu"][aria-label="插入内容"]',
+      trigger: '[aria-label="表格"]',
     },
     values: {
       // The "current value" menu that is still a popover (#238 row 1, re-scoped by
@@ -660,6 +685,71 @@ ${WALK}
   });
 })()`;
   assertNoDanglingInterpolation("FILE_MENU", expression);
+  return expression;
+};
+
+/**
+ * The 表格 control, read in the one state it exists in (#250).
+ *
+ * It is not on the page as it loads — the control renders only while the caret is
+ * inside a table — so it cannot be in the page's `controls` list, which means "the
+ * page as it loads". The hook reaches the state (`measureTableControl`), and this
+ * expression is the reading taken in it: the control's own hit area with the same
+ * walk every other control gets, then its press to open the menu.
+ *
+ * The control is landed on whole pixels before it is read, because the popover is
+ * anchored to it and the menu's rows are laid out from its box; a control at a
+ * fractional top reads short and hands its rows the same fraction. The landing is
+ * done on the control rather than on the rows for the reason the file menu's hook
+ * gives: a popover is fixed to the viewport, so scrolling the page under it moves
+ * everything except the rows (#238 row 3).
+ *
+ * No backticks in here: the expression is itself a template literal (#108).
+ */
+const TABLE_CONTROL = (table) => {
+  const expression = `(() => {
+  const label = ${LABEL};
+${WALK}
+  const trigger = document.querySelector(${JSON.stringify(table.trigger)});
+  if (trigger === null) return JSON.stringify({ missing: '表格' });
+  trigger.scrollIntoView({ block: 'center', inline: 'center' });
+  const before = trigger.getBoundingClientRect();
+  window.scrollBy(0, before.top - Math.round(before.top));
+  const control = read(trigger);
+  trigger.click();
+  return JSON.stringify({ control });
+})()`;
+  assertNoDanglingInterpolation("TABLE_CONTROL", expression);
+  return expression;
+};
+
+/**
+ * The contextual menu's seven rows, read while the menu is open (#250).
+ *
+ * Each row is a `role="menuitem"` button over `.touch-target`, so the walk is the
+ * one every other control gets: a 44px row reads 43 at the probe's resolution. The
+ * menu has no scrolling of its own — seven 44px rows fit — but the rows are still
+ * scrolled into view one at a time, the way the block menu's submenus are, because
+ * a row that the popover's collision handling moved under another element would
+ * read 1x1 otherwise.
+ *
+ * No backticks in here: the expression is itself a template literal (#108).
+ */
+const TABLE_MENU = (table) => {
+  const expression = `(() => {
+  const label = ${LABEL};
+${WALK}
+  const menu = document.querySelector(${JSON.stringify(table.menu)});
+  if (menu === null) return JSON.stringify({ open: false });
+  const card = menu.closest('[data-slot="popover-content"]');
+  if (card !== null) card.scrollTop = 0;
+  const rows = [...menu.querySelectorAll('[role="menuitem"]')].map((row) => {
+    row.scrollIntoView({ block: 'center' });
+    return read(row);
+  });
+  return JSON.stringify({ open: true, rows });
+})()`;
+  assertNoDanglingInterpolation("TABLE_MENU", expression);
   return expression;
 };
 
@@ -1853,6 +1943,153 @@ async function measureValueMenu(client, surface) {
 }
 
 /**
+ * Reach the one state the 表格 control exists in, and read it with its menu (#250).
+ *
+ * The control is conditional — it renders only while the caret is inside a table —
+ * so it is not in the page's resting list. This hook reaches the state itself, which
+ * an Instrument is allowed to do (`CONTEXT.md`, "Instrument"): the body paragraph
+ * takes a `/`, the slash menu is waited for by its own name, and its 表格 row is
+ * pressed with the browser's own click event. The table the row inserts is the
+ * documented 3 × 3, so the state is the one a writer reaches, not a second one built
+ * for the measurement.
+ *
+ * When the draft already holds a table — the Instrument's Chrome keeps a profile
+ * between runs — the caret is put inside its first cell instead of inserting a
+ * second, the way the image hook presses a picture the draft already holds. A table
+ * this hook inserted is deleted again through the menu's own 删除表格 row, so the
+ * sweep cannot pile tables into the draft and the claims that run after this one see
+ * the page they expect. A table that was already there is left alone.
+ *
+ * The whole-pixel landing and the rows' walk are `TABLE_CONTROL`'s and `TABLE_MENU`'s.
+ * `missing` is what did not arrive: a declaration that cannot reach its own state is
+ * a failure, not silence.
+ */
+async function measureTableControl(client, table) {
+  const scroll = await client.evaluate("window.scrollY");
+
+  const reached = await reachTableState(client, table);
+  if (reached !== "inserted" && reached !== "existing") {
+    await client.evaluate(`window.scrollTo(0, ${scroll})`);
+    return { missing: reached };
+  }
+
+  await waitForElement(client, table.trigger);
+  const read = JSON.parse(await client.evaluate(TABLE_CONTROL(table)));
+  if (read.missing !== undefined) {
+    await client.evaluate(`window.scrollTo(0, ${scroll})`);
+    return { missing: read.missing };
+  }
+
+  await waitForElement(client, table.menu);
+  await client.settle();
+  const menu = JSON.parse(await client.evaluate(TABLE_MENU(table)));
+
+  // The row is the page's own way out of the state it opened: pressing it is the
+  // same action a visitor takes, and it closes the popover as it runs. A table that
+  // was already in the draft is left where it was, so the press is only made for
+  // the one this hook inserted; if that row cannot be found the popover is closed
+  // the way it was opened, so a failed cleanup cannot leave it over the next claim.
+  if (menu.open === true) {
+    let closed = false;
+
+    if (reached === "inserted") {
+      closed =
+        (await client.evaluate(`(() => {
+          const menu = document.querySelector(${JSON.stringify(table.menu)});
+          if (menu === null) return false;
+          const row = [...menu.querySelectorAll('[role="menuitem"]')].find(
+            (item) => (item.textContent || '').trim() === '删除表格',
+          );
+          if (row === undefined) return false;
+          row.click();
+          return true;
+        })()`)) === true;
+    }
+
+    if (!closed) await clickOnce(client, table.trigger);
+    await waitForGone(client, table.menu);
+  }
+
+  await client.evaluate(`window.scrollTo(0, ${scroll})`);
+
+  return menu.open === true ? { control: read.control, rows: menu.rows } : { missing: "表格操作" };
+}
+
+/**
+ * Put the caret inside a table, inserting the documented one when the document has
+ * none (#250).
+ *
+ * `existing` and `inserted` are the two states the reading is taken in; any other
+ * answer names what was missing (the editor, a paragraph to type into, the slash
+ * menu, its row, the table itself) so the claim can say what failed rather than
+ * pass on a page it never reached.
+ *
+ * The caret is placed through the browser's own range and announced the way a real
+ * selection is, which is how ProseMirror's document listener reads it — the seam
+ * `selectTextOnce` and `caretInFirstBlock` already use.
+ */
+async function reachTableState(client, table) {
+  const existing = await client.evaluate(`(() => {
+    const editable = document.querySelector('[contenteditable="true"]');
+    if (editable === null) return 'editor';
+    const cell = editable.querySelector('table th, table td');
+    if (cell === null) return 'none';
+    editable.focus();
+    const range = document.createRange();
+    range.selectNodeContents(cell);
+    range.collapse(true);
+    const selection = window.getSelection();
+    if (selection === null) return 'selection';
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+    return 'existing';
+  })()`);
+  if (existing !== "none") return existing;
+
+  const placed = await client.evaluate(`(() => {
+    const editable = document.querySelector('[contenteditable="true"]');
+    if (editable === null) return 'editor';
+    const block = editable.querySelector('p');
+    if (block === null) return 'paragraph';
+    editable.focus();
+    const range = document.createRange();
+    range.selectNodeContents(block);
+    range.collapse(true);
+    const selection = window.getSelection();
+    if (selection === null) return 'selection';
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+    return 'placed';
+  })()`);
+  if (placed !== "placed") return placed;
+
+  await client.send("Input.insertText", { text: "/" });
+  await waitForElement(client, table.slashMenu);
+
+  const applied = await client.evaluate(`(() => {
+    const menu = document.querySelector(${JSON.stringify(table.slashMenu)});
+    if (menu === null) return '插入内容';
+    const row = [...menu.querySelectorAll('[role="menuitem"]')].find(
+      (item) => (item.textContent || '').trim() === '表格',
+    );
+    if (row === undefined) return '表格';
+    row.click();
+    return 'applied';
+  })()`);
+  if (applied !== "applied") return applied;
+
+  await waitForElement(client, table.canvasTable);
+  const arrived =
+    (await client.evaluate(
+      `document.querySelector(${JSON.stringify(table.canvasTable)}) !== null`,
+    )) === true;
+
+  return arrived ? "inserted" : "表格";
+}
+
+/**
  * One control's line, which is the whole of what `hit-areas` says about it: the box
  * it draws, the overlay it declares, and the area a pointer really answers on.
  *
@@ -2211,43 +2448,77 @@ const CLAIMS = [
     about: `every .touch-target control answers at ${MIN}+ on both axes`,
     falsification: { injection: true },
     per: "section",
-    // The page's own list is the reading. A page that declares a file menu is read
-    // once more with that menu open, because its four rows are `.touch-target`
-    // controls the page as it loads cannot show (#238 row 3) — and the rows are read
-    // after the list, never instead of it: opening the menu changes the page, and the
-    // list is a reading of the page this claim was handed.
+    // The page's own list is the reading. Two more readings are taken with a surface
+    // the page as it loads cannot show, and they are read after the list, never
+    // instead of it: a page that declares a file menu is read once more with that
+    // menu open (#238 row 3), and a page that declares the conditional 表格 control
+    // is read once more in the in-table state that control exists in (#250). Opening
+    // a menu or inserting a table changes the page, and the list is a reading of the
+    // page this claim was handed.
     read: async (ctx) => {
       const measured = await ctx.read("measure", MEASURE);
-      if (ctx.page.files === undefined) return measured;
+      const extra = {};
 
-      return { ...measured, fileMenu: await measureFileMenu(ctx.client, ctx.page.files) };
+      if (ctx.page.files !== undefined) {
+        extra.fileMenu = await measureFileMenu(ctx.client, ctx.page.files);
+      }
+      if (ctx.page.table !== undefined) {
+        extra.table = await measureTableControl(ctx.client, ctx.page.table);
+      }
+
+      return Object.keys(extra).length === 0 ? measured : { ...measured, ...extra };
     },
     judge: (measured, ctx) => {
       const lines = measured.controls.map(hitAreaLine);
-      if (measured.fileMenu === undefined) return lines;
 
-      const menu = measured.fileMenu;
-      if (menu.missing !== undefined) {
-        return [
-          ...lines,
-          {
+      if (measured.fileMenu !== undefined) {
+        const menu = measured.fileMenu;
+        if (menu.missing !== undefined) {
+          lines.push({
             ok: false,
             line: `  FAIL  the file menu's four rows could not be read — ${
               menu.missing === "文件" ? "文件 is not on the page" : "文件 did not open it"
             }`,
-          },
-        ];
+          });
+        } else {
+          lines.push(
+            ...ctx.page.files.rows.map((name) => {
+              const row = menu.controls.find((control) => control.label === name);
+              return row === undefined
+                ? {
+                    ok: false,
+                    line: `  FAIL  button "${name}" — no such row in the open file menu`,
+                  }
+                : hitAreaLine(row);
+            }),
+          );
+        }
       }
 
-      return [
-        ...lines,
-        ...ctx.page.files.rows.map((name) => {
-          const row = menu.controls.find((control) => control.label === name);
-          return row === undefined
-            ? { ok: false, line: `  FAIL  button "${name}" — no such row in the open file menu` }
-            : hitAreaLine(row);
-        }),
-      ];
+      if (measured.table !== undefined) {
+        const table = measured.table;
+        if (table.missing !== undefined) {
+          lines.push({
+            ok: false,
+            line: `  FAIL  the 表格 control and its menu could not be read — ${table.missing} did not arrive`,
+          });
+        } else {
+          lines.push(hitAreaLine(table.control));
+          lines.push(
+            ...ctx.page.table.rows.map((name) => {
+              const row = table.rows.find((control) => control.label === name);
+              return row === undefined
+                ? {
+                    ok: false,
+                    line: `  FAIL  button "${name}" — no such row in the open 表格 menu`,
+                  }
+                : hitAreaLine(row);
+            }),
+          );
+        }
+      }
+
+      return lines;
     },
   },
   {
@@ -3091,7 +3362,7 @@ const FALSIFY = [
   {
     case: { height: 900, width: 390 },
     claim: "hit-areas",
-    note: "the file menu's rows, which exist only while the menu is open — and this reading opens it, so an unlayered rule lands on the rows while they are there. Each row is 44px tall and its overlay is 44px, and the two export rows sit against each other with no hairline between them: at 40px the row above 导出 HTML loses its lower reach to the row below's overlay and measures 35 instead of 43, while the other three stay at 43 — the walk is what moved, not the box",
+    note: "the menu rows behind the page's own surfaces, which exist only while a surface is open — and this reading opens them, so an unlayered rule lands on the rows while they are there. Each row is 44px tall and its overlay is 44px, and the rows sit against each other with no hairline between them: at 40px the row above a neighbour loses its lower reach to that neighbour's overlay and measures 35 instead of 43, while the rows with room stay at 43 — the walk is what moved, not the box. The file menu's four rows are the entry's subject since #238 row 3, and the 表格 control's seven rows are the same injection's second subject since #250 (the `table` hook reaches the in-table state and opens the menu itself)",
     page: "rich-text-editor",
     property: "height",
     selector: '[data-slot="popover-content"] .touch-target',

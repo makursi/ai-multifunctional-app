@@ -30,11 +30,11 @@ export interface EditorCommandState {
   /**
    * Whether the caret is inside a table.
    *
-   * It is the 表格 button's state: outside a table it opens the grid picker, inside
-   * one it opens the contextual row/column menu (#217). It is read from the
-   * selection rather than from a copy of the document, like every other field here,
-   * so moving the caret in or out of a table flips the menu without the toolbar
-   * keeping a second answer.
+   * It is the 表格 control's presence: the toolbar draws the control only while this
+   * is true (#250), and the control then opens the contextual row/column menu (#217).
+   * It is read from the selection rather than from a copy of the document, like every
+   * other field here, so moving the caret in or out of a table makes the control
+   * appear or disappear without the toolbar keeping a second answer.
    */
   readonly inTable: boolean;
   readonly pressed: Readonly<Partial<Record<CommandId, boolean>>>;

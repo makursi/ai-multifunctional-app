@@ -45,7 +45,7 @@ import {
   insertAboveItem,
   insertAboveMenu,
   insertImageFromToolbar,
-  insertTableOfSize,
+  insertDefaultTable,
   linkField,
   notAnImage,
   open,
@@ -765,35 +765,45 @@ test("Escape closes the slash menu, and the slash it opened on stays text", asyn
 });
 
 /**
- * Tables (#217), driven the way a visitor drives them.
+ * Tables (#217, #250), driven the way a visitor drives them.
  *
- * The picker and the contextual menu are transient surfaces the hit-area instrument
- * deliberately does not declare; the gate opens them through the toolbar's own 表格
- * button and presses their cells and rows at their coordinates. What is asserted is
- * the table the canvas then holds — rows, header cells, cells and their text — not
- * TipTap's state, so a picker that opened a 3 × 3 for every cell would fail here.
+ * Since #250 insertion has one entrance — the slash menu's 表格 row, which applies
+ * the documented 3 × 3 (`TABLE_DEFAULT_SIZE`) — and the toolbar's 表格 control
+ * exists only while the caret is inside a table. The control is absent rather than
+ * disabled outside a table, because a disabled control with no reason is the dead
+ * end this Tool has a rule against (重试 is the precedent for a control that exists
+ * in one state). What is asserted is the table the canvas then holds — rows, header
+ * cells, cells and their text — not TipTap's state, so a row that opened a different
+ * size would fail here.
  */
-test("the grid picker inserts the rows and columns it was given", async ({ page }) => {
+test("the 表格 control is absent outside a table, and the slash menu inserts the documented 3 × 3", async ({
+  page,
+}) => {
   await open(page);
 
-  // Outside a table the button opens the picker, so it is not a menu trigger.
-  await expect(tableTrigger(page)).not.toHaveAttribute("aria-haspopup");
+  // Outside a table there is no control at all: not a second surface, not a
+  // disabled one — absent.
+  await expect(tableTrigger(page)).toHaveCount(0);
 
-  await insertTableOfSize(page, 2, 3);
+  await insertDefaultTable(page);
 
   const table = canvas(page).locator("table");
   await expect(table).toHaveCount(1);
-  await expect(table.locator("tr")).toHaveCount(2);
+  await expect(table.locator("tr")).toHaveCount(3);
   await expect(table.locator("tr").first().locator("th")).toHaveCount(3);
-  await expect(table.locator("td")).toHaveCount(3);
+  await expect(table.locator("td")).toHaveCount(6);
 
-  // Inside the table the same button is the contextual menu's trigger.
-  await expect(tableTrigger(page)).toHaveAttribute("aria-haspopup", "menu");
+  // Inside the table the control appears under the same name, with one state: it is
+  // a menu trigger now and unconditionally.
+  const trigger = tableTrigger(page);
+  await expect(trigger).toHaveCount(1);
+  await expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+  await expect(trigger).toHaveAttribute("aria-label", "表格");
 });
 
 test("typing in a cell edits that cell", async ({ page }) => {
   await open(page);
-  await insertTableOfSize(page, 2, 2);
+  await insertDefaultTable(page);
 
   const cell = canvas(page).locator("table th").nth(1);
   await cell.click();
@@ -802,11 +812,11 @@ test("typing in a cell edits that cell", async ({ page }) => {
   await expect(cell).toHaveText("单元格内容");
 });
 
-test("inside a table the trigger becomes 表格 and each row and column action does what it says", async ({
+test("inside a table 表格 opens the seven-row menu and each row and column action does what it says", async ({
   page,
 }) => {
   await open(page);
-  await insertTableOfSize(page, 2, 3);
+  await insertDefaultTable(page);
 
   const table = canvas(page).locator("table");
   const rows = table.locator("tr");
@@ -819,10 +829,10 @@ test("inside a table the trigger becomes 表格 and each row and column action d
   // The menu is already open, so its first row is pressed where it stands; every
   // later action reopens it, because choosing a row closes it.
   await pressAt(page, tableMenuItem(page, "上方插入行"));
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(4);
 
   await pressTableMenuItem(page, "下方插入行");
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(5);
 
   await pressTableMenuItem(page, "左侧插入列");
   await expect(firstRowCells).toHaveCount(4);
@@ -831,7 +841,7 @@ test("inside a table the trigger becomes 表格 and each row and column action d
   await expect(firstRowCells).toHaveCount(5);
 
   await pressTableMenuItem(page, "删除行");
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(4);
 
   await pressTableMenuItem(page, "删除列");
   await expect(firstRowCells).toHaveCount(4);
@@ -840,11 +850,12 @@ test("inside a table the trigger becomes 表格 and each row and column action d
    * 删除表格 is the one action that ends the table's existence, and the paragraph
    * is part of it: a document that was the title and one table must not end with no
    * block to type into. The keystroke after the deletion is what proves the caret
-   * is in that paragraph rather than in the title block.
+   * is in that paragraph rather than in the title block, and the control's absence
+   * is what proves it exists only in one state.
    */
   await pressTableMenuItem(page, "删除表格");
   await expect(table).toHaveCount(0);
-  await expect(tableTrigger(page)).not.toHaveAttribute("aria-haspopup");
+  await expect(tableTrigger(page)).toHaveCount(0);
 
   await expect(bodyParagraph(page)).toHaveText("");
   await page.keyboard.type("删除表格后继续写。");
@@ -853,7 +864,9 @@ test("inside a table the trigger becomes 表格 and each row and column action d
 
 /**
  * The slash menu's half of the table insert: it has no second step, so 表格 applies
- * the documented 3 × 3 (`TABLE_DEFAULT_SIZE`) rather than opening the picker.
+ * the documented 3 × 3 (`TABLE_DEFAULT_SIZE`) rather than opening a picker. Since
+ * #250 this row is the only entrance that inserts a table, and the control outside
+ * a table does not exist.
  *
  * It also deletes the table it just made, so the contract is read after the action
  * rather than only as an insert assertion: after 删除表格 exactly one empty paragraph
@@ -866,6 +879,7 @@ test("the slash menu lists 表格, inserts a 3 × 3 table, and 删除表格 leav
   page,
 }) => {
   await open(page);
+  await expect(tableTrigger(page)).toHaveCount(0);
   await bodyParagraph(page).click();
   await page.keyboard.type("/");
 
@@ -885,9 +899,10 @@ test("the slash menu lists 表格, inserts a 3 × 3 table, and 删除表格 leav
   await expect(table.locator("td")).toHaveCount(6);
 
   /*
-   * The caret is put into the table before the menu opens, the way the delete case
-   * above does it: 表格 is one button in two states, and which state it opens is the
-   * selection's (`useEditorCommandState`'s `inTable`), not a second flag.
+   * The caret is put into the table before the menu opens, the way the case above
+   * does it: 表格 exists only while the selection is inside a table
+   * (`useEditorCommandState`'s `inTable`), so its appearance here is the state
+   * change and not a second flag.
    *
    * What is asserted after 删除表格 is the outcome, not which code produced it. The
    * empty body paragraph the slash menu typed into is still in the document — the
@@ -903,9 +918,11 @@ test("the slash menu lists 表格, inserts a 3 × 3 table, and 删除表格 leav
   const paragraphs = editor(page).locator(":scope > p");
 
   await table.locator("th").first().click();
+  await expect(tableTrigger(page)).toHaveCount(1);
   await pressTableMenuItem(page, "删除表格");
 
   await expect(table).toHaveCount(0);
+  await expect(tableTrigger(page)).toHaveCount(0);
   await expect(paragraphs).toHaveCount(1);
   await expect(bodyParagraph(page)).toHaveText("");
   await page.keyboard.type("删除表格后继续写。");
@@ -1129,7 +1146,9 @@ test("an image and a table export in both formats, with the width only in the HT
   await insertImageFromToolbar(page, pngFile("照片.png"));
   await expect(imagesInCanvas(page)).toHaveCount(1);
 
-  await insertTableOfSize(page, 2, 2);
+  // The documented 3 × 3, through the one entrance (#250): the words go in two of
+  // its three columns, and the third is empty in both files.
+  await insertDefaultTable(page);
   const table = canvas(page).locator("table");
   await expect(table).toHaveCount(1);
 
@@ -1152,9 +1171,9 @@ test("an image and a table export in both formats, with the width only in the HT
 
   const markdownBytes = await readDownload(markdown);
   expect(markdownBytes).toContain("![照片](data:image/png;base64,");
-  expect(markdownBytes).toContain("| 项目 | 数量 |");
-  expect(markdownBytes).toContain("| --- | --- |");
-  expect(markdownBytes).toContain("| 甲 | 1 |");
+  expect(markdownBytes).toContain("| 项目 | 数量 |  |");
+  expect(markdownBytes).toContain("| --- | --- | --- |");
+  expect(markdownBytes).toContain("| 甲 | 1 |  |");
   // The documented degradation: GFM has no width, so the Markdown file cannot be
   // mistaken for one that kept it.
   expect(markdownBytes).not.toContain("width");
@@ -1176,19 +1195,20 @@ test("an image and a table export in both formats, with the width only in the HT
 });
 
 /**
- * A table picked while the image is still selected keeps the image (#216/#217).
+ * An image and a table inserted through the page's own surfaces coexist (#216/#217,
+ * #250).
  *
  * The image insert deliberately leaves a `NodeSelection` on the picture — that is how
- * a second insert appends — and the table insert used to run the plain command, which
- * treats that selection as content to replace: the picture vanished and the export
- * carried nothing but the grid. So this case presses nothing on the canvas between
- * the two inserts, and reads the document back through both exports: the blocks
- * survive on screen, and the files prove they are the same document.
- *
- * It is the small, direct version of the export case above; that one is about the two
- * writers, and this one is about the selection the picker inherits.
+ * a second insert appends — and #217's bug was a table insert that treated that
+ * selection as content to replace, so the picture vanished and the export carried
+ * nothing but the grid. Since #250 the grid picker is gone and both remaining table
+ * entrances arrive with a caret, so the selected-node state is no longer reachable
+ * from the page; what this case keeps is the outcome the bug took away — both blocks
+ * are in the canvas, and the files prove they are the same document.
  */
-test("a table inserted while the image is still selected keeps both blocks", async ({ page }) => {
+test("an image and a table inserted through the page's surfaces keep both blocks", async ({
+  page,
+}) => {
   await open(page);
   await writeInTitle(page, "图文并存");
   await writeInBody(page, "一段正文。");
@@ -1196,16 +1216,14 @@ test("a table inserted while the image is still selected keeps both blocks", asy
   await insertImageFromToolbar(page, pngFile("照片.png"));
   await expect(imagesInCanvas(page)).toHaveCount(1);
 
-  // No press between the insert and the picker: the picture is still the selection,
-  // which is the state in which the table insert used to replace it.
-  await insertTableOfSize(page, 2, 2);
+  await insertDefaultTable(page);
   await expect(imagesInCanvas(page)).toHaveCount(1);
   await expect(canvas(page).locator("table")).toHaveCount(1);
 
   const markdown = await readDownload(await downloadFromFileMenu(page, "导出 Markdown"));
   expect(markdown).toContain("![照片](data:image/png;base64,");
-  expect(markdown).toContain("|  |  |");
-  expect(markdown).toContain("| --- | --- |");
+  expect(markdown).toContain("|  |  |  |");
+  expect(markdown).toContain("| --- | --- | --- |");
 
   const standalone = await readDownload(await downloadFromFileMenu(page, "导出 HTML"));
   expect(standalone).toContain('<img src="data:image/png;base64,');
@@ -2615,7 +2633,7 @@ test.describe("the block menu's actions and 在上方插入 (#236)", () => {
   }) => {
     await open(page);
     await writeInTitle(page, "表格清空");
-    await insertTableOfSize(page, 2, 3);
+    await insertDefaultTable(page);
 
     const table = canvas(page).locator("table");
     await expect(table).toHaveCount(1);
@@ -2636,8 +2654,8 @@ test.describe("the block menu's actions and 在上方插入 (#236)", () => {
 
     await expect
       .poll(() => cells.evaluateAll((all) => all.map((cell) => cell.textContent ?? "")))
-      .toEqual(["", "", "", "", "", ""]);
-    await expect(table.locator("tr")).toHaveCount(2);
+      .toEqual(["", "", "", "", "", "", "", "", ""]);
+    await expect(table.locator("tr")).toHaveCount(3);
     await expect(table.locator("tr").first().locator("th")).toHaveCount(3);
 
     // One 撤销 brings every cell's contents back together.
