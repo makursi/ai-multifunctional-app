@@ -8,22 +8,17 @@
  * image panel's placement (#218) has been in the core since it was written for the
  * same reason, and the block handle's (#229) too.
  *
- * The two constants are the panel's own numbers: eight pixels between the bar and
- * the words it belongs to, and eight at the viewport's edges. Reading them from one
- * place per surface keeps the selection's two sides and the panel's two sides on one
- * measure rather than two that drift.
+ * The cascade itself is `core/floating-placement.ts` since #253's review: the
+ * selection toolbar and the image panel carried the same three steps and their own
+ * pair of eights, and one rule written twice is one rule that can drift. What stays
+ * here is the part that is this surface's: a bar that belongs to words, which has
+ * nowhere to go but above, flush against the band, or below.
  */
 
-/** The gap between the bar and the words, and the margin it keeps from the edges. */
-const GAP = 8;
-const EDGE = 8;
+import { placeFloatingSurface, type FloatingAnchor } from "./floating-placement";
 
 /** The selection's viewport rectangle, which may span several lines. */
-export interface SelectionBox {
-  readonly bottom: number;
-  readonly left: number;
-  readonly top: number;
-}
+export type SelectionBox = FloatingAnchor;
 
 /** The bar's own measured box. */
 export interface SelectionToolbarSize {
@@ -70,18 +65,7 @@ export function placeSelectionToolbar(
   viewport: SelectionToolbarViewport,
   band: number,
 ): SelectionToolbarPlacement {
-  const above = anchor.top - size.height - GAP;
-  const below = anchor.bottom + GAP;
-  const left = Math.max(EDGE, Math.min(anchor.left, viewport.width - size.width - EDGE));
-  const topLimit = Math.max(EDGE, band);
+  const placement = placeFloatingSurface(anchor, size, viewport, band);
 
-  if (above >= topLimit) return { left, top: above };
-
-  // The band took the eight-pixel gap but not the bar: flush against the row's
-  // bottom edge, still above the words rather than on them. No extra margin is
-  // added on top of the band: it is where the row ends, and a bar one pixel under
-  // it is already clear of the row.
-  if (topLimit + size.height <= anchor.top) return { left, top: topLimit };
-
-  return { left, top: below };
+  return { left: placement.left, top: placement.top };
 }

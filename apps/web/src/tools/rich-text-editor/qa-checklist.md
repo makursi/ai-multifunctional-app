@@ -60,7 +60,9 @@ here re-runs it.
       canvas and the store empty.
 - [ ] **▣** A refused write shows 保存失败，草稿还在页面上。 with a visible 重试, and
       pressing 重试 writes the document that failed.
-- [ ] **▣** 链接 sets, edits and removes a link on selected text.
+- [ ] **▣** 链接 sets, edits and removes a link on selected text, and `Mod-K` with a
+      caret and nothing selected opens the address field at the caret; with the caret
+      inside an existing link the field arrives holding that link's address (#253).
 - [ ] **▣** 插入图片 opens the file picker; the chosen PNG becomes an image node whose
       `src` is a `data:` URL, whose alt is the file's name, and that fills the
       measure without overflowing it; a reload brings the same picture back.
@@ -346,12 +348,16 @@ here re-runs it.
       holds the focus (not the browser's blue ring), the caret is visible, and the
       line is back to the hairline after the focus leaves.
 - [ ] At 360, 375, 390, 768 and 1024 px the canvas keeps its reading measure; the
-      instrument prints the row's fit (the page's horizontal overflow), the slash
-      menu's fifteen rows, the file menu's rows and every control's hit area, and a
-      person reads those numbers.
+      instrument prints the row's fit (the page's horizontal overflow, and the two
+      wider states' fit inside the card), the slash menu's fifteen rows, the file
+      menu's rows and every control's hit area, and a person reads those numbers.
 - [ ] At 390px the failure sentence and 重试 together still leave the file menu on
       screen and the page without horizontal overflow: that is the widest the right
-      end ever gets.
+      end ever gets. The middle region scrolls sideways to make room (a swipe, no
+      drawn scrollbar), and the row's own height does not change (#253).
+- [ ] With the caret inside a table at 360 / 375 / 390px, the conditional 表格 control
+      is partly off the middle region's right edge and reached by swiping it; the
+      resting row, without it, still fits without scrolling (#253).
 - [ ] At 360 and 375px the selection row scrolls sideways inside its own box: six
       marks and the link are reachable by a swipe, none is cut below 44px, and the
       box stays inside the viewport. The instrument prints the row's box at all five

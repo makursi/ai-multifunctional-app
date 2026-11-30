@@ -804,30 +804,83 @@ export function blockHandle(page: Page): Locator {
 }
 
 /**
- * Wait until 块手柄 is drawn beside the block that holds the caret.
+ * The rail's overhang above the handle: 在上方插入's 44px plus the 4px gap
+ * (`core/block.ts`'s `BLOCK_RAIL_HEIGHT` less the handle's own box).
+ *
+ * Spelled out here rather than imported, because this file drives the page and
+ * reads it; a constant imported from the code under test would agree with it whether
+ * or not the placement is right. It is a wait's arithmetic, not a claim: the
+ * geometry the placement owes is the hit-area Instrument's
+ * (`block-handle-clearance`).
+ */
+const RAIL_OVERHANG = 48;
+
+/**
+ * The pinned row's card, which is the top of the usable viewport (#252).
+ *
+ * The wrapper around it has no anchor on purpose, so this names the card the
+ * fingerprint also anchors: its bottom edge is the band the rail is clamped below.
+ */
+export function pinnedRowCard(page: Page): Locator {
+  return page.locator('[data-slot="rich-text-toolbar"]');
+}
+
+/**
+ * Whether the rail is drawn beside `block` right now.
+ *
+ * `placeBlockHandle` puts the pair's top at the block's top and the handle
+ * {@link RAIL_OVERHANG} below it — unless the pair would land in the pinned row's
+ * band, in which case the whole pair is moved down until 在上方插入 starts at the
+ * row's bottom edge. Since #252 that band is a second clamp beside the viewport's
+ * own, so the expected handle top is `max(block.top, band + RAIL_OVERHANG)`: a block
+ * that has been scrolled under the row is placed at the row's edge, not at the
+ * block's. The cases stay away from the viewport's bottom edge, which is the other
+ * clamp the placement has.
+ */
+async function railNamesBlock(page: Page, block: () => Promise<Locator | null>): Promise<boolean> {
+  const target = await block();
+  if (target === null) return false;
+
+  const box = await target.boundingBox();
+  const handle = await blockHandle(page).boundingBox();
+  if (box === null || handle === null) return false;
+
+  const row = await pinnedRowCard(page).boundingBox();
+  const band = row === null ? 0 : row.y + row.height;
+
+  return Math.abs(handle.y - Math.max(box.y, band + RAIL_OVERHANG)) <= 1;
+}
+
+/**
+ * Wait until 块手柄 is drawn beside a named block.
  *
  * Until #251 this wait read the row's 块类型 trigger: moving the caret into another
  * block changed that trigger's accessible name, which meant the editor's
  * transaction had committed and the handle's own render — and with it the fixed
  * position a coordinate press needs — had followed. The trigger left the row with
- * the rest of its formatting commands, so the state is now read where it lives:
- * the handle's top edge is placed on the top edge of the block it names
- * (`core/block.ts`'s `placeBlockHandle`), and the rail is only clamped at the
- * viewport's edges, which these cases stay away from. It is a wait for the state
- * that receives the next press, not a geometry claim.
+ * the rest of its formatting commands, so the state is now read where it lives: the
+ * handle's position against the block it names. It is a wait for the state that
+ * receives the next press, not a geometry claim.
+ */
+export async function waitForHandleToNameBlock(page: Page, block: Locator): Promise<void> {
+  await expect.poll(() => railNamesBlock(page, async () => block)).toBe(true);
+}
+
+/**
+ * Wait until 块手柄 is drawn beside the block that holds the caret.
+ *
+ * The caret's block is read on every attempt rather than once, so a caret that moved
+ * while the poll was waiting is waited for where it went.
  */
 export async function waitForHandleToNameCaret(page: Page): Promise<void> {
   await expect
-    .poll(async () => {
-      const caret = await caretBlock(page);
-      if (caret === null) return false;
+    .poll(() =>
+      railNamesBlock(page, async () => {
+        const caret = await caretBlock(page);
 
-      const block = await documentBlocks(page).nth(caret.index).boundingBox();
-      const handle = await blockHandle(page).boundingBox();
-      if (block === null || handle === null) return false;
-
-      return Math.abs(handle.y - block.y) <= 1;
-    })
+        return caret === null ? null : documentBlocks(page).nth(caret.index);
+      }),
+    )
     .toBe(true);
 }
 

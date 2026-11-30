@@ -20,12 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
-import {
-  TEXT_ALIGN_ATTRIBUTE,
-  TEXT_ALIGN_NODE_TYPES,
-  canonicalTextAlign,
-  type TextAlignment,
-} from "../core/align";
+import { blockAlignment, type TextAlignment } from "../core/align";
 import {
   BLOCK_ALIGN_LABEL,
   BLOCK_CONVERT_LABEL,
@@ -288,21 +283,6 @@ function blockTypeCommand(node: ProseMirrorNode): CommandId | null {
   if (node.type.name !== "heading") return null;
 
   return headingCommand(Number(node.attrs.level ?? 1));
-}
-
-/**
- * The alignment the named block carries (#249), or `null` when its type cannot.
- *
- * The two types in `TEXT_ALIGN_NODE_TYPES` are the scope: alignment is an attribute
- * of a paragraph or a heading, and on any other node the row would name a value the
- * node does not have and run a command that writes nothing. `canonicalTextAlign` is
- * the same reader the HTML sanitiser uses, so the value the menu names and the value
- * an export writes cannot disagree; `left` is the attribute's absence.
- */
-function blockAlignment(node: ProseMirrorNode): TextAlignment | null {
-  if (!(TEXT_ALIGN_NODE_TYPES as readonly string[]).includes(node.type.name)) return null;
-
-  return canonicalTextAlign(node.attrs[TEXT_ALIGN_ATTRIBUTE]) ?? "left";
 }
 
 export function BlockHandle({

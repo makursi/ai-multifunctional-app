@@ -32,15 +32,32 @@ import { TableControl } from "../table-control/table-control";
  * is safe and the file menu. A command added to the table therefore does not appear
  * here; its home is decided by what it acts on, not by the table's `group` axis.
  *
- * The middle region is a plain flex row, not a scroll container. Its own vertical
- * padding is load-bearing: the row's 60px is 44px of controls plus 3px above and
- * below here, 4px above and below on the outer card, and the card's two 1px
- * hairlines — the same 60 the pre-hydration placeholder commits to
+ * The middle region is a horizontal scroller again, and a plain one (#253's review
+ * of #251). #251 removed the region with the controls that needed it, on the premise
+ * that four controls always fit — true of the resting row, and false of two states
+ * the spec did not enumerate: 表格 is present (+44px and its gaps) and the failure
+ * sentence brings 重试 (+134px at the right end). Those two states are rare, and the
+ * row's own height is committed to the 60px placeholder, so the answer is a region
+ * that scrolls sideways rather than children drawn over each other: the resting row
+ * still fits at 360, 375 and 390 without scrolling, and the wider states are reached
+ * by a swipe. It carries no `data-slot` and no claim: the retired `toolbar-scroll-end`
+ * claim required the region to overflow, which the resting row never does, so
+ * resurrecting it would redden the row by construction.
+ *
+ * No scrollbar is drawn (`[scrollbar-width:none]` and the webkit counterpart): a bar
+ * takes four pixels out of the region's 44px content box, and the padding that used
+ * to hold it is exactly what #251 narrowed to reach 60px, so a drawn bar would either
+ * clip the controls' 44px boxes or grow the row past the height the placeholder
+ * promises. The overflow is clipped at the region's own padding box, which is inside
+ * the row's content box — the reading `pinned-toolbar-row` takes with 表格 present
+ * and with the failure sentence showing.
+ *
+ * Its own vertical padding is load-bearing: the row's 60px is 44px of controls plus
+ * 3px above and below here, 4px above and below on the outer card, and the card's
+ * two 1px hairlines — the same 60 the pre-hydration placeholder commits to
  * (`RichTextEditor.tsx`). Drop the padding and the row silently becomes 54px, so the
  * placeholder would promise a height the row no longer has and the canvas would
- * move on the first paint. A row too wide for its column is not this region's
- * problem either: it widens the page, which the hit-area Instrument's
- * `horizontal-overflow` claim already reads.
+ * move on the first paint.
  *
  * 表格 is the one conditional control (#250): it is drawn only while `inTable` says
  * the caret is inside a table, because its one state is the contextual menu. It sits
@@ -115,7 +132,7 @@ export function EditorToolbar({
       data-slot="rich-text-toolbar"
       role="toolbar"
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2.5 px-1 py-[3px]">
+      <div className="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-2.5 overflow-x-auto px-1 py-[3px] [&::-webkit-scrollbar]:hidden">
         {commandsInGroup("history").map((command) => {
           /*
            * 撤销 and 重做 are the only controls in this row that are disabled at

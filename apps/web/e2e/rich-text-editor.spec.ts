@@ -84,6 +84,7 @@ import {
   textOf,
   titleBlock,
   toolbarControl,
+  waitForHandleToNameBlock,
   waitForHandleToNameCaret,
   widthPreset,
   writeInBody,
@@ -555,6 +556,53 @@ test("the link action sets, edits and removes a link on selected text", async ({
   await pressAt(page, page.getByRole("button", { name: "移除", exact: true }));
 
   await expect(canvas(page).locator("a")).toHaveCount(0);
+});
+
+/*
+ * `Mod-K` with a caret (#253's review of #251).
+ *
+ * #251 moved the link action into the toolbar that follows a selection, and that row
+ * is not in the document while the selection is empty — so the shortcut did nothing
+ * at a caret, including a caret inside a link whose address the field would have
+ * prefilled. The request now mounts the row in its link-only state, anchored at the
+ * caret's own rectangle, and this case asserts both states a writer reaches: a bare
+ * caret, and a caret inside an existing link.
+ */
+test("Mod-K opens the address field at a caret, and prefills it inside a link", async ({
+  page,
+}) => {
+  await open(page);
+  await writeInBody(page, "链接的字。");
+
+  // A bare caret: the row that follows a selection is not on the page at all, so the
+  // shortcut has to be the thing that brings the field up. End collapses the caret a
+  // press on a block can leave as a one-character selection (measured: the click lands
+  // on the paragraph's last character and selects it), so the state below is the
+  // caret the review names rather than a selection that would pass for one.
+  await bodyParagraph(page).click();
+  await page.keyboard.press("End");
+  await expect(selectionToolbar(page)).toHaveCount(0);
+  await page.keyboard.press("Control+k");
+  await expect(linkField(page)).toBeVisible();
+  await expect(linkField(page)).toHaveValue("");
+
+  // 应用 on a caret leaves the words alone and arms the mark for what is typed next,
+  // which is the other half of "the field works at a caret" rather than only opening.
+  // The row leaves with its field: it was mounted by one request, not kept as a
+  // toolbar with no subject.
+  await linkField(page).fill("https://example.com/caret");
+  await pressAt(page, page.getByRole("button", { name: "应用", exact: true }));
+  await expect(selectionToolbar(page)).toHaveCount(0);
+  await page.keyboard.type("接着写");
+  await expect(canvas(page).locator('a[href="https://example.com/caret"]')).toHaveText("接着写");
+
+  // A caret inside the link: the field is the link's address, and it arrives
+  // prefilled without the words being selected first — the case the review named.
+  // End again collapses what the press on the link leaves behind.
+  await canvas(page).locator("a").click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Control+k");
+  await expect(linkField(page)).toHaveValue("https://example.com/caret");
 });
 
 test("undo and redo work from the keyboard and from the toolbar", async ({ page }) => {
@@ -3421,7 +3469,46 @@ test.describe("highlight and alignment (#230)", () => {
   });
 
   /*
-   * Alignment is not a block command (#230), and #235's 转换为 is the third menu
+   * The block the handle names, not the block holding the caret (#249, proved since
+   * #253's review).
+   *
+   * Every case above puts the caret and the pointer on the same block, so a reading
+   * taken from the caret would pass them: the test says so itself, in the comment on
+   * the first one. This case separates the two. The caret is in the first paragraph
+   * and the pointer is over the second, and 对齐 has to change the second — the block
+   * the handle names — while the first keeps no alignment at all. A menu that read
+   * the caret would center the first paragraph and leave the second alone, which is
+   * the exact inverse of what this asserts.
+   */
+  test("对齐 changes the block the handle names, not the block holding the caret", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInBody(page, "第一段，光标在这里。");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("第二段，手柄指这里。");
+
+    const first = documentBlocks(page).nth(1);
+    const second = documentBlocks(page).nth(2);
+    await expect(first).toHaveText("第一段，光标在这里。");
+    await expect(second).toHaveText("第二段，手柄指这里。");
+
+    // The caret goes back to the first paragraph, then the pointer moves to the
+    // second: the handle follows the pointer (`blockAtPointer`), and the wait is its
+    // own position against the second block, so the presses below happen after the
+    // render that moved it.
+    await first.click();
+    await second.hover();
+    await waitForHandleToNameBlock(page, second);
+
+    await openBlockAlignMenu(page);
+    await pressAt(page, blockAlignItem(page, "居中"));
+
+    await expect(second).toHaveCSS("text-align", "center");
+    expect(await first.getAttribute("style"), "the caret's block was not touched").toBeNull();
+  });
+
+  /*
    * that reads the command table. The command table's `align` group carries a
    * `block` value outside the slash menu's set, and the 块类型 popover used to read
    * the same `block` group; #251 removed that popover with the row's formatting

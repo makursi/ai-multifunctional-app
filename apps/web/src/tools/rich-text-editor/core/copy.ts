@@ -136,6 +136,17 @@ export const SLASH_MENU_GROUP_LABEL = {
 export const SELECTION_TOOLBAR_LABEL = "选中文本的格式";
 
 /**
+ * What the same row is called when it exists for the link field alone (#253).
+ *
+ * `Mod-K` with a collapsed caret has no selection to put six marks beside, so the
+ * row is mounted by that request and draws only the link action. It is not a format
+ * row then, and the name says what it is: the region is the link's, anchored at the
+ * caret. The command table still names the button itself (链接); this is the region
+ * around it, which is the thing a screen reader announces before the button.
+ */
+export const LINK_ONLY_TOOLBAR_LABEL = "链接";
+
+/**
  * The import confirmation's words (#211).
  *
  * The dialog exists only after a file is chosen while the draft says something, so

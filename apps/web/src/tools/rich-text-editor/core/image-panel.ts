@@ -17,6 +17,14 @@
  * to be made twice rather than followed by the test.
  */
 
+import {
+  FLOATING_EDGE,
+  placeFloatingSurface,
+  type FloatingAnchor,
+  type FloatingSize,
+  type FloatingViewport,
+} from "./floating-placement";
+
 /**
  * The four shares of the measure the panel offers, narrowest first.
  *
@@ -59,42 +67,19 @@ export function widthPresetLabel(width: number): string {
   return `宽度 ${width}%`;
 }
 
-/**
- * The gap between the bar and the picture, and the margin it keeps from the viewport.
- *
- * Eight is the same number the selection toolbar uses for the same two jobs, so the
- * two floating rows on this page are placed by one measure rather than two.
- */
-const GAP = 8;
-const EDGE = 8;
-
 /** The image's rectangle in viewport coordinates, as `getBoundingClientRect` gives it. */
-export interface PanelAnchor {
-  readonly bottom: number;
-  readonly left: number;
-  readonly top: number;
-}
+export type PanelAnchor = FloatingAnchor;
 
 /** The bar's own measured box. */
-export interface PanelSize {
-  readonly height: number;
-  readonly width: number;
-}
+export type PanelSize = FloatingSize;
 
 /** The viewport the bar has to stay inside. */
-export interface Viewport {
-  readonly height: number;
-  readonly width: number;
-}
+export type Viewport = FloatingViewport;
 
 /** Where the bar goes, in viewport coordinates. */
 export interface PanelPlacement {
   readonly left: number;
   readonly top: number;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), Math.max(max, min));
 }
 
 /**
@@ -109,6 +94,12 @@ function clamp(value: number, min: number, max: number): number {
  * bar off the page: a control a visitor cannot reach is worse than one on top of a
  * photograph that fills the screen.
  *
+ * The first three steps — above, flush against the band, below — are
+ * `core/floating-placement.ts`, shared with the selection toolbar (#253's review):
+ * the two rows carried the same cascade and their own pair of eights. What is this
+ * function's own is the fourth step: the selection toolbar has no case where the
+ * anchor is taller than the viewport, and a picture can be.
+ *
  * `band` is the usable top of the viewport (#252): the pinned command row's bottom
  * edge. "Room above" is measured from it rather than from the viewport's own top,
  * so an image that would put the bar inside the row flips below instead, and the
@@ -116,9 +107,6 @@ function clamp(value: number, min: number, max: number): number {
  * the row that the eight-pixel gap does not fit still gets the bar above it when the
  * bar itself does: the top is then the row's bottom edge, which keeps the bar out of
  * the band and off the picture at a tighter gap rather than covering the picture.
- * The width is clamped first, because a bar measured wider than the viewport (a
- * window narrower than one row of controls) would otherwise make the left clamp
- * impossible and put the bar's right end past the edge.
  */
 export function placeImagePanel(
   anchor: PanelAnchor,
@@ -126,21 +114,18 @@ export function placeImagePanel(
   viewport: Viewport,
   band: number,
 ): PanelPlacement {
-  const width = Math.min(size.width, viewport.width - 2 * EDGE);
-  const left = clamp(anchor.left, EDGE, viewport.width - width - EDGE);
+  const placement = placeFloatingSurface(anchor, size, viewport, band);
 
-  const above = anchor.top - size.height - GAP;
-  const below = anchor.bottom + GAP;
-  const bottomLimit = viewport.height - size.height - EDGE;
-  const topLimit = Math.max(EDGE, band);
+  if (placement.side !== "below") return { left: placement.left, top: placement.top };
+  if (placement.top + size.height <= viewport.height - FLOATING_EDGE) {
+    return { left: placement.left, top: placement.top };
+  }
 
-  if (above >= topLimit) return { left, top: above };
-  // The band took the eight-pixel gap but not the bar: flush against the row's
-  // bottom edge, still above the picture rather than on it. No extra margin is
-  // added on top of the band: it is where the row ends, and a bar one pixel under
-  // it is already clear of the row.
-  if (topLimit + size.height <= anchor.top) return { left, top: topLimit };
-  if (below + size.height <= viewport.height - EDGE) return { left, top: below };
+  const topLimit = Math.max(FLOATING_EDGE, band);
+  const bottomLimit = viewport.height - size.height - FLOATING_EDGE;
 
-  return { left, top: clamp(below, topLimit, bottomLimit) };
+  return {
+    left: placement.left,
+    top: Math.min(Math.max(placement.top, topLimit), Math.max(bottomLimit, topLimit)),
+  };
 }

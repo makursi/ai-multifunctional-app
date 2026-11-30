@@ -1309,6 +1309,67 @@ const CARET_LINE = (page) => `(() => {
 assertNoDanglingInterpolation("CARET_LINE", CARET_LINE({ row: "" }));
 
 /**
+ * The row's two regions and the file trigger, against the row's own content box
+ * (#253's review of #251).
+ *
+ * The row above the canvas is 60px and its right end is `shrink-0`, so the two rare
+ * states that make the middle wider than its column — 表格 present, and the failure
+ * sentence with 重试 — used to be drawn over the save status rather than measured by
+ * anything. The page-level overflow claim cannot see it: the overflow stayed inside
+ * the card. This reads what that claim needs to know instead: the card's content box,
+ * each of its two children's boxes, the middle's own scroll geometry, and the 文件
+ * trigger's box (the control at the right end whose position the ticket says must not
+ * move).
+ *
+ * The children's boxes are read as `getBoundingClientRect` gives them, which is the
+ * layout box rather than the painted one: a child that overflows its *region* is
+ * clipped by that region, so what says "drawn outside the row" is the region's own
+ * box leaving the card, plus the region's `overflow-x` when its content does not fit.
+ * That pair is the predicate; a box alone would report the scroll region's own
+ * overflow as a child drawn over its neighbour.
+ *
+ * No backticks in here: the expression is itself a template literal (#108).
+ */
+const ROW_FIT = (page) => `(() => {
+  const row = document.querySelector(${JSON.stringify(page.row)});
+  if (row === null) return JSON.stringify({ missing: "the row" });
+  const style = getComputedStyle(row);
+  const box = row.getBoundingClientRect();
+  const content = {
+    bottom: box.bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom),
+    left: box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft),
+    right: box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight),
+    top: box.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop),
+  };
+  const children = [...row.children].map((child) => {
+    const rect = child.getBoundingClientRect();
+    const own = getComputedStyle(child);
+    return {
+      box: { bottom: rect.bottom, left: rect.left, right: rect.right, top: rect.top },
+      clientWidth: child.clientWidth,
+      kind: child === row.firstElementChild ? "middle" : "end",
+      overflowX: own.overflowX,
+      scrollWidth: child.scrollWidth,
+    };
+  });
+  const trigger = document.querySelector(${JSON.stringify(page.files.trigger)});
+  const triggerRect = trigger === null ? null : trigger.getBoundingClientRect();
+  return JSON.stringify({
+    children,
+    content,
+    height: box.height,
+    trigger: triggerRect === null ? null : {
+      height: triggerRect.height,
+      left: triggerRect.left,
+      top: triggerRect.top,
+      width: triggerRect.width,
+    },
+  });
+})()`;
+
+assertNoDanglingInterpolation("ROW_FIT", ROW_FIT({ files: { trigger: "" }, row: "" }));
+
+/**
  * The canvas's reading measure, the card that carries it, and the site column it
  * is set in (#238 row 4).
  *
@@ -2204,47 +2265,64 @@ async function typeLongDocument(client) {
     });
   };
 
-  const focusPoint = await client.evaluate(`(() => {
-    window.scrollTo(0, 0);
-    const editable = document.querySelector('[contenteditable="true"]');
-    if (editable === null) return 'the editor';
-    const paragraph = [...editable.children].find((child) => child.tagName === 'P');
-    if (paragraph === undefined) return 'the body paragraph';
-    const rect = paragraph.getBoundingClientRect();
-    return JSON.stringify({ x: rect.left + rect.width / 2, y: rect.top + 12 });
-  })()`);
-  if (!focusPoint.startsWith("{")) throw new Error(`the pinned row's claim found no ${focusPoint}`);
+  /*
+   * The editor is focused directly and the caret walked with the keyboard, rather
+   * than pressed into place. A press was the way this worked until #253's review made
+   * the claim read more of the page, and it is not reliable on a document that has
+   * just been cleared: measured twice in full `--falsify` runs, the press landed on
+   * the empty body paragraph (`elementFromPoint` answered the `p`) and the editor
+   * still did not take the caret — the DOM's selection stayed where an earlier
+   * surface had left it — so the keyboard walk started in the wrong block. A focus
+   * plus real keys needs no coordinates, and the keys still go through ProseMirror's
+   * own keymap, so the caret that types the long document is the editor's own; the
+   * retry is for the frame a page needs between being cleared and taking a focus.
+   */
+  let inParagraph = false;
 
-  const point = JSON.parse(focusPoint);
-  await client.send("Input.dispatchMouseEvent", {
-    button: "left",
-    clickCount: 1,
-    type: "mousePressed",
-    x: point.x,
-    y: point.y,
-  });
-  await client.send("Input.dispatchMouseEvent", {
-    button: "left",
-    clickCount: 1,
-    type: "mouseReleased",
-    x: point.x,
-    y: point.y,
-  });
-  await pressKey("Home", "Home", 36, 2);
-  await pressKey("ArrowDown", "ArrowDown", 40);
+  for (let attempt = 0; attempt < 2 && !inParagraph; attempt++) {
+    const focused = await client.evaluate(`(() => {
+      const editable = document.querySelector('[contenteditable="true"]');
+      if (editable === null) return 'the editor';
+      editable.focus();
+      return document.activeElement === editable ? '' : 'focus';
+    })()`);
+    if (focused !== "") throw new Error(`the pinned row's claim could not focus ${focused}`);
 
-  const inParagraph = await client.evaluate(`(() => {
-    const selection = getSelection();
-    let node = selection === null ? null : selection.anchorNode;
-    if (node === null) return false;
-    let block = node.nodeType === 3 ? node.parentElement : node;
-    while (block !== null && block.parentElement !== null && block.parentElement.getAttribute('contenteditable') !== 'true') {
-      block = block.parentElement;
-    }
-    return block !== null && block.tagName === 'P';
-  })()`);
-  if (inParagraph !== true) {
-    throw new Error("the pinned row's claim could not put the caret in the body paragraph");
+    await pressKey("Home", "Home", 36, 2);
+    await pressKey("ArrowDown", "ArrowDown", 40);
+
+    inParagraph = await client.evaluate(`(() => {
+      const selection = getSelection();
+      let node = selection === null ? null : selection.anchorNode;
+      if (node === null) return false;
+      let block = node.nodeType === 3 ? node.parentElement : node;
+      while (block !== null && block.parentElement !== null && block.parentElement.getAttribute('contenteditable') !== 'true') {
+        block = block.parentElement;
+      }
+      return block !== null && block.tagName === 'P';
+    })()`);
+
+    if (!inParagraph) await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+
+  if (!inParagraph) {
+    const state = await client.evaluate(`(() => {
+      const selection = getSelection();
+      const anchor = selection === null ? null : selection.anchorNode;
+      const editable = document.querySelector('[contenteditable="true"]');
+      return JSON.stringify({
+        anchor: anchor === null ? null : (anchor.nodeType === 3 ? anchor.parentElement.tagName : anchor.nodeName),
+        anchorHtml: anchor === null ? null : (anchor.parentElement?.outerHTML ?? "").slice(0, 120),
+        blocks: editable === null ? null : [...editable.children].map((child) => child.tagName),
+        focused: document.activeElement === null ? null : (document.activeElement.getAttribute('contenteditable') ?? document.activeElement.tagName),
+        hasFocus: document.hasFocus(),
+        scrollX: Math.round(window.scrollX),
+        scrollY: Math.round(window.scrollY),
+      });
+    })()`);
+    throw new Error(
+      `the pinned row's claim could not put the caret in the body paragraph: ${state}`,
+    );
   }
 
   await client.send("Input.insertText", { text: PINNED_ROW_PROBE });
@@ -2441,33 +2519,128 @@ async function measureTableControl(client, table) {
 
   // The row is the page's own way out of the state it opened: pressing it is the
   // same action a visitor takes, and it closes the popover as it runs. A table that
-  // was already in the draft is left where it was, so the press is only made for
-  // the one this hook inserted; if that row cannot be found the popover is closed
-  // the way it was opened, so a failed cleanup cannot leave it over the next claim.
-  if (menu.open === true) {
-    let closed = false;
-
-    if (reached === "inserted") {
-      closed =
-        (await client.evaluate(`(() => {
-          const menu = document.querySelector(${JSON.stringify(table.menu)});
-          if (menu === null) return false;
-          const row = [...menu.querySelectorAll('[role="menuitem"]')].find(
-            (item) => (item.textContent || '').trim() === '删除表格',
-          );
-          if (row === undefined) return false;
-          row.click();
-          return true;
-        })()`)) === true;
-    }
-
-    if (!closed) await clickOnce(client, table.trigger);
-    await waitForGone(client, table.menu);
-  }
+  // was already in the draft is left where it was.
+  if (menu.open === true) await leaveTableState(client, table, reached);
 
   await client.evaluate(`window.scrollTo(0, ${scroll})`);
 
   return menu.open === true ? { control: read.control, rows: menu.rows } : { missing: "表格操作" };
+}
+
+/**
+ * Leave the in-table state through the page's own menu (#250).
+ *
+ * A table this Instrument inserted is deleted again with the menu's 删除表格 row, so
+ * the sweep cannot pile tables into the draft and the claims that run after it see
+ * the page they expect; a table that was already there is left alone. If the row
+ * cannot be found the popover is closed the way it was opened, so a failed cleanup
+ * cannot leave it over the next claim.
+ */
+async function leaveTableState(client, table, reached) {
+  if (reached !== "inserted") return;
+
+  const closed =
+    (await client.evaluate(`(() => {
+      const menu = document.querySelector(${JSON.stringify(table.menu)});
+      if (menu === null) return false;
+      const row = [...menu.querySelectorAll('[role="menuitem"]')].find(
+        (item) => (item.textContent || '').trim() === '删除表格',
+      );
+      if (row === undefined) return false;
+      row.click();
+      return true;
+    })()`)) === true;
+
+  if (!closed) await clickOnce(client, table.trigger);
+  await waitForGone(client, table.menu);
+}
+
+/**
+ * The row's fit in its two rare, wider states (#253's review of #251).
+ *
+ * The resting row fits at 360, 375 and 390 — that is the premise the middle scroll
+ * region was retired on — and two states the spec did not enumerate make it wider:
+ * 表格 is present (+44px and its gaps), and a refused save brings the failure
+ * sentence and 重试 (+134px at the right end). The region scrolls again, so what this
+ * reads is that the overflow stays inside the card: both of the row's regions are
+ * drawn inside its content box, the middle clips what it cannot fit, and 文件 keeps
+ * the box it has at rest.
+ *
+ * Both states are reached the way a visitor reaches them. The first is the slash
+ * menu's 表格 row — `reachTableState`, the same hook the 表格 reading uses, so there
+ * is one way into that state and not two. The second is a browser-refused write: the
+ * one `put` the page attempts throws the quota error a full disk raises, exactly as
+ * the gate refuses one, and the failure sentence is waited for by its own words.
+ * 重试 is the page's own recovery and the patched `put` passes through afterwards, so
+ * the page is back in its saved state before the next state is reached.
+ *
+ * `missing` is what did not arrive, so a state this reading cannot reach reddens the
+ * claim instead of passing on a page it never saw.
+ */
+async function measureRowFit(client, page) {
+  const resting = JSON.parse(await client.evaluate(ROW_FIT(page)));
+  if (resting.missing !== undefined) return { missing: resting.missing, resting };
+
+  const installed = await client.evaluate(`(() => {
+    if (typeof IDBObjectStore === 'undefined') return 'IDBObjectStore';
+    const original = IDBObjectStore.prototype.put;
+    let refused = false;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (!refused) {
+        refused = true;
+        throw new DOMException('the Instrument refused this write', 'QuotaExceededError');
+      }
+      return original.call(this, value, key);
+    };
+    return 'installed';
+  })()`);
+
+  let failed = { missing: installed };
+  if (installed === "installed") {
+    await client.send("Input.insertText", { text: "X" });
+    const arrived = await waitForSaveStatus(client, "保存失败");
+
+    failed = arrived ? JSON.parse(await client.evaluate(ROW_FIT(page))) : { missing: "保存失败" };
+
+    if (arrived) {
+      await clickOnce(client, `${page.row} [data-slot="rich-text-save-status"] button`);
+      await waitForSaveStatus(client, "已保存到本机");
+    }
+  }
+
+  let table = { missing: page.table === undefined ? "the 表格 declaration" : "the 表格 control" };
+  if (page.table !== undefined) {
+    const reached = await reachTableState(client, page.table);
+
+    if (reached === "inserted" || reached === "existing") {
+      await waitForElement(client, page.table.trigger);
+      table = JSON.parse(await client.evaluate(ROW_FIT(page)));
+      await leaveTableState(client, page.table, reached);
+    } else {
+      table = { missing: reached };
+    }
+  }
+
+  return { failed, resting, table };
+}
+
+/**
+ * Wait for the save status to say one of its four sentences (#253).
+ *
+ * The write is debounced by 800ms, so the sentence arrives a beat after the edit; it
+ * is waited for by its own words rather than by a sleep, so a status that never
+ * changes reddens the claim instead of being read as the state it was not in.
+ */
+async function waitForSaveStatus(client, text) {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const shown = await client.evaluate(`(() => {
+      const status = document.querySelector('[data-slot="rich-text-save-status"]');
+      return status !== null && (status.textContent || '').includes(${JSON.stringify(text)});
+    })()`);
+    if (shown === true) return true;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return false;
 }
 
 /**
@@ -2568,6 +2741,139 @@ function hitAreaLine(control) {
   return {
     ok,
     line: `  ${ok ? "PASS" : "FAIL"}  ${control.control} — drawn ${control.drawn}, declared ::after ${control.declared}, hit-testable ${control.x}x${control.y}`,
+  };
+}
+
+/**
+ * Whether a box is drawn inside another one, with the 1px tolerance every reading
+ * on this page uses (boxes are fractional, and a hairline can move an integer).
+ */
+function boxInside(box, content) {
+  return (
+    box.left >= content.left - 1 &&
+    box.right <= content.right + 1 &&
+    box.top >= content.top - 1 &&
+    box.bottom <= content.bottom + 1
+  );
+}
+
+/** A row reading's two regions, by the role `ROW_FIT` gave each child. */
+function rowRegions(state) {
+  return {
+    end: state.children.find((child) => child.kind === "end"),
+    middle: state.children.find((child) => child.kind === "middle"),
+  };
+}
+
+/**
+ * The row's two wider states against its own box (#253's review of #251).
+ *
+ * The reading is three states of the same four numbers: the row's content box, its
+ * two children's boxes, and 文件's box. The predicate is the one the review named —
+ * no child of the row is drawn outside its content box, and the file trigger does not
+ * move — plus the premise it rests on: the resting row does not scroll (that is what
+ * the middle region was retired on) and the row's height does not change in either
+ * rare state (that is what the pre-hydration placeholder is promised).
+ *
+ * A middle region that overflows is not a failure by itself — that is the state the
+ * region exists for — but it has to clip what it cannot fit, or the overflow is
+ * painted over the save status. `overflow-x` is read from the computed style rather
+ * than assumed from the class, so a rule that turns the clipping off reddens this
+ * line.
+ *
+ * `missing` is what did not arrive: a state this reading could not reach fails here
+ * rather than printing a green line about a state it never saw.
+ */
+function judgeRowFit(fit) {
+  const problems = [];
+
+  if (fit === undefined || fit.resting === undefined || fit.resting.missing !== undefined) {
+    return {
+      ok: false,
+      line: `  FAIL  the row's fit has no ${fit?.resting?.missing ?? "row"} to read — the page never drew the row this reading is about`,
+    };
+  }
+
+  const resting = fit.resting;
+  const restingRegions = rowRegions(resting);
+
+  if (restingRegions.middle === undefined || restingRegions.end === undefined) {
+    problems.push("the row does not have its two regions");
+  } else {
+    if (restingRegions.middle.scrollWidth > restingRegions.middle.clientWidth + 1) {
+      problems.push(
+        `the resting row scrolls (${restingRegions.middle.scrollWidth}px of content in ${restingRegions.middle.clientWidth}px)`,
+      );
+    }
+    for (const child of resting.children) {
+      if (!boxInside(child.box, resting.content)) {
+        problems.push(`at rest the ${child.kind} region is drawn outside the row's content box`);
+      }
+    }
+  }
+
+  const states = [
+    { key: "table", label: "with 表格 present" },
+    { key: "failed", label: "with the failure sentence showing" },
+  ];
+  const summaries = [];
+
+  for (const state of states) {
+    const read = fit[state.key];
+    if (read === undefined || read.missing !== undefined) {
+      problems.push(`${state.label}: ${read?.missing ?? "nothing"} did not arrive`);
+      continue;
+    }
+
+    for (const child of read.children) {
+      if (!boxInside(child.box, read.content)) {
+        problems.push(
+          `${state.label}: the ${child.kind} region is drawn outside the row's content box (${Math.round(child.box.left)}..${Math.round(child.box.right)} in ${Math.round(read.content.left)}..${Math.round(read.content.right)})`,
+        );
+      }
+      if (
+        child.kind === "middle" &&
+        child.scrollWidth > child.clientWidth + 1 &&
+        child.overflowX === "visible"
+      ) {
+        problems.push(`${state.label}: the middle region overflows and does not clip it`);
+      }
+    }
+
+    if (Math.abs(read.height - resting.height) > 1) {
+      problems.push(
+        `${state.label}: the row is ${Math.round(read.height)}px tall instead of ${Math.round(resting.height)}px`,
+      );
+    }
+
+    if (resting.trigger === null || read.trigger === null) {
+      problems.push(`${state.label}: 文件 could not be read`);
+    } else if (
+      Math.abs(read.trigger.left - resting.trigger.left) > 1 ||
+      Math.abs(read.trigger.top - resting.trigger.top) > 1 ||
+      Math.abs(read.trigger.width - resting.trigger.width) > 1 ||
+      Math.abs(read.trigger.height - resting.trigger.height) > 1
+    ) {
+      problems.push(
+        `${state.label}: 文件 moved from ${Math.round(resting.trigger.left)},${Math.round(resting.trigger.top)} to ${Math.round(read.trigger.left)},${Math.round(read.trigger.top)}`,
+      );
+    }
+
+    const readRegions = rowRegions(read);
+    summaries.push(
+      `${state.label}: row ${Math.round(read.height)}px, middle ${
+        readRegions.middle === undefined
+          ? "absent"
+          : `${Math.round(readRegions.middle.box.left)}..${Math.round(readRegions.middle.box.right)} (${readRegions.middle.scrollWidth}px of content in ${readRegions.middle.clientWidth}px, overflow-x ${readRegions.middle.overflowX})`
+      } inside the row's ${Math.round(read.content.left)}..${Math.round(read.content.right)}`,
+    );
+  }
+
+  const ok = problems.length === 0;
+
+  return {
+    ok,
+    line: `  ${ok ? "PASS" : "FAIL"}  the row's children stay inside its content box and 文件 does not move in its two wider states — ${summaries.join("; ")}${ok ? "" : ` — ${problems.join("; ")}`}`,
   };
 }
 
@@ -3485,7 +3791,7 @@ const CLAIMS = [
   {
     name: "pinned-toolbar-row",
     about:
-      "the row above the canvas keeps the viewport's top while the page scrolls, does not narrow the words' measure, and keeps the caret's line below it",
+      "the row above the canvas keeps the viewport's top while the page scrolls, does not narrow the words' measure, keeps the caret's line below it, and holds its two wider states inside its own box",
     falsification: { injection: true },
     per: "page",
     only: (ctx) => ctx.page.row !== undefined && ctx.page.reading !== undefined,
@@ -3497,6 +3803,13 @@ const CLAIMS = [
      * the browser's scroll-into-view. The document is cleared again at the end of the
      * reading, through the page's own 清空, so the claim leaves the page the way it
      * found it for the next case.
+     *
+     * #253's review of #251 added a second reading to the same claim rather than a
+     * new claim: the row's two rare, wider states — 表格 present, and the failure
+     * sentence with 重试 — used to be drawn over the save status, and nothing
+     * measured them because the overflow stayed inside the card, where the page-level
+     * overflow claim cannot see it. `measureRowFit` reaches both states the way a
+     * visitor does and reads the row's content box against its two children's.
      */
     prepare: async (ctx) => {
       ctx.reset();
@@ -3520,9 +3833,10 @@ const CLAIMS = [
       }
 
       const caret = JSON.parse(await ctx.client.evaluate(CARET_LINE(ctx.page)));
+      const fit = await measureRowFit(ctx.client, ctx.page);
       const cleanup = await clearRichTextDocument(ctx.client);
 
-      return { ...states, caret, cleanup };
+      return { ...states, caret, cleanup, fit };
     },
     judge: (reading) => {
       if (reading.missing !== undefined) {
@@ -3573,6 +3887,8 @@ const CLAIMS = [
       ].filter((problem) => problem !== null);
 
       const ok = problems.length === 0;
+      const fit = judgeRowFit(reading.fit);
+
       return [
         {
           ok,
@@ -3580,6 +3896,7 @@ const CLAIMS = [
             ok ? "" : ` — ${problems.join("; ")}`
           }`,
         },
+        fit,
       ];
     },
   },
@@ -3996,6 +4313,15 @@ const FALSIFY = [
     property: "position",
     selector: 'div:has(> [data-slot="rich-text-toolbar"])',
     value: "static",
+  },
+  {
+    case: { height: 900, width: 390 },
+    claim: "pinned-toolbar-row",
+    note: "the row's fit in its wider states (#253's review of #251): the middle region is forced wider than the row's own content box, so it and the right end are drawn past the card's edge and 文件 moves. The pinning injection cannot prove this half — a static wrapper changes where the row is, not what is inside it — and at 390px the row's content box is narrower than the injected 400px, which is the width the two rare states overflow at",
+    page: "rich-text-editor",
+    property: "min-width",
+    selector: '[data-slot="rich-text-toolbar"] > div:first-child',
+    value: "400px",
   },
 ];
 

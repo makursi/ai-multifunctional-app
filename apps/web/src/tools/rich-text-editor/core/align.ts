@@ -71,3 +71,30 @@ export function canonicalTextAlign(value: unknown): WrittenTextAlignment | null 
 
   return alignment === "center" || alignment === "right" ? alignment : null;
 }
+
+/** The one thing this module needs from a document node to answer its alignment. */
+export interface AlignableNode {
+  readonly attrs: Readonly<Record<string, unknown>>;
+  readonly type: { readonly name: string };
+}
+
+/**
+ * The alignment a block carries, or `null` when its type cannot carry one (#249).
+ *
+ * The two types in {@link TEXT_ALIGN_NODE_TYPES} are the scope: alignment is an
+ * attribute of a paragraph or a heading, and on any other node a row would name a
+ * value the node does not have and run a command that writes nothing. The value is
+ * read through {@link canonicalTextAlign} — the same reader the HTML sanitiser uses
+ * — so the row the menu marks and the style an export writes cannot disagree, and
+ * `left` is the attribute's absence.
+ *
+ * It was a private function in `block-handle/block-handle.tsx` until #253's review:
+ * "this block's alignment" is a question about the document model, not about a DOM,
+ * and a pure answer is one a Node test can hold without a browser. The component
+ * still decides *which* block to ask about — the one the handle names.
+ */
+export function blockAlignment(node: AlignableNode): TextAlignment | null {
+  if (!(TEXT_ALIGN_NODE_TYPES as readonly string[]).includes(node.type.name)) return null;
+
+  return canonicalTextAlign(node.attrs[TEXT_ALIGN_ATTRIBUTE]) ?? "left";
+}

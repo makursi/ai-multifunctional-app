@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 import { CommandToggle } from "../command-toggle/command-toggle";
 import { commandsInGroup } from "../core/commands";
-import { SELECTION_TOOLBAR_LABEL } from "../core/copy";
+import { LINK_ONLY_TOOLBAR_LABEL, SELECTION_TOOLBAR_LABEL } from "../core/copy";
 import { FLOATING_LAYER_Z_INDEX } from "../core/layers";
 import { placeSelectionToolbar, type SelectionBox } from "../core/selection-toolbar";
 import { runCommand } from "../editor/execute";
@@ -20,9 +20,18 @@ import { pinnedRowBand } from "../pinned-row/pinned-row";
  * Since #251 this row is where the link action's keyboard request lands: the pinned
  * row no longer carries a link control, so `Mod-K` — which the editor's own keydown
  * handler turns into a counter, because the address field is React's — is handed to
- * the same `LinkControl` this row draws. A request made while no selection exists
- * therefore has no surface to open into, which is honest: the link action needs
- * selected text, and this row exists exactly when there is some.
+ * the same `LinkControl` this row draws.
+ *
+ * A request made while no selection exists used to have no surface to open into,
+ * which read as `Mod-K` doing nothing at a caret — including a caret inside a link,
+ * whose address the field would have prefilled (#253's review of #251). The row
+ * therefore has a second state: mounted by that request, anchored at the caret's own
+ * rectangle by the placement below, and drawing the link action alone. Its name says
+ * what it is (`core/copy.ts`), and it leaves when the field closes, because the
+ * request is the only reason it exists. The alternative — a page-owned popover at
+ * the caret — was the more expensive shape: it would need a second anchor mechanism
+ * beside the one this row already uses, and either a second address field or a
+ * control rendered outside the row that owns it.
  *
  * It is placed from the selection's own rectangle, above it and one gap away, so it is
  * near the words and never on them; a selection near the top of the viewport flips
@@ -30,7 +39,9 @@ import { pinnedRowBand } from "../pinned-row/pinned-row";
  * a selection near either side is clamped inside the viewport. The rectangle comes
  * from the editor's positions (`coordsAtPos`), not from `window.getSelection`: after
  * a press on one of these buttons the caret is no longer the browser's selection,
- * while the document's is still what the command acts on.
+ * while the document's is still what the command acts on. A collapsed caret gives
+ * the same rectangle from one position rather than two, which is what anchors the
+ * link-only state.
  *
  * Since #252 the placement is `core/selection-toolbar.ts` and takes the pinned row's
  * bottom edge as the usable top of the viewport. The band is read from the wrapper
@@ -49,10 +60,10 @@ import { pinnedRowBand } from "../pinned-row/pinned-row";
  * all this needs — draw, measure, place — and the hit-area Instrument holds the
  * "does not cover the selection" claim (`selection-toolbar-clearance`).
  *
- * The row is only in the document while a selection is not empty. That is not a
- * detail: `.touch-target` is the hit-area Instrument's marker, and a row of buttons
- * that always exists but is `visibility: hidden` would be measured as controls that
- * answer nowhere.
+ * The row is only in the document while a selection is not empty, or while the link
+ * request's field is open at a caret. That is not a detail: `.touch-target` is the
+ * hit-area Instrument's marker, and a row of buttons that always exists but is
+ * `visibility: hidden` would be measured as controls that answer nowhere.
  */
 /** The selection's viewport rectangle, for a selection that may span lines. */
 function selectionBox(editor: Editor, from: number, to: number): SelectionBox {
@@ -66,14 +77,31 @@ function selectionBox(editor: Editor, from: number, to: number): SelectionBox {
   };
 }
 
+/**
+ * What one `Mod-K` asked for (#253).
+ *
+ * The writing surface owns the key, so it is the only place that knows whether a
+ * selection existed at the moment of the press: a request made at a caret is the
+ * one the row has to answer in its link-only state. `count` is bumped by every
+ * press, so a second `Mod-K` is a second request rather than a no-op — the same
+ * counter the field has always been opened by, now carrying the one fact the row
+ * cannot derive later.
+ */
+export interface LinkRequest {
+  /** Whether the selection was empty when the key was pressed. */
+  readonly atCaret: boolean;
+  /** Bumped by every press, so the second press is a second request. */
+  readonly count: number;
+}
+
 export function SelectionToolbar({
   editor,
   linkRequest,
   pinnedRow,
 }: {
   editor: Editor;
-  /** Bumped by `Mod-K`, which the writing surface owns (#207, moved here by #251). */
-  linkRequest: number;
+  /** What `Mod-K` asked for, which the writing surface owns (#207, #251, #253). */
+  linkRequest: LinkRequest;
   /** The pinned row's wrapper: its bottom edge is the usable top of the viewport (#252). */
   pinnedRow: RefObject<HTMLDivElement | null>;
 }) {
@@ -86,7 +114,17 @@ export function SelectionToolbar({
       to: current.state.selection.to,
     }),
   });
-  const visible = !selection.empty;
+  /*
+   * The link-only state (#253) is derived, not stored: the request says whether the
+   * selection was empty when the key was pressed, and `dismissed` is the count the
+   * field was last closed at. A press therefore opens the row, closing its field
+   * dismisses that press, and the next press is a new count — no effect, and no
+   * state that a second request has to remember to clear.
+   */
+  const [dismissed, setDismissed] = useState(0);
+  const linkOnly = linkRequest.atCaret && linkRequest.count > dismissed && selection.empty;
+
+  const visible = !selection.empty || linkOnly;
 
   // The row's own box, measured after it is drawn and before the browser paints it.
   const barRef = useRef<HTMLDivElement>(null);
@@ -126,7 +164,7 @@ export function SelectionToolbar({
 
   return (
     <div
-      aria-label={SELECTION_TOOLBAR_LABEL}
+      aria-label={selection.empty ? LINK_ONLY_TOOLBAR_LABEL : SELECTION_TOOLBAR_LABEL}
       /*
        * Six marks and the link are 375px of controls at the 44px floor, and the
        * placement keeps 8px from either edge — 391px, which a 360px or 375px
@@ -146,22 +184,30 @@ export function SelectionToolbar({
         zIndex: FLOATING_LAYER_Z_INDEX,
       }}
     >
-      {commandsInGroup("mark").map((command) => (
-        <CommandToggle
-          command={command}
-          key={command.id}
-          onPressed={() => {
-            runCommand(editor, command.id);
-          }}
-          pressed={state.pressed[command.id]}
-        />
-      ))}
+      {selection.empty ? null : (
+        <>
+          {commandsInGroup("mark").map((command) => (
+            <CommandToggle
+              command={command}
+              key={command.id}
+              onPressed={() => {
+                runCommand(editor, command.id);
+              }}
+              pressed={state.pressed[command.id]}
+            />
+          ))}
 
-      <span aria-hidden className="h-6 w-px shrink-0 bg-border" />
+          <span aria-hidden className="h-6 w-px shrink-0 bg-border" />
+        </>
+      )}
 
       <LinkControl
         editor={editor}
-        openRequest={linkRequest}
+        initialOpen={linkOnly}
+        onClosed={() => {
+          setDismissed(linkRequest.count);
+        }}
+        openRequest={linkRequest.count}
         pressed={state.pressed.link ?? false}
       />
     </div>

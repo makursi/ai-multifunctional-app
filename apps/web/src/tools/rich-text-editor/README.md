@@ -168,20 +168,24 @@ with the link control), headings, the three lists, 引用, 代码块 and 分隔�
 slash menu, and block types and alignment are in the block handle's 转换为 and 对齐.
 The row is no longer a renderer of the command table — a command added to the table
 does not appear here by default; its surface is decided by what it acts on. The
-middle scroll region and its anchor retired with the controls that needed it: at
-360px the row itself is 328px wide, its contents take 310px, and the page does not
-scroll sideways at any of the five measured widths. The row is exactly 60px tall —
-the same box the pre-hydration placeholder reserves — which it had stopped being
-when the card's two hairlines were left out of the arithmetic; the middle region's
-vertical padding is 3px now, and the placeholder and the row agree. Its accessible
-name is 编辑器工具栏, because it is a row of page-level actions rather than a format
-toolbar. The ValueMenu trigger half, the alignment control, the toolbar's toggle set
-and its block-type state were deleted with their last consumers; the list half of
-the value menu and its keyboard walk remain, drawn by 转换为 and 对齐. The hit-area
-Instrument's declared list shrank to the shell's two, the row's four and the rail's
-two, and its `slash` hook now types `/`, opens the menu, measures all fifteen rows
-at the 44px floor (scrolling each into view first, because the menu is 726px tall)
-and takes the trigger back out.
+middle region's retirement was narrowed by #253's review: it is a plain horizontal
+scroller again, with no anchor and no resurrected claim, because the premise it was
+retired on ("four controls always fit") is true of the resting row and false of the
+two states the spec did not enumerate — 表格 present, and the failure sentence with
+重试. At rest the row is 328px wide at 360px and its contents take 310px, so it does
+not scroll and the page does not scroll sideways at any of the five measured widths;
+the two wider states stay reachable by a swipe. The row is exactly 60px tall — the
+same box the pre-hydration placeholder reserves — which it had stopped being on
+`main`, where the middle region's 4px vertical padding made the card 62px against a
+60px placeholder; the padding is 3px now, and the placeholder and the row agree. Its
+accessible name is 编辑器工具栏, because it is a row of page-level actions rather than
+a format toolbar. The ValueMenu trigger half, the alignment control, the toolbar's
+toggle set and its block-type state were deleted with their last consumers; the list
+half of the value menu and its keyboard walk remain, drawn by 转换为 and 对齐. The
+hit-area Instrument's declared list shrank to the shell's two, the row's four and the
+rail's two, and its `slash` hook now types `/`, opens the menu, measures all fifteen
+rows at the 44px floor (scrolling each into view first, because the menu is 726px
+tall) and takes the trigger back out.
 
 This slice (#252) pins that row to the viewport's top. It is still the card it was,
 inside an opaque wrapper painted in the page background (so nothing shows through
@@ -313,7 +317,7 @@ slash-menu/slash-menu-extension.ts       `/` at the start of a paragraph, and th
 slash-menu/slash-menu.tsx                the menu itself: its two labelled groups, rows, arrow keys, Enter — also drawn by 在上方插入
 slash-menu/apply-slash-command.ts        what applying one 插入内容 row does, shared by the slash menu and the insert button
 pinned-row/pinned-row.tsx                the wrapper that pins the row: `sticky top: 0`, the page background behind the card's corners, the layer under the floating surfaces, the band the three fixed surfaces read, and the caret's scroll padding
-selection-toolbar/selection-toolbar.tsx  the row that follows a selection: the marks and the link, drawn where `core/selection-toolbar.ts` places it; it receives the `Mod-K` request (#251)
+selection-toolbar/selection-toolbar.tsx  the row that follows a selection: the marks and the link, drawn where `core/selection-toolbar.ts` places it; it receives the `Mod-K` request (#251) and mounts in its link-only state when that request arrives at a caret (#253)
 command-toggle/command-toggle.tsx        one command as a toggle, the pressed state's one appearance and hit area
 link-control/link-control.tsx            the link action's trigger, field, 应用 and 移除
 image-insert/image-insert.tsx            插入图片: the button, the hidden file input it opens, and where a menu's file belongs (above a named block, or at the caret)
@@ -489,8 +493,10 @@ scroll. The fingerprint's baseline is a local file, not a repository one.
 10. **Select and format.** A non-empty selection shows the floating toolbar just above
     the words (below them when there is no room above), with the six inline marks and
     the link action; pressing one applies it to the document selection the editor
-    holds, and `Mod-K` opens the link field in the same row. It is not in the document
-    at all while the selection is empty.
+    holds, and `Mod-K` opens the link field in the same row. With a caret and no
+    selection that row is not in the document, except for `Mod-K`: the request mounts
+    it in a link-only state anchored at the caret, so the field opens at a caret too —
+    prefilled with the address when the caret is inside an existing link (#253).
 11. **清空.** The file menu's 清空 replaces the canvas with `EMPTY_DOCUMENT` without
     emitting an editor update, and removes the stored record rather than writing an
     empty one. A reload therefore finds no draft to restore. A write that was already

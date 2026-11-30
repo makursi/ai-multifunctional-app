@@ -37,23 +37,51 @@ import { commandById } from "../core/commands";
  * whenever it mounted with a non-zero counter would reopen the field on every new
  * selection after one `Mod-K`. `lastRequest` is the previous value seen by this
  * instance; a request that arrives while no selection exists mounts a fresh instance
- * that records it without opening, because there is no selected text for a link to
- * apply to.
+ * that records it without opening through the effect — and `initialOpen` is how that
+ * instance opens instead (#253's review of #251): the row that exists only for this
+ * field is mounted *by* the request, so its first render is already the open field.
+ * The two paths cannot double-open, because a request with a selection goes through
+ * the effect on an instance that is already mounted.
+ *
+ * `onClosed` is what lets the caret's row leave with its field: the row exists for
+ * one request and has no other reason to be on the page, so it unmounts when the
+ * field closes rather than lingering as a toolbar with one button and no subject.
+ *
+ * The field's value is read when the field is *about* to be drawn, which is three
+ * moments and not one: the trigger is pressed, a request arrives at an instance that
+ * is already mounted, or — for the caret's row — the instance is mounted by the
+ * request itself. The first two prefill in the handler or the effect below; the
+ * third is why `href` starts from the mark at the caret rather than from an empty
+ * string, since no handler will run for a popover that is open on its first render.
  */
 export function LinkControl({
   editor,
   openRequest,
   pressed,
+  initialOpen = false,
+  onClosed,
 }: {
   editor: Editor;
   openRequest: number;
   pressed: boolean;
+  /** Whether the field is drawn by the mount rather than by a later request (#253). */
+  initialOpen?: boolean;
+  /** Told when the field closes, so a row that exists only for it can leave. */
+  onClosed?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [href, setHref] = useState("");
+  const [open, setOpen] = useState(initialOpen);
+  const [href, setHref] = useState(() =>
+    initialOpen ? (editor.getAttributes("link").href ?? "") : "",
+  );
   const lastRequest = useRef(openRequest);
   const fieldId = useId();
   const command = commandById("link");
+
+  /** The one place the field opens or closes, so `onClosed` cannot be forgotten. */
+  const change = (next: boolean) => {
+    setOpen(next);
+    if (!next) onClosed?.();
+  };
 
   /*
    * The request is a ProseMirror keydown handler's, which is an external system:
@@ -81,12 +109,12 @@ export function LinkControl({
     if (url === "") chain.unsetLink().run();
     else chain.setLink({ href: url }).run();
 
-    setOpen(false);
+    change(false);
   };
 
   const remove = () => {
     editor.chain().focus().extendMarkRange("link").unsetLink().run();
-    setOpen(false);
+    change(false);
   };
 
   return (
@@ -95,7 +123,7 @@ export function LinkControl({
         // Read the mark when the field is about to be drawn, not when it is
         // mounted: the button outlives every selection the caret makes.
         if (next) setHref(editor.getAttributes("link").href ?? "");
-        setOpen(next);
+        change(next);
       }}
       open={open}
     >

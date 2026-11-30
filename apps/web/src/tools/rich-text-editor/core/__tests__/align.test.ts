@@ -4,9 +4,22 @@ import {
   TEXT_ALIGNMENTS,
   TEXT_ALIGN_HEADING_LEVELS,
   TEXT_ALIGN_NODE_TYPES,
+  blockAlignment,
   canonicalTextAlign,
   headingTakesAlignment,
 } from "@/tools/rich-text-editor/core/align";
+
+/** A paragraph node as the document model sees it, for the alignment reader. */
+const paragraph = (textAlign?: string) => ({
+  attrs: textAlign === undefined ? {} : { textAlign },
+  type: { name: "paragraph" },
+});
+
+/** A heading node with a level, and an alignment when it carries one. */
+const heading = (level: number, textAlign?: string) => ({
+  attrs: textAlign === undefined ? { level } : { level, textAlign },
+  type: { name: "heading" },
+});
 
 /**
  * Alignment's shape (#230), the half both formats share.
@@ -54,5 +67,36 @@ describe("the alignment attribute", () => {
 
     expect(headingTakesAlignment(0)).toBe(false);
     expect(headingTakesAlignment(7)).toBe(false);
+  });
+
+  /**
+   * "This block's alignment", read off the node itself (#249, asserted here since
+   * #253's review).
+   *
+   * 对齐's rows mark the value of the block the *handle names*, not the caret's, and
+   * the half that decides what that block carries is arithmetic over its type and
+   * attributes. It used to live inside the handle's component, where only a browser
+   * could ask it; the gate proves the other half — that the block the handle names is
+   * the one that changes — and this is the half a Node test can hold: a paragraph or
+   * heading answers its own value, `left` is the attribute's absence, and a node
+   * whose type cannot carry the attribute answers `null` rather than a made-up
+   * default.
+   */
+  it("answers the alignment the named block carries, and null for a type that cannot", () => {
+    expect(blockAlignment(paragraph())).toBe("left");
+    expect(blockAlignment(paragraph("center"))).toBe("center");
+    expect(blockAlignment(paragraph("right"))).toBe("right");
+    // A hand-edited draft can carry `left` as a value; it is the same document as no
+    // attribute at all, which is why the reader answers the canonical form.
+    expect(blockAlignment(paragraph("left"))).toBe("left");
+    expect(blockAlignment(paragraph("justify"))).toBe("left");
+
+    expect(blockAlignment(heading(1))).toBe("left");
+    expect(blockAlignment(heading(4, "center"))).toBe("center");
+    expect(blockAlignment(heading(6, "right"))).toBe("right");
+
+    for (const name of ["bulletList", "blockquote", "table", "image", "codeBlock"]) {
+      expect(blockAlignment({ attrs: {}, type: { name } }), name).toBeNull();
+    }
   });
 });

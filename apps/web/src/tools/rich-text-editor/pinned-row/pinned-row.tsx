@@ -24,10 +24,12 @@ import { PINNED_ROW_Z_INDEX } from "../core/layers";
  *
  * No `data-slot` on purpose: the fingerprint's anchor is the card inside, and a new
  * anchor here would be a declaration the fingerprint does not know, which is a
- * difference rather than a name for a region. `pinnedRowBand` and `pinnedRowHeight`
- * are how the three fixed surfaces and the caret's scroll padding read the wrapper,
- * so the edge the surfaces clamp to and the edge the caret is kept clear of are one
- * measurement rather than two.
+ * difference rather than a name for a region. `pinnedRowBand` is the one thing this
+ * file exports for another one: the three fixed surfaces clamp to it, so the edge
+ * they keep clear of is measured where the wrapper is rather than copied into three
+ * components. `pinnedRowHeight` and `PINNED_ROW_CLEARANCE` are the caret's own half
+ * and have no reader outside this file, so they are not exported — an API with no
+ * consumer is a promise to a caller that does not exist.
  */
 export interface PinnedRowProps {
   readonly children: ReactNode;
@@ -99,14 +101,15 @@ export function pinnedRowBand(row: HTMLElement | null): number {
  * where it currently is; the caret's scroll padding is a different question — the
  * browser scrolls the caret into view when the row is pinned, so what it has to
  * leave at the top is the row's height rather than its distance from a page that is
- * not scrolled. `PINNED_ROW_CLEARANCE` is added by the caller so the caret's line
- * sits below the row with the same eight pixels the floating surfaces keep.
+ * not scrolled. `PINNED_ROW_CLEARANCE` is added below so the caret's line sits under
+ * the row with the same eight pixels the floating surfaces keep. Both are this file's
+ * own arithmetic: the surfaces outside it read `pinnedRowBand`, not the height.
  */
-export function pinnedRowHeight(row: HTMLElement | null): number {
+function pinnedRowHeight(row: HTMLElement | null): number {
   if (row === null) return 0;
 
   return row.getBoundingClientRect().height;
 }
 
-/** The breathing room a surface, and the caret, keeps below the row's bottom edge. */
-export const PINNED_ROW_CLEARANCE = 8;
+/** The breathing room the caret's line keeps below the row's bottom edge. */
+const PINNED_ROW_CLEARANCE = 8;

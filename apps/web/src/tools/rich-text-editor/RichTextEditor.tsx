@@ -30,7 +30,7 @@ import { useDraft } from "./hooks/use-draft/use-draft";
 import type { ImageOpenRequest } from "./image-insert/image-insert";
 import { ImagePanel } from "./image-panel/image-panel";
 import { PinnedRow } from "./pinned-row/pinned-row";
-import { SelectionToolbar } from "./selection-toolbar/selection-toolbar";
+import { SelectionToolbar, type LinkRequest } from "./selection-toolbar/selection-toolbar";
 import { SlashMenuExtension } from "./slash-menu/slash-menu-extension";
 import { EditorToolbar } from "./toolbar/toolbar";
 
@@ -247,9 +247,12 @@ function EditorSurface({
    * The counter is consumed by the selection toolbar, which is where the link
    * control now lives: #251 removed the row's formatting commands, and the floating
    * toolbar draws the same control, so the writing surface keeps the counter and the
-   * row that only exists beside selected text receives it.
+   * row receives it. The counter is bumped whether or not a selection exists, because
+   * `Mod-K` at a caret is a request too (#253's review of #251): the row mounts in its
+   * link-only state anchored at the caret's rectangle, so a caret inside a link can
+   * edit that address without selecting its words first.
    */
-  const [linkRequest, setLinkRequest] = useState(0);
+  const [linkRequest, setLinkRequest] = useState<LinkRequest>({ atCaret: false, count: 0 });
 
   /*
    * 插入图片 (#216, #242).
@@ -508,12 +511,16 @@ function EditorSurface({
        * above. This is that key. It runs before the keymap so the `k` never reaches
        * the document.
        */
-      handleKeyDown: (_view, event) => {
+      handleKeyDown: (view, event) => {
         if (!(event.metaKey || event.ctrlKey) || event.altKey) return false;
         if (event.key.toLowerCase() !== "k") return false;
 
         event.preventDefault();
-        setLinkRequest((count) => count + 1);
+        // The press is the only moment the selection's emptiness is the request's
+        // own fact (#253): the row reads it from here rather than guessing later
+        // whether the caret it is drawn at is the one the key was pressed in.
+        const atCaret = view.state.selection.empty;
+        setLinkRequest((current) => ({ atCaret, count: current.count + 1 }));
 
         return true;
       },
