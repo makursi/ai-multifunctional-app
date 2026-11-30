@@ -27,7 +27,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 | `pnpm fmt`                | format the repo with Oxfmt                         |
 | `pnpm check:readme`       | check the two READMEs against each other           |
 | `pnpm check:docs`         | check the instruments' pointers both ways          |
-| `pnpm check:banned-calls` | the one source rule no linter can express          |
+| `pnpm check:banned-calls` | the source rules no linter can express             |
 | `pnpm gate`               | the CI chain locally (`--full` adds build and e2e) |
 
 **The two instruments** live in `apps/web/scripts/` (`node:` plus CDP, against a Chrome you start) and answer the two questions a build cannot: _did this change move anything on screen_, and _is every control the page declares still there and still a target_. `pnpm --filter @toolbox/web fingerprint capture|compare` (`ui-fingerprint.mjs`) snapshots every page at five widths in both colour schemes and diffs two snapshots; it stays local, because its "before" is a file a person saved on this machine. `pnpm --filter @toolbox/web touch-targets` (`touch-targets.mjs`) measures every `.touch-target` control's hit area and checks the controls and regions each page declares. **CI runs that one**, with its falsification mode, as the Hit areas step in `.github/workflows/ci.yml` — after the gate, on the build the gate already drove, with the browser the gate pinned — because a threshold nobody runs is not a check, and this probe was found red on the cover generator's page for five days. What it can fail on is in the instruments' module (`apps/web/docs/design/instruments.md#touch-targets`), and the usage of both, including the Chrome they need already running, is in each script's header comment.
@@ -67,7 +67,9 @@ Traps that cost an hour to find the first time and that no check can see.
 
 - **Verify UI against the production build** (`pnpm build && pnpm start`), because `next dev` holds back hydration until its HMR origin is accepted, so the page renders and then ignores every click. `apps/web/docs/design/log.md` carries the method, the evidence and what is still unverified.
 - **A fixture that measures size has to be incompressible.** An index multiplied by a constant is periodic and compresses to nothing — a 3000×3000 "noise" PNG came out at 206 KB — so quality and file-size assertions pass on an image that has neither. Print the fixture's own size before trusting the measurement.
-- **Wait for a state transition, not for an absence.** Polling for a transient control to disappear succeeds before React has rendered it at all, which reads as an empty result. Wait for the control to go disabled and then enabled again.
+- **Wait for the state that receives the next step, not for an absence.** Polling for a transient control to disappear succeeds before React has rendered it at all, which reads as an empty result; wait for the control to go disabled and then enabled again. A keystroke needs its receiver too: after a menu press or close, wait for the caret, or for the focused row, before typing, because a character typed into the gap lands where the previous state left it; `e2e/rich-text-editor.spec.ts` reddened `main` on this and now waits on `caretBlock`.
+- **A scratch file goes in the OS temporary directory.** A spec draft, an issue body, a PR body, a log — anything that is not part of the change — goes there, never in the repository or its parent; a PR body reaches the tracker with `gh pr create --body-file <temp path>`. The reason is that the parent directory is outside what `git status` can report, so no check will ever find a leftover.
+- **A confined session's store-lock failure is not a worktree collision.** `ERR_PNPM_STORE_DIR_OPEN_OPERATION_LOCK` / `拒绝访问 (os error 5)`, or oxfmt's `spawn EPERM`, means the checks need full access; the two error strings and the two cases are in `apps/web/AGENTS.md`, which is the first place a new session looks.
 - **`next build` rewrites `apps/web/CLAUDE.md`**, the agent-rules block Next re-adds itself. Run `pnpm fmt` after a build so the tree reads clean.
 - **A build that dies spawning a worker** — `node process exited before we could connect`, exit code `0xc0000142` — is a Turbopack flake on this machine. Retry once before treating it as a regression.
 - **Build large fixtures in a page that is not the one under test.** Generating a 13.7 MB PNG and then uploading it from that same page wedged the renderer twice; a fresh page took the same file in 9 ms. The mechanism is unknown, so the habit is the rule: build in one page, upload in another.
@@ -94,3 +96,5 @@ A background implementer's protocol — worktree base, checks, landing, the sing
 ### Domain docs
 
 Single-context: `CONTEXT.md` at the repo root plus `docs/adr/`. See `docs/agents/domain.md`.
+
+`docs/agents/design-notes.md` records each design tree a session settled — the branches closed, still open and rejected, with the reason — and is read before proposing a design in an area where a tree was already settled.
