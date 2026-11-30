@@ -329,3 +329,68 @@ All five were answered by the slices that followed, and the answers are kept her
 - **A fixed language list, or a language detector.** A second vocabulary against Markdown's free-text fence info string.
 - **Folding the debt into V4.** One change, two reasons — the thing the V3 review passed on and this session keeps out of feature slices.
 - **Widening the block menu to a flat tail of twelve rows.** A 390px viewport cannot hold it, and a menu that scrolls is a menu that hides.
+
+---
+
+# Rich Text Editor V5 — the row becomes four controls, and the slash menu gains two groups (2026-11-30)
+
+## The question
+
+The owner reported that the row is too long to use: nineteen controls on one line, a middle that scrolls sideways on a phone, and a row that leaves the viewport in a long document, so a writer either swipes the bar or scrolls back to it. The proposal was to pin the row, cut it to undo/redo, insert-image, the save status and the file menu, and split the slash commands into "style" and "insert".
+
+The session's real question was narrower: **which of the nineteen controls have another home, and what does pinning cost?** Three of its answers were facts about the repository rather than preferences. Alignment had no second home at all: the slash menu excludes it by predicate, 转换为 excludes it because it changes an attribute rather than a construct, and its own four key bindings are deliberately disabled. The slash menu's trigger opens only at depth 1 in a plain paragraph, so no surface reachable from inside a table cell could ever grow the seven table operations. And the row's non-stickiness was not an oversight: it was a recorded rule with its reason written beside it ("a command row that scrolls away does not cover the words being written").
+
+The tree settled over three rounds the same day. Its spec is #247, and it produced five tickets (#248–#252): the spec's first slice was split into two when the slices were sized, because the alignment work and the table work each fill a context window on their own.
+
+## Settled branches
+
+1. **The row sticks, and the rule that forbade it is answered rather than forgotten.** The recorded reason is that a row which scrolls away does not cover the words being written; the answer is to pin the row _and_ keep the caret's line below it, with a Claim that reads it. The amendment lives beside the old sentence.
+2. **The row keeps four things**: undo, redo and 插入图片 in the flexing middle, the save status and the 文件 trigger at the right end, which stays a `shrink-0` sibling outside the middle so the file menu cannot move.
+3. **The row stays the card it is**, inside an opaque wrapper painted in the page background so nothing shows through the corners. The card's box, anchor and 60px height are unchanged, so the pre-hydration placeholder and the reading measure stay correct.
+4. **The middle scroll region retires with its anchor**, and nothing replaces it: a row too wide for 360px widens the page, which the page-overflow Claim already reads. The row's own fit is an arithmetical estimate (~308px of the ~328px a 360px viewport leaves) to be read on the built page, not trusted.
+5. **The save status keeps all four states**, its minimum width and the conditional retry. `已保存到本机` stays 本机: it names IndexedDB on this device, which 本地 does not.
+6. **The 文件 menu is unchanged**, four rows behind the same trigger: 导入 and 清空 have no other home.
+7. **The region's name becomes 编辑器工具栏.** A row with no formatting command left in it cannot go on being called a format toolbar.
+8. **The slash groups are derived from `convertsBlock`** — not from `group`, and not from a new field: 转换为 is the twelve rows that replace the line's construct, 插入 is the three that put a new node there. The partition needed no new axis because that predicate already means exactly what the first group says.
+9. **The labels are 转换为 and 插入, and the internal names are `convert` and `insert`.** The labels live in the Tool's pure copy layer with the menu's other sentences.
+10. **The menu's rendering rule is one comparison.** The table's order already lists the twelve converts before the three inserts, so a heading is drawn when `convertsBlock` flips, and the arrow-key index stays one index over one flat list.
+11. **A pure assertion pins that contiguity**, so a table edit that interleaves the two kinds fails in Vitest instead of drawing a second heading in a browser.
+12. **Alignment moves to the block handle as a second submenu**, reading and setting the named block's attribute — not the caret's — with its rows from the table's `align` group and `aria-current` on the value in force. That is the principle 转换为 already follows.
+13. **It uses the card's second column, and the 176px shared popover width retires.** After this change that width has no reader on the page.
+14. **The value-menu trigger half and the alignment control component are deleted**, with the toolbar's block-type state, rather than kept as an API for a consumer that does not exist. The row-list primitive and its keyboard walk stay.
+15. **The 块类型 trigger is removed and no resting surface names the caret's block type.** The handle's 转换为 marks it one press away, and a heading's size and a list's bullet already name themselves while typing.
+16. **表格 keeps its seven-row contextual menu and becomes a control that renders only while the caret is inside a table** — same name, `aria-haspopup` now unconditional because it has one state, and inside the flexing region so nothing at the right end moves. It is absent rather than disabled, on the rule against a disabled control with no reason; 重试 is the precedent for a control that exists in one state only.
+17. **The grid picker is cut.** The slash row keeps the documented 3 × 3 default, and the 10 × 10 choice is recorded as a degradation rather than kept alive as a surface for one number.
+18. **The row sits below the floating layer, and the three floating surfaces treat its bottom edge as the usable top of the viewport.** Without that, a selection near the top puts the floating toolbar inside the row, an image panel can be drawn behind it, and the rail's two buttons can be half-covered.
+19. **The three clearance Claims gain "below the row"** to their predicates, because a predicate that does not mention it would pass while two rows of controls overlap.
+20. **A new Claim reads the pinning itself**, in the Instrument's tier: the row does not move while the page scrolls, it does not narrow the measure, and the caret's line is below it.
+21. **The caret defence is a scroll padding, verified before it is claimed.** Whether this browser honours one for its own caret scrolling is measured on the built page first; if it does not, the fallback is the reposition hook the fixed surfaces already use (recompute, never animate).
+22. **The toolbar-scroll Claim retires with its subject**, along with its declaration and its falsification injection: its predicate requires the region to overflow, so a four-control row would redden it by construction rather than pass.
+23. **The shared-popover-width Claim retires for this page**, and the Instrument's declared list shrinks to eight names — the shell's two, the row's four, the handle's two. The fourteen that moved behind menus are not declared, because the list's meaning is "present when the page loads".
+24. **The Instrument gains state-reaching hooks, not seams**: one types the trigger to open the slash menu and measures its rows (the file-menu hook is both the precedent and the argument — a control behind a menu is still a 44px control), and one puts the caret inside a table so the conditional control and its seven rows can be measured. The existing block hook extends to the new submenu.
+25. **The Gate keeps one path per behaviour.** A behaviour already asserted on another surface loses the duplicate (the marks' pinned half duplicates the floating toolbar's), and a behaviour that moved is re-asserted through its new surface. The outbound-request Gate keeps its subject by pressing the mark through the floating toolbar.
+26. **The fingerprint's anchors do not change** — the wrapper adds no box, so a move of the row still reads as a move of the row.
+27. **No ADR**, and one sentence in the site-level components doc. The decision is Tool-scoped, so the routing rule sends it to the Tool's own rule file; the sentence exists because the next reader will find a pinned row beside a rule that appears to forbid it.
+28. **Five tickets, sequenced.** The slash menu's two groups first (#248), because it is the one ticket with no behavioural dependency and it shares the Gate's spec and the rule file with everything after it; then alignment onto the handle (#249); then the table control with the grid picker's removal (#250); then the row's shrink with the Gate and Instrument migrations (#251); then the stickiness (#252). The alignment ticket precedes the shrink because the row must not lose the trigger before the handle has it, or `main` spends a merge window with alignment alive in the schema, in both exports and in the unit tests but unreachable from the page.
+
+## Open branches
+
+- **Whether this browser honours a scroll padding for its own caret scrolling** is measured in the slice that pins the row, not assumed. The fallback is named and unused until then.
+- **The row's exact width at 360px** is arithmetic until someone reads it on the built page at all five widths. If it does not fit, the answer is a shorter status sentence or a shorter trigger label, not the scroll region coming back.
+- **Whether a phone user notices the conditional 表格 control** — it appears as the caret enters a table and vanishes as it leaves. The state-only pattern has one precedent (重试) and no real-device evidence for this one.
+
+## Rejected branches, and why
+
+- **「样式」 as the first group's name.** In this repository 样式 already means the canvas's CSS, and in Chinese interface language it reads as appearance — colour, weight, decoration — while the twelve rows are the block's construct. 转换为 is the verb the block menu already uses for the identical predicate, and one concept keeps one word.
+- **Deriving the groups from `group`.** Routing menu rows by group was rejected once already because group membership leaks into every surface that reads it; reusing it here would file 引用 and 代码块 under 插入 even though they convert the line in place.
+- **A new `slashGroup` field, or nested rows in the menu's props.** The first is the rejected group routing under a new name; the second turns the arrow-key index into a two-part index and changes the props of both entrances to the same menu.
+- **Keeping the grid picker reachable from the slash row.** It would need an anchor at the caret and a second entrance to a surface whose only subject is a table size the documented default already answers.
+- **Keeping 表格 in the row at rest, as a fifth control or as a disabled one.** The first contradicts the brief; the second is the dead end this Tool has a rule against.
+- **Three alignment buttons in the row, or dropping alignment.** The first is what this Tool already rejected as 132px of a full bar; the second would delete a capability the schema, both writers, both parsers and their tests would go on answering for with no way to reach it.
+- **Keeping 块类型 in the row.** The row's purpose is that nothing at rest needs a menu, and the handle already says what the block is.
+- **A full-bleed bar whose corners appear once it sticks.** A control that changes its shape as the page scrolls — and its box is what the fingerprint reads.
+- **Accepting the caret-under-the-row cost with no Claim.** The old rule was about exactly this, so answering it in prose after the fact would leave the reversal unguarded.
+- **The row above the floating layer.** The handle and the floating toolbar would disappear under it as their blocks scroll into the band.
+- **Rewriting the toolbar-scroll Claim to tolerate zero travel** instead of retiring it. A threshold edited until it cannot fail is the class the instruments doc calls out.
+- **Renaming `已保存到本机` to `本地`.** 本机 names IndexedDB on this device; 本地 also reads as a local file.
+- **One pull request.** 3756 lines of Gate, two instruments and three documents in one diff is a review carrying several reasons at once, which is the thing this repository keeps out of a single change.
