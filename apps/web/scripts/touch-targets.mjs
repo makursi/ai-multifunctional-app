@@ -2088,19 +2088,17 @@ async function measureBlockMenus(client, block) {
   };
 
   /*
-   * Take the pointer off the canvas before the press.
+   * The press is made with the pointer where the sweep left it.
    *
-   * The rail names the pointer's block before the caret's, and the pointer is left
-   * where the last claim's press put it — over the canvas, on a block whose position
-   * an earlier claim may since have cleared or rewritten (the slash hook clears the
-   * document; the image hook inserts a node). `showMenu` snapshots that position, and
-   * a position that no longer starts a block renders the card with no rows at all —
-   * measured at 360/375/390, where the rail's inset home puts it over the text. A
-   * move outside the content column fires the column's own `pointerleave`, which is
-   * how the rail forgets the pointer and falls back to the caret.
+   * #258 moved the pointer out of the content column first, because the rail named
+   * a position measured over a version of the document an earlier claim had since
+   * cleared or rewritten, and the card opened with no rows (measured at 360 / 375 /
+   * 390, where the rail's inset home puts it over the text). #268 fixed the page
+   * instead: the rail re-reads the hover at the pointer's last client y when the
+   * document changes, and the press resolves the block it names against the current
+   * document before snapshotting it. The move is therefore gone, and this press is
+   * now the check that the page opens its own menu from a pointer it did not reset.
    */
-  await client.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 4, y: 300 });
-
   if ((await clickOnce(client, block.handle)) !== true) {
     await restore();
     return { missing: "块手柄" };
