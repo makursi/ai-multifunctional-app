@@ -2101,6 +2101,71 @@ test("the block menu's rows act on the block the handle names, not on the caret"
 });
 
 /**
+ * The hover names a block in the document it was taken in (#268).
+ *
+ * The state is reached the way a visitor reaches it: a caret in the document, the
+ * pointer resting on a block that was never clicked, then the document emptied from
+ * the keyboard with the pointer still where it is. The block the pointer was over
+ * starts nowhere in the new document, so a snapshot of that position would build
+ * 块操作 with nothing in it — the defect this case is for. What the fix promises is
+ * the surviving paragraph's menu instead: its six actions, its two submenus, and
+ * 转换为 marking 正文 as the block the pointer is now over.
+ */
+test("a pointer resting on a block the document empties opens that block's menu", async ({
+  page,
+}) => {
+  await open(page);
+  await writeInTitle(page, "标题");
+  await writeInBody(page, "第一段");
+
+  // A second paragraph, so the block under the pointer is not the first one: the
+  // first block keeps position 0 in every document, so a stale position of 0 would
+  // still start a block after the clear and the old snapshot would look right.
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("第二段");
+  await expect.poll(() => blockTexts(page)).toEqual(["标题", "第一段", "第二段"]);
+
+  // The pointer rests on the last block and is never clicked there: a click would
+  // put the caret in it, and this case is about the hover rather than the caret.
+  await documentBlocks(page).nth(2).hover();
+  await expect.poll(async () => (await caretBlock(page))?.index).toBe(2);
+
+  // Empty it from the keyboard with the pointer still over the block that goes
+  // away. ProseMirror leaves one empty paragraph, so the document does have a block
+  // to name: the block under the pointer's last y is that paragraph.
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Delete");
+  await expect.poll(() => blockTexts(page)).toEqual([""]);
+
+  // The rail follows the document: it is drawn beside the surviving paragraph
+  // before the press, which is the state the press has to receive.
+  await waitForHandleToNameBlock(page, documentBlocks(page).nth(0));
+
+  // A press at the handle's own coordinates: measured after the scroll, on whole
+  // pixels, and checked against the viewport by `pressAt`'s own arithmetic.
+  await pressAt(page, blockHandle(page));
+  await expect(blockMenu(page)).toBeVisible();
+
+  // The menu is the paragraph's, not an empty card: before #268 the snapshot's
+  // position started no block, so the card opened with no rows at all.
+  await expect(blockMenu(page).getByRole("menuitem")).toHaveText([
+    "上移",
+    "下移",
+    "删除",
+    "复制块",
+    "拷贝文字",
+    "清除格式",
+    "转换为",
+    "对齐",
+  ]);
+
+  // And the row that names the block's own type names the paragraph the pointer is
+  // over now, rather than the block the stale position belonged to.
+  await pressAt(page, blockMenuItem(page, "转换为"));
+  await expect(blockConvertItem(page, "正文")).toHaveAttribute("aria-current", "true");
+});
+
+/**
  * Drag-to-reorder.
  *
  * The drag is a real mouse down, a move and an up from the handle's coordinates.
