@@ -1,3 +1,4 @@
+import { Schema, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -18,6 +19,7 @@ import {
   blockAtPointer,
   blockHandleHome,
   blockMenuRows,
+  blockPositionAt,
   dropBoundary,
   dropIndicatorTop,
   moveBlockIndex,
@@ -188,6 +190,75 @@ describe("dropIndicatorTop", () => {
 
   it("has no line for a document with no blocks", () => {
     expect(dropIndicatorTop([], 0)).toBeNull();
+  });
+});
+
+/**
+ * The position a menu's snapshot starts from, resolved against the document it is
+ * about to act on (#268).
+ *
+ * The rail names a block by a position read from one version of the document, and
+ * the document can change under a still pointer. The snapshot therefore re-answers
+ * "which block is this": the block whose start is the last at or before the
+ * position, the last block when the position is past the document's end, and
+ * nothing when the document has no block at all. That last answer is the one the
+ * page cannot produce — 清空 writes the two-node `EMPTY_DOCUMENT` — but the
+ * function's contract has to give it, so this test's document type allows a
+ * document with no block.
+ */
+describe("blockPositionAt", () => {
+  const schema = new Schema({
+    nodes: {
+      doc: { content: "block*" },
+      heading: { content: "inline*", group: "block" },
+      paragraph: { content: "inline*", group: "block" },
+      text: { group: "inline" },
+    },
+    marks: {},
+  });
+
+  const heading = (text: string): ProseMirrorNode =>
+    schema.node("heading", { level: 1 }, [schema.text(text)]);
+  const paragraph = (text: string): ProseMirrorNode =>
+    schema.node("paragraph", null, [schema.text(text)]);
+  const documentOf = (...blocks: ProseMirrorNode[]): ProseMirrorNode =>
+    schema.node("doc", null, blocks);
+
+  // "标题" is four wide, "第一段" and "第二段" five each, so the three blocks start
+  // at 0, 4 and 9 and the document ends at 14.
+  const THREE = documentOf(heading("标题"), paragraph("第一段"), paragraph("第二段"));
+
+  it("answers the block that starts on a top-level boundary", () => {
+    expect(blockPositionAt(THREE, 0)).toBe(0);
+    expect(blockPositionAt(THREE, 4)).toBe(4);
+    expect(blockPositionAt(THREE, 9)).toBe(9);
+  });
+
+  it("answers the block that contains a position inside one", () => {
+    expect(blockPositionAt(THREE, 2)).toBe(0);
+    expect(blockPositionAt(THREE, 6)).toBe(4);
+    expect(blockPositionAt(THREE, 12)).toBe(9);
+  });
+
+  it("answers the last block for a position past the end of the document", () => {
+    expect(blockPositionAt(THREE, THREE.content.size)).toBe(9);
+    expect(blockPositionAt(THREE, THREE.content.size + 40)).toBe(9);
+  });
+
+  it("answers one block for every position in a one-block document", () => {
+    const one = documentOf(paragraph("只有一段"));
+
+    expect(blockPositionAt(one, 0)).toBe(0);
+    expect(blockPositionAt(one, 2)).toBe(0);
+    expect(blockPositionAt(one, one.content.size + 10)).toBe(0);
+  });
+
+  it("has no answer for a document with no block, so no menu can be built", () => {
+    const empty = documentOf();
+
+    expect(empty.childCount).toBe(0);
+    expect(blockPositionAt(empty, 0)).toBeNull();
+    expect(blockPositionAt(empty, 12)).toBeNull();
   });
 });
 

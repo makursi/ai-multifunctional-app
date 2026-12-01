@@ -34,6 +34,7 @@ import {
   blockAlignRows,
   blockAtPointer,
   blockMenuRows,
+  blockPositionAt,
   placeBlockHandle,
   type BlockBand,
   type BlockHandlePlacement,
@@ -243,17 +244,6 @@ interface MenuBlock {
   readonly type: CommandId | null;
 }
 
-/** The top-level block a document position belongs to: the last block at or before it. */
-function blockPositionAt(doc: ProseMirrorNode, pos: number): number {
-  let found = 0;
-
-  doc.forEach((_node, offset) => {
-    if (offset <= pos) found = offset;
-  });
-
-  return found;
-}
-
 /** The top-level block holding the caret. */
 function caretBlockPosition(doc: ProseMirrorNode, from: ResolvedPos): number {
   // A text caret is inside a block, so `before(1)` is its top-level start; a node
@@ -261,7 +251,11 @@ function caretBlockPosition(doc: ProseMirrorNode, from: ResolvedPos): number {
   // boundary and `before(1)` has no depth to reach, so its position is the block's.
   const pos = from.depth > 0 ? from.before(1) : from.pos;
 
-  return blockPositionAt(doc, pos);
+  // The editor's own document always has a block to fall back to; a document that
+  // has none answers null from the clamp, and 0 is the position every snapshot
+  // resolves to nothing from — the press then opens nothing rather than a card with
+  // no rows (#268).
+  return blockPositionAt(doc, pos) ?? 0;
 }
 
 /** A top-level block's vertical band and the document position it starts at. */
@@ -282,6 +276,22 @@ function measuredBlocks(editor: Editor): readonly MeasuredBlock[] {
   });
 
   return blocks;
+}
+
+/**
+ * The block under the pointer at a client y it was last seen at (#268).
+ *
+ * One definition, two readers: the `pointermove` handler and the editor's own
+ * update handler both call this, so a document that changes under a still pointer
+ * re-reads the same `measuredBlocks` + `blockAtPointer` pair rather than growing a
+ * second rule for what "the block under the pointer" means. `null` is the answer of
+ * a document with no block for the rail to name.
+ */
+function blockUnderPointer(editor: Editor, pointerY: number): number | null {
+  const bands = measuredBlocks(editor);
+  const index = blockAtPointer(bands, pointerY);
+
+  return index === null ? null : (bands[index]?.pos ?? null);
 }
 
 /**
@@ -322,8 +332,18 @@ export function BlockHandle({
    * sits outside the editing surface, and clearing it on the way out would move
    * the control away from the block the visitor is reaching for. The caret's block
    * is the fallback, which is the other half of the ticket's sentence.
+   *
+   * The pointer's last client y is kept beside it (#268). A hover is a position in
+   * one version of the document, and the document can change while the pointer
+   * stands still; without the y there is nothing for the update to re-read the
+   * hover at. It is the last y *over the editing surface*: the y is dropped when
+   * the pointer leaves the editor for the rail or a menu, because there it no
+   * longer says where the pointer is, and it is dropped when the pointer leaves the
+   * content column. The hover itself is not dropped on the editor's own boundary —
+   * that is the rule above, and the two facts are deliberately separate.
    */
   const [hovered, setHovered] = useState<number | null>(null);
+  const pointerY = useRef<number | null>(null);
 
   const [open, setOpen] = useState(false);
   const [insertOpen, setInsertOpen] = useState(false);
@@ -458,9 +478,8 @@ export function BlockHandle({
     const onPointerMove = (event: PointerEvent) => {
       if (isDragging() || openRef.current) return;
 
-      const bands = measuredBlocks(editor);
-      const index = blockAtPointer(bands, event.clientY);
-      const pos = index === null ? null : (bands[index]?.pos ?? null);
+      pointerY.current = event.clientY;
+      const pos = blockUnderPointer(editor, event.clientY);
 
       setHovered((current) => (current === pos ? current : pos));
     };
@@ -468,37 +487,107 @@ export function BlockHandle({
     const onPointerLeave = () => {
       if (isPressing() || openRef.current) return;
 
+      pointerY.current = null;
       setHovered(null);
     };
 
+    /*
+     * The pointer left the editing surface for the rail or a menu. The hover stays
+     * (that is the rule above), but the y it was measured at no longer says where
+     * the pointer is, so a document change from here — a row of the menu, most of
+     * all — must not re-read the hover and move the rail off the block the visitor
+     * is acting on. The next move over the editor puts both facts back.
+     */
+    const onEditorLeave = () => {
+      pointerY.current = null;
+    };
+
     dom.addEventListener("pointermove", onPointerMove);
+    dom.addEventListener("pointerleave", onEditorLeave);
     column?.addEventListener("pointerleave", onPointerLeave);
 
     return () => {
       dom.removeEventListener("pointermove", onPointerMove);
+      dom.removeEventListener("pointerleave", onEditorLeave);
       column?.removeEventListener("pointerleave", onPointerLeave);
     };
   }, [canvas, editor, isDragging, isPressing]);
 
+  /*
+   * The hover follows the document (#268).
+   *
+   * `hovered` is a position measured over one version of the document, and the
+   * document can change while the pointer does not move: a menu row, an undo, or a
+   * selection emptied from the keyboard all rewrite it. Re-measuring at the pointer's
+   * last client y is the layer that keeps the rail on the block the visitor is still
+   * pointing at — `measuredBlocks` and `blockAtPointer` are the same pair the
+   * `pointermove` handler uses, so this does not define "the block under the pointer"
+   * a second time. No block under that y clears the hover, which is exactly the rule
+   * the caret's block already backs up. Clearing on every change instead would move
+   * the rail off the block the pointer is still on, which is the failure this
+   * deliberately avoids.
+   *
+   * The guard on the y is the other half of "still pointing at": the y is only kept
+   * while the pointer is over the editing surface, so a menu row that changes the
+   * document does not move the rail — the visitor's hand is on the menu, and the
+   * block it acts on is the hover that opened it.
+   */
+  useEffect(() => {
+    const onUpdate = () => {
+      const y = pointerY.current;
+      if (y === null) return;
+
+      const pos = blockUnderPointer(editor, y);
+
+      setHovered((current) => (current === pos ? current : pos));
+    };
+
+    editor.on("update", onUpdate);
+
+    return () => {
+      editor.off("update", onUpdate);
+    };
+  }, [editor]);
+
+  /*
+   * Opening either menu resolves the block against the document first (#268).
+   *
+   * The snapshot is the named block's own data, and the position it is built from
+   * was read from an older version of the document. `snapshotMenuBlock` re-resolves
+   * it, and a position that names no block now is not a menu with no rows: nothing
+   * opens, because there is no block the rows could act on. Both entries go through
+   * that one answer rather than clamping at their own call sites.
+   */
   const showMenu = (next: boolean) => {
-    openRef.current = next;
+    const snapshot = next ? snapshotMenuBlock(editor, blockPosRef.current) : null;
+    const opening = next && snapshot !== null;
+
+    openRef.current = opening;
     submenuReturn.current = null;
     setSubmenu(null);
     setLanguageOpen(false);
-    if (next) setMenuBlock(snapshotMenuBlock(editor, blockPosRef.current));
-    setOpen(next);
+    if (snapshot !== null) setMenuBlock(snapshot);
+    setOpen(opening);
   };
 
   /*
    * 在上方插入's popover (#236). Opening it snapshots the block the rail is beside,
    * exactly as the handle's menu does; the two entries share `menuBlock` because
    * only one of them can be open at a time, and both mean "the block the rail
-   * names".
+   * names". Its own answer to a position that resolves to nothing is the same one:
+   * the menu does not open (#268).
    */
   const showInsert = (next: boolean) => {
     if (next) {
       insertCommitted.current = false;
-      setMenuBlock(snapshotMenuBlock(editor, blockPosRef.current));
+
+      const snapshot = snapshotMenuBlock(editor, blockPosRef.current);
+      if (snapshot === null) {
+        setInsertOpen(false);
+        return;
+      }
+
+      setMenuBlock(snapshot);
     }
     setInsertOpen(next);
   };
@@ -1081,10 +1170,26 @@ export function BlockHandle({
   );
 }
 
-/** What the menu was opened for: the named block, its index and its own type. */
+/**
+ * What the menu was opened for: the named block, its index and its own type.
+ *
+ * The position is resolved against the document the menu is about to act on before
+ * anything is read from it (#268): `blockPositionAt` answers the last top-level
+ * block at or before it, which is the block a position inside one belongs to and
+ * the last block when the position is past the document's end. Both entries —
+ * `showMenu` and `showInsert` — come through here, so the clamp exists once.
+ *
+ * `null` is the answer for a position no block answers for: the caller opens
+ * nothing rather than a card with no rows, because a row plan needs a block and an
+ * empty menu would be a control that looks pressed and does nothing.
+ */
 function snapshotMenuBlock(editor: Editor, pos: number): MenuBlock | null {
-  const blocks = topLevelBlocks(editor.state.doc);
-  const index = blocks.findIndex((block) => block.pos === pos);
+  const doc = editor.state.doc;
+  const resolved = blockPositionAt(doc, pos);
+  if (resolved === null) return null;
+
+  const blocks = topLevelBlocks(doc);
+  const index = blocks.findIndex((block) => block.pos === resolved);
   const found = blocks[index];
   if (found === undefined) return null;
 
@@ -1095,7 +1200,7 @@ function snapshotMenuBlock(editor: Editor, pos: number): MenuBlock | null {
     index,
     language: codeLanguageOf(found.node),
     node: found.node.type.name,
-    pos,
+    pos: resolved,
     type: blockTypeCommand(found.node),
   };
 }
