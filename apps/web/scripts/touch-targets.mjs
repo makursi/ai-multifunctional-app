@@ -473,8 +473,17 @@ const PAGES = [
       submenu: '[role="menu"][aria-label="转换为"]',
     },
     files: {
-      // The four rows, in the order the menu draws them. A popover button carries no
-      // `role="menuitem"`, so a row is selected by this name and nothing else.
+      // The four rows, in the order the menu draws them. Since #261 they are the
+      // registry menu's `role="menuitem"`, and the hook still reaches them the same
+      // way: the trigger's `aria-controls` names the menu's own element, and the
+      // `.touch-target` marker on each row is what is measured. The label is what
+      // the page declares, so a renamed row is a name this hook cannot find rather
+      // than a row that quietly goes unmeasured.
+      //
+      // `menu` is this menu's own element, not "any menu": three other `role="menu"`
+      // surfaces live on the page, and a close detector that accepted any of them
+      // would report the file menu as closed while it was still up.
+      menu: '[role="menu"][aria-label="文件"]',
       rows: ["导入", "导出 Markdown", "导出 HTML", "清空"],
       trigger: '[aria-label="文件"]',
     },
@@ -655,11 +664,12 @@ ${WALK}
  *
  * The menu is found through the page's own wiring rather than through a class or a
  * guessed id: the trigger says whether it is open (`aria-expanded`) and names the
- * content it controls (`aria-controls`). A row is selected by name, because a
- * popover button is a plain button — it carries no `role="menuitem"` to select by —
- * and the names live in the page declaration, where every other required name is.
+ * content it controls (`aria-controls`). A row is still selected by name rather than
+ * by its role: since #261 the rows are the registry menu's `role="menuitem"`, and the
+ * name is what the page declares — the same name the gate presses and the Tool's rule
+ * file records.
  *
- * The whole-pixel landing `MEASURE` does cannot happen on a row: a popover is fixed
+ * The whole-pixel landing `MEASURE` does cannot happen on a row: the menu is fixed
  * to the viewport, so scrolling the page under it moves everything except the rows.
  * It happens on the trigger instead, before the menu exists (`measureFileMenu`), and
  * then the rows are laid out from whole pixels like every other control this
@@ -712,7 +722,10 @@ ${WALK}
   const before = trigger.getBoundingClientRect();
   window.scrollBy(0, before.top - Math.round(before.top));
   const control = read(trigger);
-  trigger.click();
+  // Focus, not a synthetic click: since #262 the rows are a registry menu, which
+  // opens on pointerdown or on Enter and ignores a bare click event. The Enter that
+  // opens it is dispatched outside this expression.
+  trigger.focus();
   return JSON.stringify({ control });
 })()`;
   assertNoDanglingInterpolation("TABLE_CONTROL", expression);
@@ -737,7 +750,7 @@ const TABLE_MENU = (table) => {
 ${WALK}
   const menu = document.querySelector(${JSON.stringify(table.menu)});
   if (menu === null) return JSON.stringify({ open: false });
-  const card = menu.closest('[data-slot="popover-content"]');
+  const card = menu.closest('[data-slot="dropdown-menu-content"]');
   if (card !== null) card.scrollTop = 0;
   const rows = [...menu.querySelectorAll('[role="menuitem"]')].map((row) => {
     row.scrollIntoView({ block: 'center' });
@@ -775,6 +788,21 @@ const SLASH_MENU = (slash) => {
 ${WALK}
   const menu = document.querySelector(${JSON.stringify(slash.menu)});
   if (menu === null) return JSON.stringify({ open: false });
+  // The state the menu's own position depends on, read before the walk: the walk
+  // scrolls each row into view and would move the page under the reading.
+  const context = (() => {
+    const selection = window.getSelection();
+    const range = selection === null || selection.rangeCount === 0 ? null : selection.getRangeAt(0);
+    const caretRect = range === null ? null : range.getBoundingClientRect();
+    return {
+      caret: caretRect === null ? null : { left: Math.round(caretRect.left), top: Math.round(caretRect.top) },
+      menuTop: Math.round(menu.getBoundingClientRect().top + window.scrollY),
+      overflow: getComputedStyle(document.body).overflow,
+      page: document.documentElement.scrollHeight,
+      scrollY: Math.round(window.scrollY),
+      viewport: window.innerHeight,
+    };
+  })();
   const rows = [...menu.querySelectorAll('[role="menuitem"]')].map((row) => {
     row.scrollIntoView({ block: 'center' });
     const before = row.getBoundingClientRect();
@@ -782,10 +810,9 @@ ${WALK}
     return read(row);
   });
   return JSON.stringify({
-    menuTop: Math.round(menu.getBoundingClientRect().top + window.scrollY),
+    ...context,
     open: true,
     rows,
-    scrollY: Math.round(window.scrollY),
   });
 })()`;
   assertNoDanglingInterpolation("SLASH_MENU", expression);
@@ -2126,19 +2153,23 @@ async function measureFileMenu(client, files) {
 
   const opened = await client.evaluate(`(() => {
     const trigger = document.querySelector(${JSON.stringify(files.trigger)});
-    if (trigger === null) return false;
-    // The whole-pixel landing: the popover's top is this box's bottom plus its own
+    if (trigger === null) return '';
+    // The whole-pixel landing: the menu's top is this box's bottom plus its own
     // offset, so an anchor on whole pixels is a menu whose rows are on whole pixels.
     const top = trigger.getBoundingClientRect().top;
     window.scrollBy(0, top - Math.round(top));
-    trigger.click();
-    return true;
+    const landed = trigger.getBoundingClientRect();
+    return JSON.stringify({ x: landed.left + landed.width / 2, y: landed.top + landed.height / 2 });
   })()`);
 
-  if (opened !== true) {
+  if (!opened.startsWith("{")) {
     await client.evaluate(`window.scrollTo(0, ${scroll})`);
     return { missing: "文件" };
   }
+
+  // A real press, since #261: the rows are a registry menu now, and a menu opens on
+  // `pointerdown` rather than on a synthetic `click`.
+  await pressPoint(client, JSON.parse(opened));
 
   // The menu arrives with the layer's entrance animation, and a width or a box read
   // while it is still scaling is not the box the visitor ends up with: the same
@@ -2153,13 +2184,16 @@ async function measureFileMenu(client, files) {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 
-  // The menu's own content leaving the DOM is the close, and the second press is
-  // what closes it. A press that opened nothing leaves nothing to close, so the
-  // press is only made when a popover really is up — which also puts back a menu
-  // this reading could not name but the page did open.
-  const open = `document.querySelectorAll('[data-slot="popover-content"]').length > 0`;
+  // The menu's own element leaving the DOM is the close, and the second press is what
+  // closes it. A press that opened nothing leaves nothing to close, so the press is
+  // only made when a menu really is up — which also puts back a menu this reading
+  // could not name but the page did open. The element is this menu's, not any menu's:
+  // the page has three others, and a detector that accepted them would call the file
+  // menu closed while it was still drawn.
+  const open = `document.querySelector(${JSON.stringify(files.menu)}) !== null`;
   if ((await client.evaluate(open)) === true) {
-    await clickOnce(client, files.trigger);
+    const again = await centreOf(client, files.trigger);
+    if (again !== null) await pressPoint(client, again);
     for (let attempt = 0; attempt < 20; attempt++) {
       if ((await client.evaluate(open)) !== true) break;
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -2210,6 +2244,78 @@ async function measureFileMenu(client, files) {
  * `missing` is what did not arrive: a declaration that cannot reach its own state is
  * a failure, not silence.
  */
+/** Wait until an element a selector names has the focus. */
+async function waitForFocus(client, selector, attempts = 20) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const focused =
+      (await client.evaluate(
+        `document.activeElement === document.querySelector(${JSON.stringify(selector)})`,
+      )) === true;
+    if (focused) return true;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return false;
+}
+
+/**
+ * One left press at a viewport point, through CDP's own input.
+ *
+ * `mouseMoved` first so the page sees the pointer arrive: a handler can read the
+ * position on the press, and a jump straight to `mousePressed` has been the
+ * difference between a menu opening and not.
+ */
+async function pressPoint(client, point) {
+  await client.send("Input.dispatchMouseEvent", {
+    type: "mouseMoved",
+    x: point.x,
+    y: point.y,
+  });
+  await client.send("Input.dispatchMouseEvent", {
+    button: "left",
+    clickCount: 1,
+    type: "mousePressed",
+    x: point.x,
+    y: point.y,
+  });
+  await client.send("Input.dispatchMouseEvent", {
+    button: "left",
+    clickCount: 1,
+    type: "mouseReleased",
+    x: point.x,
+    y: point.y,
+  });
+}
+
+/** One Enter, through CDP's own input: keydown and keyup, as a keyboard sends it. */
+async function pressEnter(client) {
+  await client.send("Input.dispatchKeyEvent", {
+    code: "Enter",
+    key: "Enter",
+    nativeVirtualKeyCode: 13,
+    type: "keyDown",
+    windowsVirtualKeyCode: 13,
+  });
+  await client.send("Input.dispatchKeyEvent", {
+    code: "Enter",
+    key: "Enter",
+    nativeVirtualKeyCode: 13,
+    type: "keyUp",
+    windowsVirtualKeyCode: 13,
+  });
+}
+
+/** The centre of the first element a selector names, or `null` when it is not drawn. */
+async function centreOf(client, selector) {
+  const answer = await client.evaluate(`(() => {
+    const element = document.querySelector(${JSON.stringify(selector)});
+    if (element === null) return '';
+    const rect = element.getBoundingClientRect();
+    return JSON.stringify({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+  })()`);
+
+  return answer.startsWith("{") ? JSON.parse(answer) : null;
+}
+
 /**
  * Empty the editor through the page's own 文件 → 清空 row (#251).
  *
@@ -2219,41 +2325,54 @@ async function measureFileMenu(client, files) {
  * this is the gesture a visitor makes, not a second way to write the document. The
  * row is clicked through the DOM's own click event because that is what the page's
  * handler is attached to, and the state is waited for by the empty title and the
- * closed popover rather than by a sleep.
+ * closed menu rather than by a sleep.
  *
- * The trigger click is retried once: the `files` hook and this one run in the same
- * pass, and a popover Radix has only just begun to close can swallow the opening
- * click, leaving the row this helper waits for absent (measured twice in five full
- * passes, and never reproduced when the pass was re-run). A second click after a
+ * **The press is the keyboard's, since #261.** The rows are the registry menu's now,
+ * and a menu opens on `pointerdown` and selects on `pointerup`: a synthetic
+ * `element.click()` dispatches only `click`, so it neither opened the menu nor ran
+ * the row. A coordinate press would work in a healthy pass but not in the
+ * falsification one, whose injections deliberately push the row's right end out of
+ * the viewport — there a press is dropped without a word. Focus plus a real Enter is
+ * the gesture a visitor makes with a keyboard, and it reaches the menu whatever the
+ * injected layout did to its position.
+ *
+ * The trigger press is retried once: the `files` hook and this one run in the same
+ * pass, and a menu Radix has only just begun to close can swallow the opening
+ * press, leaving the row this helper waits for absent (measured twice in five full
+ * passes, and never reproduced when the pass was re-run). A second press after a
  * frame opens the menu the visitor would have seen, so the retry is the gesture's
  * own idempotence rather than a sleep; a third failure still returns `清空` and
  * reddens the claim.
  */
 async function clearRichTextDocument(client) {
-  let opened = false;
   let pressed = false;
 
   for (let attempt = 0; attempt < 2 && !pressed; attempt++) {
-    opened =
-      (await client.evaluate(`(() => {
-        const trigger = document.querySelector('[aria-label="文件"]');
-        if (trigger === null) return false;
-        trigger.click();
-        return true;
-      })()`)) === true;
-    if (!opened) return "文件";
+    const focused = await client.evaluate(`(() => {
+      const trigger = document.querySelector('[aria-label="文件"]');
+      if (trigger === null) return false;
+      trigger.focus();
+      return true;
+    })()`);
+    if (focused !== true) return "文件";
 
-    for (let poll = 0; poll < 10; poll++) {
-      pressed =
+    await pressEnter(client);
+
+    for (let poll = 0; poll < 20; poll++) {
+      const waiting =
         (await client.evaluate(`(() => {
-          const row = [...document.querySelectorAll('button, [role="menuitem"]')].find(
+          const row = [...document.querySelectorAll('[role="menuitem"]')].find(
             (candidate) => (candidate.textContent || '').trim() === '清空',
           );
           if (row === undefined) return false;
-          row.click();
+          row.focus();
           return true;
         })()`)) === true;
-      if (pressed) break;
+      if (waiting) {
+        await pressEnter(client);
+        pressed = true;
+        break;
+      }
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
   }
@@ -2263,18 +2382,28 @@ async function clearRichTextDocument(client) {
     const cleared = await client.evaluate(`(() => {
       const title = document.querySelector('[data-slot="rich-text-canvas"] h1');
       const editable = document.querySelector('[contenteditable="true"]');
-      const row = [...document.querySelectorAll('button')].some(
-        (candidate) => (candidate.textContent || '').trim() === '清空',
-      );
+      const menu = document.querySelector('[role="menu"][aria-label="文件"]');
       return (
         title !== null &&
         (title.textContent || '').trim() === '' &&
         editable !== null &&
         (editable.children.length === 2) &&
-        !row
+        menu === null
       );
     })()`);
-    if (cleared === true) return "cleared";
+    if (cleared === true) {
+      /*
+       * The registry restores the focus to the trigger when its menu closes, and that
+       * focus — on a control inside the sticky row — scrolls the page back to the top.
+       * The restore lands a frame after the menu unmounts, so a caller that scrolled as
+       * soon as the menu was gone would have that scroll undone under it: that is how
+       * the slash menu came to be read 304px above the document top, with the caret at
+       * 426 and the page at scroll 0 while the page could still scroll. Waiting for the
+       * focus makes the caller's scroll the last one.
+       */
+      await waitForFocus(client, '[aria-label="文件"]');
+      return "cleared";
+    }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   return "清空";
@@ -2450,8 +2579,23 @@ async function measureSlashMenu(client, slash) {
     if (editable === null) return '编辑器';
     const block = [...editable.children].find((child) => child.tagName === 'P');
     if (block === undefined) return '正文段';
+    /*
+     * The paragraph is landed by arithmetic on its document offset, not by
+     * scrollIntoView: that call also walks the ancestors, and a clipped ancestor can
+     * swallow the scroll so the page stays where it was while the call reports success
+     * (CI: caret at 426 in a 667px viewport on a page that could still scroll, so the
+     * 726px slash menu flipped above the caret and its first seven rows were
+     * unreachable).
+     *
+     * 120 is the pinned row's 60 plus the rail's own 60, and not the 68 the document's
+     * scroll padding would give: a block whose top sits between the row's bottom edge
+     * and about 108 puts 在上方插入 over the row's own controls, and the row's 撤销
+     * then answers on a 9px strip. Clear of both is what makes this landing a state
+     * the claim can be read in.
+     */
     window.scrollTo(0, 0);
-    block.scrollIntoView({ block: 'start' });
+    const documentTop = block.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo(0, Math.max(0, documentTop - 120));
     const rect = block.getBoundingClientRect();
     return JSON.stringify({ x: rect.left + 2, y: rect.top + rect.height / 2 });
   })()`);
@@ -2583,6 +2727,9 @@ async function measureTableControl(client, table) {
     return { missing: read.missing };
   }
 
+  // The trigger took the focus above; Enter is what opens a registry menu from it.
+  await pressEnter(client);
+
   await waitForElement(client, table.menu);
   await client.settle();
   const menu = JSON.parse(await client.evaluate(TABLE_MENU(table)));
@@ -2609,7 +2756,7 @@ async function measureTableControl(client, table) {
 async function leaveTableState(client, table, reached) {
   if (reached !== "inserted") return;
 
-  const closed =
+  const focused =
     (await client.evaluate(`(() => {
       const menu = document.querySelector(${JSON.stringify(table.menu)});
       if (menu === null) return false;
@@ -2617,12 +2764,35 @@ async function leaveTableState(client, table, reached) {
         (item) => (item.textContent || '').trim() === '删除表格',
       );
       if (row === undefined) return false;
-      row.click();
+      row.focus();
       return true;
     })()`)) === true;
 
-  if (!closed) await clickOnce(client, table.trigger);
+  // Enter runs the focused row; a synthetic `click` does not reach a registry menu
+  // item (#262). Escape closes the menu if the row could not be found, which is the
+  // same state a visitor would be left in rather than a menu over the next claim.
+  if (focused) {
+    await pressEnter(client);
+  } else {
+    await client.send("Input.dispatchKeyEvent", {
+      code: "Escape",
+      key: "Escape",
+      nativeVirtualKeyCode: 27,
+      type: "keyDown",
+      windowsVirtualKeyCode: 27,
+    });
+    await client.send("Input.dispatchKeyEvent", {
+      code: "Escape",
+      key: "Escape",
+      nativeVirtualKeyCode: 27,
+      type: "keyUp",
+      windowsVirtualKeyCode: 27,
+    });
+  }
   await waitForGone(client, table.menu);
+  // The same deferred focus return the file menu's clear waits for: the trigger is in
+  // the sticky row, and focusing it scrolls the page to the top after the menu is gone.
+  await waitForFocus(client, table.trigger);
 }
 
 /**
@@ -3414,7 +3584,7 @@ const CLAIMS = [
           if (menuLines.some((entry) => !entry.ok)) {
             menuLines.push({
               ok: true,
-              line: `  NOTE  the slash menu was read at document top ${menu.menuTop} with the page at scroll ${menu.scrollY}`,
+              line: `  NOTE  the slash menu was read at document top ${menu.menuTop} with the page at scroll ${menu.scrollY}; caret ${menu.caret === null ? "none" : `${menu.caret.top},${menu.caret.left}`}, page ${menu.page} against viewport ${menu.viewport}, body overflow ${menu.overflow}`,
             });
           }
           lines.push(...menuLines);
@@ -4360,10 +4530,11 @@ const FALSIFY = [
   {
     case: { height: 900, width: 390 },
     claim: "hit-areas",
-    note: "the menu rows behind the page's own surfaces, which exist only while a surface is open — and this reading opens them, so an unlayered rule lands on the rows while they are there. Each row is 44px tall and its overlay is 44px, and the rows sit against each other with no hairline between them: at 40px the row above a neighbour loses its lower reach to that neighbour's overlay and measures 35 instead of 43, while the rows with room stay at 43 — the walk is what moved, not the box. The file menu's four rows are the entry's subject since #238 row 3, and the 表格 control's seven rows are the same injection's second subject since #250 (the `table` hook reaches the in-table state and opens the menu itself)",
+    note: "the menu rows behind the page's own surfaces, which exist only while a surface is open — and this reading opens them, so an unlayered rule lands on the rows while they are there. Each row is 44px tall and its overlay is 44px, and the rows sit against each other with no hairline between them: at 40px the row above a neighbour loses its lower reach to that neighbour's overlay and measures 35 instead of 43, while the rows with room stay at 43 — the walk is what moved, not the box. The file menu's four rows are the entry's subject since #238 row 3, and the 表格 control's seven rows are the same injection's second subject since #250 (the `table` hook reaches the in-table state and opens the menu itself). Both of those menus are the registry's since #261 and #262, whose content carries its own slot, so the selector names both slots — an injection that only knew the popover's would land on nothing and report the rows as guarded when nothing was touching them",
     page: "rich-text-editor",
     property: "height",
-    selector: '[data-slot="popover-content"] .touch-target',
+    selector:
+      '[data-slot="popover-content"] .touch-target, [data-slot="dropdown-menu-content"] .touch-target',
     value: "40px",
   },
   {

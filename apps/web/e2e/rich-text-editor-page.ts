@@ -297,6 +297,27 @@ export function fileTrigger(page: Page): Locator {
 }
 
 /**
+ * The file menu's own region (#261).
+ *
+ * It is the registry's `role="menu"`, named by the same word its trigger carries; a
+ * name is what lets this page have more than one menu open at a time and still say
+ * which one a claim is about.
+ */
+export function fileMenu(page: Page): Locator {
+  return page.getByRole("menu", { name: "文件" });
+}
+
+/** The file menu's rows, in the order the menu draws them. */
+export function fileMenuItems(page: Page): Locator {
+  return fileMenu(page).getByRole("menuitem");
+}
+
+/** One file menu row, by the words a screen reader reads on it. */
+export function fileMenuItem(page: Page, label: string): Locator {
+  return fileMenu(page).getByRole("menuitem", { name: label, exact: true });
+}
+
+/**
  * Empty the document from the file menu.
  *
  * It is how a claim starts from a clean title, an empty paragraph and nothing else:
@@ -308,8 +329,8 @@ export function fileTrigger(page: Page): Locator {
  */
 export async function clearDocument(page: Page): Promise<void> {
   await pressAt(page, fileTrigger(page));
-  await pressAt(page, page.getByRole("button", { name: "清空", exact: true }));
-  await expect(page.getByRole("button", { name: "清空", exact: true })).toHaveCount(0);
+  await pressAt(page, fileMenuItem(page, "清空"));
+  await expect(fileMenu(page)).toHaveCount(0);
 }
 
 /**
@@ -324,7 +345,7 @@ export async function clearDocument(page: Page): Promise<void> {
 export async function downloadFromFileMenu(page: Page, label: string): Promise<Download> {
   await pressAt(page, fileTrigger(page));
 
-  const item = page.getByRole("button", { name: label, exact: true });
+  const item = fileMenuItem(page, label);
   const [download] = await Promise.all([page.waitForEvent("download"), pressAt(page, item)]);
 
   return download;
@@ -366,7 +387,7 @@ export async function importFromFileMenu(page: Page, file: ImportFile): Promise<
   await pressAt(page, fileTrigger(page));
 
   const chooser = page.waitForEvent("filechooser");
-  await pressAt(page, page.getByRole("button", { name: "导入", exact: true }));
+  await pressAt(page, fileMenuItem(page, "导入"));
 
   await (await chooser).setFiles(file);
 }
@@ -718,9 +739,9 @@ export function imagePanelControl(page: Page, name: string): Locator {
   return imagePanel(page).getByRole("button", { name, exact: true });
 }
 
-/** One width preset: the name says the share of the measure it sets. */
+/** One width preset: a `radio` in the panel's width group, named by the share it sets. */
 export function widthPreset(page: Page, percent: number): Locator {
-  return imagePanelControl(page, `宽度 ${percent}%`);
+  return imagePanel(page).getByRole("radio", { name: `宽度 ${percent}%`, exact: true });
 }
 
 /**

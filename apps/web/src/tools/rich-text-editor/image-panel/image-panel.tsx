@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Separator } from "@/components/ui/separator";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 import { IMAGE_ACCEPT } from "../core/admission";
 import {
@@ -17,6 +19,7 @@ import {
   IMAGE_DELETE_LABEL,
   IMAGE_PANEL_LABEL,
   IMAGE_REPLACE_LABEL,
+  IMAGE_WIDTH_GROUP_LABEL,
   IMAGE_WIDTH_PRESETS,
   placeImagePanel,
   widthPresetLabel,
@@ -154,8 +157,10 @@ export function ImagePanel({ editor, onReplaceImage, pinnedRow }: ImagePanelProp
     setAltOpen(false);
   };
 
-  const setWidth = (width: number) => {
-    editor.chain().focus().setNodeSelection(image.pos).updateAttributes("image", { width }).run();
+  const setWidth = (width: number, focusEditor = true) => {
+    const chain = editor.chain();
+    if (focusEditor) chain.focus();
+    chain.setNodeSelection(image.pos).updateAttributes("image", { width }).run();
   };
 
   /*
@@ -261,22 +266,79 @@ export function ImagePanel({ editor, onReplaceImage, pinnedRow }: ImagePanelProp
        * second row's gap: the two groups answer different questions, and the presets
        * read as one set only if something separates them from the three actions.
        */}
-      <span aria-hidden className="mx-0.5 h-6 w-px shrink-0 bg-border" />
+      <Separator className="mx-0.5 h-6" orientation="vertical" />
 
-      {IMAGE_WIDTH_PRESETS.map((width) => (
-        <Button
-          aria-label={widthPresetLabel(width)}
-          aria-pressed={image.width === width}
-          className="touch-target h-11 min-w-11 shrink-0 px-2 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary aria-pressed:hover:text-primary-foreground"
-          key={width}
-          onClick={() => setWidth(width)}
-          variant="ghost"
-        >
-          {width}%
-        </Button>
-      ))}
+      {/*
+       * One single-choice group since #263. The registry renders it as a `radiogroup`
+       * with one `radio` per preset, so the mark the visitor reads is `aria-checked`
+       * — the same fact the hand-managed `aria-pressed` buttons carried, in the pattern
+       * a set of four shares. Two duties the primitive does not take: it moves focus
+       * with the arrow keys and leaves the value alone, while a radio group changes
+       * the choice, so the arrows are wired below (the paper row of Image to PDF
+       * carries the same pair); and pressing the chosen preset asks the group to clear
+       * its value, which is not a width this picture can have.
+       */}
+      <ToggleGroup
+        aria-label={IMAGE_WIDTH_GROUP_LABEL}
+        className="shrink-0"
+        onKeyDown={(event) => {
+          const step =
+            event.key === "ArrowRight" || event.key === "ArrowDown"
+              ? 1
+              : event.key === "ArrowLeft" || event.key === "ArrowUp"
+                ? -1
+                : 0;
+          if (step === 0) return;
 
-      <span aria-hidden className="mx-0.5 h-6 w-px shrink-0 bg-border" />
+          /*
+           * A width carried in by a draft or an import need not be one of the four
+           * presets — the node's own clamp allows 1 to 100 — so `indexOf` can answer
+           * -1. That is not a reason for the keys to go dead: from an unlisted width
+           * the walk starts at the edge it is heading towards (the first preset going
+           * up, the last going down), which is also where a radio group with no checked
+           * item would put the focus.
+           */
+          const index = IMAGE_WIDTH_PRESETS.indexOf(image.width);
+          const from = index === -1 ? (step > 0 ? -1 : 0) : index;
+          const next =
+            IMAGE_WIDTH_PRESETS[
+              (((from + step) % IMAGE_WIDTH_PRESETS.length) + IMAGE_WIDTH_PRESETS.length) %
+                IMAGE_WIDTH_PRESETS.length
+            ];
+          if (next === undefined) return;
+
+          /*
+           * The change does not take the focus: a radio group whose arrow press sends
+           * the caret into the canvas can be walked exactly once. The editor is still
+           * the one that applies the width — the node's selection lives in its state,
+           * not in the DOM focus.
+           */
+          event.preventDefault();
+          if (next !== image.width) setWidth(next, false);
+        }}
+        onValueChange={(value) => {
+          const choice = IMAGE_WIDTH_PRESETS.find((width) => String(width) === value);
+          if (choice === undefined || choice === image.width) return;
+
+          setWidth(choice);
+        }}
+        spacing={1}
+        type="single"
+        value={String(image.width)}
+      >
+        {IMAGE_WIDTH_PRESETS.map((width) => (
+          <ToggleGroupItem
+            aria-label={widthPresetLabel(width)}
+            className="touch-target h-11 min-w-11 px-2 text-sm data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary data-[state=on]:hover:text-primary-foreground"
+            key={width}
+            value={String(width)}
+          >
+            {width}%
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+
+      <Separator className="mx-0.5 h-6" orientation="vertical" />
 
       {/*
        * 删除 is the node's own deletion, not the draft's, and its own history group:

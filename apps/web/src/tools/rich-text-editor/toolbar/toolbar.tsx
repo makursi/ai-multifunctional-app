@@ -4,6 +4,7 @@ import type { Editor } from "@tiptap/react";
 import { Fragment, useId } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 
 import type { ImageRefusal } from "../core/admission";
 import { commandsInGroup, type CommandSpec } from "../core/commands";
@@ -98,11 +99,6 @@ export interface EditorToolbarProps {
   readonly onImportRefusal: (refusal: ImageRefusal | null) => void;
 }
 
-/** A hairline between two groups of controls. */
-function Separator() {
-  return <span aria-hidden className="h-6 w-px shrink-0 bg-border" />;
-}
-
 export function EditorToolbar({
   editor,
   saveStatus,
@@ -188,7 +184,7 @@ export function EditorToolbar({
           );
         })}
 
-        <Separator />
+        <Separator className="h-6" orientation="vertical" />
 
         {/*
          * 插入图片 is the row's one insert action. The command table's `insert`

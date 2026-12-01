@@ -7,6 +7,7 @@ import {
   IMAGE_DELETE_LABEL,
   IMAGE_PANEL_LABEL,
   IMAGE_REPLACE_LABEL,
+  IMAGE_WIDTH_GROUP_LABEL,
   IMAGE_WIDTH_PRESETS,
   placeImagePanel,
   widthPresetLabel,
@@ -52,6 +53,10 @@ describe("IMAGE_WIDTH_PRESETS", () => {
       "宽度 75%",
       "宽度 100%",
     ]);
+  });
+
+  it("names the group itself, so a radio group is not an unnamed set", () => {
+    expect(IMAGE_WIDTH_GROUP_LABEL).toBe("宽度");
   });
 });
 

@@ -410,3 +410,42 @@ Three branches the slices produced:
 - **The row could draw its children over each other at 360px**, in the two states the spec had not enumerated: the conditional 表格 (+54px) and the failed-save sentence with 重试 (+134px). Nothing measured it, because the overflow stays inside the card and the page-level claim cannot see it. The middle is a plain scroller again — the retirement was narrowed, not reversed: the resting row still fits without scrolling, and the two wide states are reached by a swipe. A reading in the pinning claim now reads both states and the file trigger's box.
 - **The card had been 62px at narrow widths and 72px at wide ones**, against a 60px placeholder: 2px of padding arithmetic plus the 10px classic scrollbar the always-overflowing region took with it. #251 made it 60 everywhere, which fixed a 12px jump on hydration nobody had recorded, and the fingerprint baseline had been taken one commit too late to show it. Both are recorded now.
 - **Five judgement calls became code changes**: the table rule lives once with a pointer from the site-level doc, the block-selection move is extracted, the two floating placements share one cascade module, two exports with no reader went, and 表格 is written as the conditional control it is.
+
+# The editor's menus against the shadcn registry (2026-12-01)
+
+## The question
+
+The owner asked whether any of the editor's hand-drawn menu surfaces should have been built from the component layer's registry instead — naming "menu rows", "groups" and "value menus" — and asked for the judgement to come from the registry's own guidance rather than from taste.
+
+The tree's real question was narrower than "is custom markup bad": **which behaviours does a registry component own, and which of these surfaces have either reimplemented those behaviours correctly or failed to have them at all?** The three nouns answered differently. Menu rows and groups are a defect on two surfaces and a correct decision on four; the value menu is a correct decision whose marker is deliberately not the registry's radio marker. The answer to "should have used a registry component" is therefore not a list of violations but four counts: two missing behaviours, two re-drawn recipes, and four deviations with reasons.
+
+The tree settled over three rounds the same day. Its spec is #259; no ADR (the routing rule sends a Tool's decision to the Tool, and one sentence is the only site-level part).
+
+## Settled branches
+
+1. **The standard is behaviour ownership, not markup.** A surface "should have used" a registry component when the behaviour the registry owns — open and close, focus in and out, Escape, outside press, typeahead, the portal layer, the aria wiring — is missing or wrong there. Replacing tags while keeping hand-written behaviour is not a conversion; it is the same code with a new dependency.
+2. **The registry's guidance is the shape default; this repository's records are the constraints.** Where they meet, the record wins and the deviation is written down with its cost (ADR-0014, ADR-0016, ADR-0018).
+3. **Only the official ui primitives count.** Blocks are not primitives. `Item`/`ItemGroup` applies only where a row is content rather than a menu item, and no surface here qualifies.
+4. **The 文件 menu converts.** It is the one surface with no menu behaviour at all — no role, no popup attribute, no arrow handling, no focus into the list — verified by grep before anything was claimed. Four rows, three groups, and a hidden file input that stays outside the menu's portal.
+5. **The 表格 menu converts.** It carries the roles but not the behaviour: no focus on open, no arrows, and one hand-written flag to suppress the focus hand-back after a commit. Flat, because its seven actions have no group to be in.
+6. **Seven hairlines become the registry's separator**, including the toolbar's local component that is named after it and draws a `span`. Decorative by default, so no announcement is added where there was none.
+7. **The four image width presets become a single-choice group**, matching the paper row's existing precedent for the identical "four widths, one chosen" shape.
+8. **The value rows keep their current-row marker; the registry's radio marker is rejected.** 对齐 is a single choice and 转换为 is a verb filtered from the command table; the one marker both share is the attribute they have, and the visual _is_ that attribute.
+9. **Four surfaces stay hand-drawn, with their reasons recorded**: the block menu (its submenu is a second column inside one card; its disabled reasons sit outside the menu role; its focus walk depends on real disabled buttons), the slash menu (mounted outside the page's React tree by the editor's suggestion plugin, must never take focus, one flat index over a filtered list), the value-menu list (a column inside another surface's card, so no menu root can own it), and the selection toolbar (positioned by the site's own arithmetic, whose floating-menu alternative was already rejected).
+10. **A primitive is installed with its first consumer, not in advance** — the site's recorded rule against a generated primitive nobody adopts, already applied three times.
+11. **The site-level components doc gains one site-wide rule** (a menu row and its group belong to the registry menu; two to seven choices belong to the single-choice group; every separator belongs to the separator), carrying one named exception: a surface whose rows live inside another surface's card, outside the page's React tree, or must not take focus is the owning Tool's decision, recorded in its rule file.
+12. **No new test seam.** The gate keeps the behaviour assertions and the hit-area instrument keeps its state hooks; both are re-pointed, neither is rebuilt.
+
+## Open branches
+
+None. Every branch this tree opened is settled above or rejected below; the only deferred work is the four slices in #259, and their shape is an implementation question the tickets answer, not a design question this tree left silent.
+
+## Rejected branches, and why
+
+- **Converting the block menu to the registry's menu.** Its submenu is a second column painted inside the same card — a structure the registry's nested submenu cannot produce — and its three disabled rows carry their reasons outside the menu role on purpose, because a menu holds only menu items.
+- **Converting the slash menu to the registry's command list.** The command primitive is vendored and already used elsewhere, which makes this look free; but that component is input-driven, while this menu must never take focus, is mounted outside React by the editor plugin, and is read by the gate as one flat index with a current-row marker.
+- **Converting the value list to radio items.** It renders in another surface's card, so no menu root owns it; and the radio marker would change the marker, the visual and the gate's assertion for a shape that is a verb as often as a choice.
+- **The single-choice group for the selection toolbar.** The registry's group takes focus with a roving tab index, while this row is a plain Tab stop today by rule.
+- **`Item`/`ItemGroup` as a substitute for menu rows.** A content row and a menu item are different roles; the swap deletes the keyboard contract to gain markup.
+- **Rewriting the vendored command list's own separator** to use the new separator component. Editing a generated primitive to swap one of its own parts is exactly the hand-editing the generator's ownership forbids.
+- **Deleting a gate assertion so a conversion can pass.** A threshold edited until it cannot fail is the class the instruments doc names.

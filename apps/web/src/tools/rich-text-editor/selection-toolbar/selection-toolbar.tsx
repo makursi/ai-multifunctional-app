@@ -3,6 +3,8 @@
 import { useEditorState, type Editor } from "@tiptap/react";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
+import { Separator } from "@/components/ui/separator";
+
 import { CommandToggle } from "../command-toggle/command-toggle";
 import { commandsInGroup } from "../core/commands";
 import { LINK_ONLY_TOOLBAR_LABEL, SELECTION_TOOLBAR_LABEL } from "../core/copy";
@@ -197,7 +199,7 @@ export function SelectionToolbar({
             />
           ))}
 
-          <span aria-hidden className="h-6 w-px shrink-0 bg-border" />
+          <Separator className="h-6" orientation="vertical" />
         </>
       )}
 
