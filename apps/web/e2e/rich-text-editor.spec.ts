@@ -33,6 +33,9 @@ import {
   dropImage,
   dropImages,
   editor,
+  fileMenu,
+  fileMenuItem,
+  fileMenuItems,
   fileTrigger,
   hidePage,
   imagePanel,
@@ -436,7 +439,7 @@ test("a bulleted list nests, and a task item can be checked", async ({ page }) =
   // only way to get a clean document without a reload, so the task list is proved
   // on the state the menu produces.
   await pressAt(page, fileTrigger(page));
-  await pressAt(page, page.getByRole("button", { name: "清空", exact: true }));
+  await pressAt(page, fileMenuItem(page, "清空"));
 
   await bodyParagraph(page).click();
   await applySlashCommand(page, "任务列表");
@@ -465,7 +468,7 @@ test("quote, code block and rule insert their block, and the file menu clears th
   await expect(canvas(page).locator("blockquote")).toContainText("引用一句。");
 
   await pressAt(page, fileTrigger(page));
-  await pressAt(page, page.getByRole("button", { name: "清空", exact: true }));
+  await pressAt(page, fileMenuItem(page, "清空"));
 
   await expect(canvas(page).locator("blockquote")).toHaveCount(0);
   expect(await paintedPlaceholder(bodyParagraph(page))).toBe(BODY_PLACEHOLDER);
@@ -476,7 +479,7 @@ test("quote, code block and rule insert their block, and the file menu clears th
   await expect(canvas(page).locator("pre")).toContainText("const answer = 42;");
 
   await pressAt(page, fileTrigger(page));
-  await pressAt(page, page.getByRole("button", { name: "清空", exact: true }));
+  await pressAt(page, fileMenuItem(page, "清空"));
 
   await bodyParagraph(page).click();
   await applySlashCommand(page, "分隔线");
@@ -1108,6 +1111,44 @@ test("the file menu exports Markdown and a standalone HTML document, and names b
   // The stylesheet is in the file, so the download opens on its own elsewhere.
   expect(standalone).toContain("<style>");
   expect(standalone.trimEnd().endsWith("</html>")).toBe(true);
+});
+
+test("the file menu takes focus on its first row, walks with the arrows, and runs a row with Enter", async ({
+  page,
+}) => {
+  await open(page);
+
+  const trigger = fileTrigger(page);
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+
+  const menu = fileMenu(page);
+  await expect(menu).toBeVisible();
+
+  const rows = fileMenuItems(page);
+  await expect(rows).toHaveText(["导入", "导出 Markdown", "导出 HTML", "清空"]);
+  await expect(rows.nth(0)).toBeFocused();
+
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.nth(1)).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(rows.nth(0)).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  // Enter runs the row it is on rather than only closing the layer: the download
+  // the row starts is the evidence, and it arrives without a pointer moving.
+  await page.keyboard.press("Enter");
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.nth(1)).toBeFocused();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.keyboard.press("Enter"),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.md$/);
 });
 
 test("an untitled document exports under the dated fallback name", async ({ page }) => {
@@ -3774,7 +3815,7 @@ test.describe("the local draft", () => {
     expect(await storedDraft(page)).not.toBeNull();
 
     await pressAt(page, fileTrigger(page));
-    await pressAt(page, page.getByRole("button", { name: "清空", exact: true }));
+    await pressAt(page, fileMenuItem(page, "清空"));
 
     await expect(canvas(page)).not.toContainText("要删掉的草稿");
     await expect(canvas(page)).not.toContainText("这段也会消失。");
@@ -3850,10 +3891,10 @@ test.describe("at 390px", () => {
 
     await pressAt(page, fileTrigger(page));
 
-    await expect(page.getByRole("button", { name: "导入", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "导出 Markdown", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "导出 HTML", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "清空", exact: true })).toBeVisible();
+    await expect(fileMenuItem(page, "导入")).toBeVisible();
+    await expect(fileMenuItem(page, "导出 Markdown")).toBeVisible();
+    await expect(fileMenuItem(page, "导出 HTML")).toBeVisible();
+    await expect(fileMenuItem(page, "清空")).toBeVisible();
   });
 
   /*
@@ -3888,10 +3929,10 @@ test.describe("at 390px", () => {
     }
 
     await page.mouse.click(point.x, point.y);
-    await expect(page.getByRole("button", { name: "导入", exact: true })).toBeVisible();
+    await expect(fileMenuItem(page, "导入")).toBeVisible();
 
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("button", { name: "导入", exact: true })).toBeHidden();
+    await expect(fileMenuItem(page, "导入")).toBeHidden();
   });
 
   /*

@@ -14,8 +14,14 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Separator } from "@/components/ui/separator";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 import type { ImageRefusal } from "../core/admission";
 import {
@@ -51,6 +57,12 @@ import { downloadBlob } from "../editor/download";
  * through TipTap. When the draft says something, an alert dialog asks before it is
  * replaced; cancelling changes nothing. There is no filename field: the document
  * names itself, which is the rule #205 settled.
+ *
+ * The rows are the registry's dropdown menu (#261): three groups, the menu's own
+ * separators between them, and focus on the first row, the arrow keys, Escape and
+ * Enter owned by the primitive instead of by nothing. 导入 is the one row whose
+ * effect lives outside this component, and the hidden input it presses stays
+ * outside the menu's portal so that press still reaches it.
  */
 interface PendingImport {
   readonly format: ImportFormat;
@@ -82,7 +94,6 @@ export interface FileMenuProps {
 }
 
 export function FileMenu({ editor, onClear, onImageRefusal }: FileMenuProps) {
-  const [fileOpen, setFileOpen] = useState(false);
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -135,7 +146,6 @@ export function FileMenu({ editor, onClear, onImageRefusal }: FileMenuProps) {
     event.currentTarget.value = "";
     if (file === null) return;
 
-    setFileOpen(false);
     void file
       .text()
       .then((contents) => {
@@ -180,57 +190,55 @@ export function FileMenu({ editor, onClear, onImageRefusal }: FileMenuProps) {
 
   return (
     <>
-      <Popover onOpenChange={setFileOpen} open={fileOpen}>
-        <PopoverTrigger asChild>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
           <Button aria-label="文件" className="touch-target size-11" size="icon" variant="ghost">
             <span aria-hidden className="icon icon-[ph--folder-simple-bold]" />
           </Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-48 p-1">
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" aria-label="文件" className="w-48">
           {/*
            * One 导入 action for both formats. The picker is the hidden input
            * below, because an `input[type=file]` is a replaced element that
-           * cannot be drawn as the menu row; the button is the real control and
+           * cannot be drawn as the menu row; the row is the real control and
            * opens it, the input is what receives the file (the pattern the cover
-           * generator recorded in `apps/web/docs/design/components.md`).
+           * generator recorded in `apps/web/docs/design/components.md`). The
+           * input stays outside the menu's portal for the same reason: a row's
+           * press reaches it only while it is still in this tree.
            */}
-          <Button
-            className={MENU_ITEM_CLASS}
-            onClick={() => fileInputRef.current?.click()}
-            variant="ghost"
-          >
-            <span aria-hidden className="icon icon-[ph--upload-simple-bold]" />
-            导入
-          </Button>
-          <Separator className="my-1" />
-          {EXPORTS.map((item) => (
-            <Button
+          <DropdownMenuGroup>
+            <DropdownMenuItem
               className={MENU_ITEM_CLASS}
-              key={item.format}
-              onClick={() => {
-                download(item.format);
-                setFileOpen(false);
-              }}
-              variant="ghost"
+              onSelect={() => fileInputRef.current?.click()}
             >
-              <span aria-hidden className={`icon ${item.icon}`} />
-              {item.label}
-            </Button>
-          ))}
-          <Separator className="my-1" />
-          <Button
-            className={MENU_ITEM_CLASS}
-            onClick={() => {
-              onClear();
-              setFileOpen(false);
-            }}
-            variant="ghost"
-          >
-            <span aria-hidden className="icon icon-[ph--trash-bold]" />
-            清空
-          </Button>
-        </PopoverContent>
-      </Popover>
+              <span aria-hidden className="icon icon-[ph--upload-simple-bold]" />
+              导入
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator className="my-1" />
+          <DropdownMenuGroup>
+            {EXPORTS.map((item) => (
+              <DropdownMenuItem
+                className={MENU_ITEM_CLASS}
+                key={item.format}
+                onSelect={() => {
+                  download(item.format);
+                }}
+              >
+                <span aria-hidden className={`icon ${item.icon}`} />
+                {item.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator className="my-1" />
+          <DropdownMenuGroup>
+            <DropdownMenuItem className={MENU_ITEM_CLASS} onSelect={() => onClear()}>
+              <span aria-hidden className="icon icon-[ph--trash-bold]" />
+              清空
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
 
       {/*
        * The picker itself. It is visually hidden but not `display: none`, so it

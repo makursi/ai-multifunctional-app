@@ -473,8 +473,12 @@ const PAGES = [
       submenu: '[role="menu"][aria-label="转换为"]',
     },
     files: {
-      // The four rows, in the order the menu draws them. A popover button carries no
-      // `role="menuitem"`, so a row is selected by this name and nothing else.
+      // The four rows, in the order the menu draws them. Since #261 they are the
+      // registry menu's `role="menuitem"`, and the hook still reaches them the same
+      // way: the trigger's `aria-controls` names the menu's own element, and the
+      // `.touch-target` marker on each row is what is measured. The label is what
+      // the page declares, so a renamed row is a name this hook cannot find rather
+      // than a row that quietly goes unmeasured.
       rows: ["导入", "导出 Markdown", "导出 HTML", "清空"],
       trigger: '[aria-label="文件"]',
     },
@@ -2126,19 +2130,23 @@ async function measureFileMenu(client, files) {
 
   const opened = await client.evaluate(`(() => {
     const trigger = document.querySelector(${JSON.stringify(files.trigger)});
-    if (trigger === null) return false;
-    // The whole-pixel landing: the popover's top is this box's bottom plus its own
+    if (trigger === null) return '';
+    // The whole-pixel landing: the menu's top is this box's bottom plus its own
     // offset, so an anchor on whole pixels is a menu whose rows are on whole pixels.
     const top = trigger.getBoundingClientRect().top;
     window.scrollBy(0, top - Math.round(top));
-    trigger.click();
-    return true;
+    const landed = trigger.getBoundingClientRect();
+    return JSON.stringify({ x: landed.left + landed.width / 2, y: landed.top + landed.height / 2 });
   })()`);
 
-  if (opened !== true) {
+  if (!opened.startsWith("{")) {
     await client.evaluate(`window.scrollTo(0, ${scroll})`);
     return { missing: "文件" };
   }
+
+  // A real press, since #261: the rows are a registry menu now, and a menu opens on
+  // `pointerdown` rather than on a synthetic `click`.
+  await pressPoint(client, JSON.parse(opened));
 
   // The menu arrives with the layer's entrance animation, and a width or a box read
   // while it is still scaling is not the box the visitor ends up with: the same
@@ -2153,13 +2161,15 @@ async function measureFileMenu(client, files) {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 
-  // The menu's own content leaving the DOM is the close, and the second press is
+  // The menu's own element leaving the DOM is the close, and the second press is
   // what closes it. A press that opened nothing leaves nothing to close, so the
-  // press is only made when a popover really is up — which also puts back a menu
-  // this reading could not name but the page did open.
-  const open = `document.querySelectorAll('[data-slot="popover-content"]').length > 0`;
+  // press is only made when a menu really is up — which also puts back a menu this
+  // reading could not name but the page did open. The element is the menu's role,
+  // not a popover's slot: what is up now is the registry menu (#261).
+  const open = `document.querySelector('[role="menu"]') !== null`;
   if ((await client.evaluate(open)) === true) {
-    await clickOnce(client, files.trigger);
+    const again = await centreOf(client, files.trigger);
+    if (again !== null) await pressPoint(client, again);
     for (let attempt = 0; attempt < 20; attempt++) {
       if ((await client.evaluate(open)) !== true) break;
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -2211,6 +2221,65 @@ async function measureFileMenu(client, files) {
  * a failure, not silence.
  */
 /**
+ * One left press at a viewport point, through CDP's own input.
+ *
+ * `mouseMoved` first so the page sees the pointer arrive: a handler can read the
+ * position on the press, and a jump straight to `mousePressed` has been the
+ * difference between a menu opening and not.
+ */
+async function pressPoint(client, point) {
+  await client.send("Input.dispatchMouseEvent", {
+    type: "mouseMoved",
+    x: point.x,
+    y: point.y,
+  });
+  await client.send("Input.dispatchMouseEvent", {
+    button: "left",
+    clickCount: 1,
+    type: "mousePressed",
+    x: point.x,
+    y: point.y,
+  });
+  await client.send("Input.dispatchMouseEvent", {
+    button: "left",
+    clickCount: 1,
+    type: "mouseReleased",
+    x: point.x,
+    y: point.y,
+  });
+}
+
+/** One Enter, through CDP's own input: keydown and keyup, as a keyboard sends it. */
+async function pressEnter(client) {
+  await client.send("Input.dispatchKeyEvent", {
+    code: "Enter",
+    key: "Enter",
+    nativeVirtualKeyCode: 13,
+    type: "keyDown",
+    windowsVirtualKeyCode: 13,
+  });
+  await client.send("Input.dispatchKeyEvent", {
+    code: "Enter",
+    key: "Enter",
+    nativeVirtualKeyCode: 13,
+    type: "keyUp",
+    windowsVirtualKeyCode: 13,
+  });
+}
+
+/** The centre of the first element a selector names, or `null` when it is not drawn. */
+async function centreOf(client, selector) {
+  const answer = await client.evaluate(`(() => {
+    const element = document.querySelector(${JSON.stringify(selector)});
+    if (element === null) return '';
+    const rect = element.getBoundingClientRect();
+    return JSON.stringify({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+  })()`);
+
+  return answer.startsWith("{") ? JSON.parse(answer) : null;
+}
+
+/**
  * Empty the editor through the page's own 文件 → 清空 row (#251).
  *
  * The slash hook needs a document whose first body paragraph sits high enough that
@@ -2219,41 +2288,54 @@ async function measureFileMenu(client, files) {
  * this is the gesture a visitor makes, not a second way to write the document. The
  * row is clicked through the DOM's own click event because that is what the page's
  * handler is attached to, and the state is waited for by the empty title and the
- * closed popover rather than by a sleep.
+ * closed menu rather than by a sleep.
  *
- * The trigger click is retried once: the `files` hook and this one run in the same
- * pass, and a popover Radix has only just begun to close can swallow the opening
- * click, leaving the row this helper waits for absent (measured twice in five full
- * passes, and never reproduced when the pass was re-run). A second click after a
+ * **The press is the keyboard's, since #261.** The rows are the registry menu's now,
+ * and a menu opens on `pointerdown` and selects on `pointerup`: a synthetic
+ * `element.click()` dispatches only `click`, so it neither opened the menu nor ran
+ * the row. A coordinate press would work in a healthy pass but not in the
+ * falsification one, whose injections deliberately push the row's right end out of
+ * the viewport — there a press is dropped without a word. Focus plus a real Enter is
+ * the gesture a visitor makes with a keyboard, and it reaches the menu whatever the
+ * injected layout did to its position.
+ *
+ * The trigger press is retried once: the `files` hook and this one run in the same
+ * pass, and a menu Radix has only just begun to close can swallow the opening
+ * press, leaving the row this helper waits for absent (measured twice in five full
+ * passes, and never reproduced when the pass was re-run). A second press after a
  * frame opens the menu the visitor would have seen, so the retry is the gesture's
  * own idempotence rather than a sleep; a third failure still returns `清空` and
  * reddens the claim.
  */
 async function clearRichTextDocument(client) {
-  let opened = false;
   let pressed = false;
 
   for (let attempt = 0; attempt < 2 && !pressed; attempt++) {
-    opened =
-      (await client.evaluate(`(() => {
-        const trigger = document.querySelector('[aria-label="文件"]');
-        if (trigger === null) return false;
-        trigger.click();
-        return true;
-      })()`)) === true;
-    if (!opened) return "文件";
+    const focused = await client.evaluate(`(() => {
+      const trigger = document.querySelector('[aria-label="文件"]');
+      if (trigger === null) return false;
+      trigger.focus();
+      return true;
+    })()`);
+    if (focused !== true) return "文件";
 
-    for (let poll = 0; poll < 10; poll++) {
-      pressed =
+    await pressEnter(client);
+
+    for (let poll = 0; poll < 20; poll++) {
+      const waiting =
         (await client.evaluate(`(() => {
-          const row = [...document.querySelectorAll('button, [role="menuitem"]')].find(
+          const row = [...document.querySelectorAll('[role="menuitem"]')].find(
             (candidate) => (candidate.textContent || '').trim() === '清空',
           );
           if (row === undefined) return false;
-          row.click();
+          row.focus();
           return true;
         })()`)) === true;
-      if (pressed) break;
+      if (waiting) {
+        await pressEnter(client);
+        pressed = true;
+        break;
+      }
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
   }
@@ -2263,15 +2345,13 @@ async function clearRichTextDocument(client) {
     const cleared = await client.evaluate(`(() => {
       const title = document.querySelector('[data-slot="rich-text-canvas"] h1');
       const editable = document.querySelector('[contenteditable="true"]');
-      const row = [...document.querySelectorAll('button')].some(
-        (candidate) => (candidate.textContent || '').trim() === '清空',
-      );
+      const menu = document.querySelector('[role="menu"]');
       return (
         title !== null &&
         (title.textContent || '').trim() === '' &&
         editable !== null &&
         (editable.children.length === 2) &&
-        !row
+        menu === null
       );
     })()`);
     if (cleared === true) return "cleared";
