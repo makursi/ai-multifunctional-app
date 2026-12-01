@@ -122,9 +122,12 @@ export function EditorToolbar({
   return (
     /*
      * The row hugs its content and is centred over the canvas (#255). It is capped
-     * at the content column's width, so a phone behaves as it did and the two wider
-     * states — 表格 present, and the failure sentence with 重试 — are reached by a
-     * sideways swipe rather than by children drawn over each other.
+     * at the content column's width, so a phone keeps the same cap — but not quite
+     * the same box: at 360 / 375 / 390 the resting row is 324px against columns of
+     * 328 / 343 / 358, so it is a few pixels narrower and centred rather than
+     * flush. Decision 4 of the spec accepts that difference. The two wider states —
+     * 表格 present, and the failure sentence with 重试 — are reached by a sideways
+     * swipe rather than by children drawn over each other.
      *
      * Until #251 this row carried sixteen controls at the 44px floor, so it was the
      * content column's width and the middle absorbed every spare pixel — correct

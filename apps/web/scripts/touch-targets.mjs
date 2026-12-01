@@ -1327,6 +1327,16 @@ assertNoDanglingInterpolation("CARET_LINE", CARET_LINE({ row: "" }));
  * control, so its right edge is the row's right content edge in every state unless
  * the middle has pushed it out.
  *
+ * The comparison against the resting box keeps the three axes that do not move with
+ * the row — width, height and top — and drops only `left`, the one axis the
+ * content-width row moves. The edge clause alone would pass a `文件` squeezed to zero
+ * width at that edge, so #255's review restores them. The resting state does not ask
+ * for the edge at all: the end group carries no right padding and 文件 is its last
+ * control, so the two coincide by construction, and the clause could only go red once
+ * something were added after it — a reading that cannot fail, removed rather than
+ * kept (#255's review). What can fail at rest is the middle overflowing, and that is
+ * read directly.
+ *
  * The children's boxes are read as `getBoundingClientRect` gives them, which is the
  * layout box rather than the painted one: a child that overflows its *region* is
  * clipped by that region, so what says "drawn outside the row" is the region's own
@@ -2624,9 +2634,10 @@ async function leaveTableState(client, table, reached) {
  * sentence and 重试 (+134px at the right end). The region scrolls again, so what this
  * reads is that the overflow stays inside the card: both of the row's regions are
  * drawn inside its content box, the middle clips what it cannot fit, and 文件 keeps
- * its place at the row's right content edge. Since #255 the card's own box grows with
- * its content until the column caps it, so "keeps its place" is read against the
- * row's own edge rather than against a fixed position.
+ * the box it has at rest on the axes that do not move with the row. Since #255 the
+ * card's own box grows with its content until the column caps it, so the trigger's
+ * left edge travels with the row; width, height and top are compared back to the
+ * resting reading, and its right edge to the row's own right content edge.
  *
  * Both states are reached the way a visitor reaches them. The first is the slash
  * menu's 表格 row — `reachTableState`, the same hook the 表格 reading uses, so there
@@ -2828,11 +2839,14 @@ function rowRegions(state) {
 }
 
 /**
- * The end region's place: 文件 is the last control, so its right edge is the row's
- * right content edge unless the middle has pushed it out (#255).
+ * The end region's place: 文件 is the last control, so its box has to stay inside
+ * the row's content box and its right edge on the row's right content edge unless
+ * the middle has pushed it out (#255).
  *
- * One helper rather than two copies, because the resting state and the two rare
- * states ask the same question and the row's own box is what answers it.
+ * Only the two wider states call this. At rest the edge is structural — the end
+ * group has no right padding and 文件 is its last control — so a flushness clause
+ * there can only go red once something is added after it; `judgeRowFit` reads what
+ * can fail at rest directly instead (#255's review).
  */
 function rowEndProblem(state, label) {
   if (state.trigger === null) return `${label}: 文件 could not be read`;
@@ -2850,6 +2864,31 @@ function rowEndProblem(state, label) {
 }
 
 /**
+ * The axes of 文件 that must not change with the row's width (#255's review).
+ *
+ * `left` is deliberately absent: the card hugs its content, so the row's right end
+ * grows with it and the trigger's left edge travels too. Width, height and top are
+ * the axes a squeezed or displaced trigger loses, and the edge clause in
+ * `rowEndProblem` cannot see them — a `文件` squeezed to zero width still has its
+ * right edge on the row's right content edge. Comparing the three back to the
+ * resting reading is what makes that case red.
+ */
+function triggerDeformationProblem(read, resting, label) {
+  if (read.trigger === null) return null; // `rowEndProblem` already names it.
+  if (resting.trigger === null) return `${label}: the resting row has no 文件 to compare against`;
+
+  const moved = ["width", "height", "top"]
+    .filter((axis) => Math.abs(read.trigger[axis] - resting.trigger[axis]) > 1)
+    .map(
+      (axis) => `${axis} ${Math.round(resting.trigger[axis])} → ${Math.round(read.trigger[axis])}`,
+    );
+
+  return moved.length === 0
+    ? null
+    : `${label}: 文件 changed its ${moved.join(", ")} from the resting state`;
+}
+
+/**
  * The row's two wider states against its own box (#253's review of #251).
  *
  * The reading is three states of the same four numbers: the row's content box, its
@@ -2863,11 +2902,12 @@ function rowEndProblem(state, label) {
  * "文件 does not move" was the #253 review's phrasing, and it was a property of a
  * row that was the column's width: the end region was pinned to a fixed right edge,
  * so a middle that grew could only push it out. #255 makes the card hug its content,
- * so the card's box itself grows until the column caps it and 文件 moves with it; the
- * property that survives — and the one the review actually fixed — is that the end
- * region is still the last thing at the row's right edge, never pushed past it. So
- * the trigger is read against the row's own right content edge in each state, and
- * the middle's clipping is what keeps the two from overlapping.
+ * so the card's box itself grows until the column caps it and 文件's left edge moves
+ * with it; what survives is the rest of the box — width, height and top compared back
+ * to the resting reading — with the right edge on the row's own right content edge,
+ * never pushed past it. The middle's clipping is what keeps the two from overlapping.
+ * The resting state asks only what can fail there: the middle not scrolling and both
+ * regions inside the content box; the edge is structural at rest and is not re-read.
  *
  * A middle region that overflows is not a failure by itself — that is the state the
  * region exists for — but it has to clip what it cannot fit, or the overflow is
@@ -2906,9 +2946,6 @@ function judgeRowFit(fit) {
     }
   }
 
-  const restingEnd = rowEndProblem(resting, "at rest");
-  if (restingEnd !== null) problems.push(restingEnd);
-
   const states = [
     { key: "table", label: "with 表格 present" },
     { key: "failed", label: "with the failure sentence showing" },
@@ -2946,6 +2983,9 @@ function judgeRowFit(fit) {
     const end = rowEndProblem(read, state.label);
     if (end !== null) problems.push(end);
 
+    const deformed = triggerDeformationProblem(read, resting, state.label);
+    if (deformed !== null) problems.push(deformed);
+
     const readRegions = rowRegions(read);
     summaries.push(
       `${state.label}: row ${Math.round(read.height)}px, middle ${
@@ -2960,7 +3000,7 @@ function judgeRowFit(fit) {
 
   return {
     ok,
-    line: `  ${ok ? "PASS" : "FAIL"}  the row's children stay inside its content box and 文件 stays at its right edge in its two wider states — ${summaries.join("; ")}${ok ? "" : ` — ${problems.join("; ")}`}`,
+    line: `  ${ok ? "PASS" : "FAIL"}  the row's children stay inside its content box, and 文件 keeps its width, height and top and stays at the row's right edge in its two wider states — ${summaries.join("; ")}${ok ? "" : ` — ${problems.join("; ")}`}`,
   };
 }
 

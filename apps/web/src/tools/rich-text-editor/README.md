@@ -225,30 +225,36 @@ This slice (#255) makes that row hug its content and centre over the canvas. The
 card's width is now its own content's — 撤销, 重做, 插入图片, the save status and the
 文件 menu, plus its padding and hairlines: 324px at every one of the five measured
 widths — with automatic horizontal margins and a cap at the content column's width.
-A phone therefore behaves as it did, and the two wider states (表格 present, the
-failure sentence with 重试) are still reached by a sideways swipe: capped, the middle
-is the only region that can shrink, so it shrinks and `overflow-x-auto` engages
-rather than children being drawn over each other. Nothing else about the row's
-layout moved — same padding, same hairlines, same 60px height, same `data-slot`
-anchor, same `role="toolbar"` and name. The pre-hydration placeholder is a centred
-box of the same measured 324px, capped the same way, in both of its branches (the
-draft-loading one and the editor-null one); the number is a reading taken on the
-built page rather than arithmetic on the 60px, and it is deterministic because the
-save status's minimum width covers 未保存, 保存中 and 已保存到本机 alike. The opaque
-wrapper that pins the row stays the column's width even though the card is
-narrower: it is the shield that hides the canvas scrolling under the row, at wide
-widths the canvas is wider than the card, and the three floating surfaces clamp to
-its bottom edge. The rule that the row is the content column's width was amended
-rather than deleted — its premise was sixteen controls at the 44px floor, which died
-in #251 — and the Instrument's pinning claim gained a reading: the row's box is
-symmetric about the canvas's centre line and no wider than the column's content
-box, proved red by injecting a viewport-wide row. The fingerprint was re-captured at
-all five widths in both schemes: 21 differences, all on this page, all the row's own
-box (928×60 at +41 → 324×60 at +343 at 1024) and its automatic margin; every anchor
-still matched. The two wider states' reading changed one clause — with a
-content-width row the right end moves with the row, so the claim reads 文件 against
-the row's right content edge rather than against a fixed position — and the same
-400px injection still reddens it. No gate case and no pure-core change: the
+A phone keeps the same cap, though not quite the same box: at 360 / 375 / 390 the
+resting row is 324px against columns of 328 / 343 / 358, so it is a few pixels
+narrower and centred rather than flush, which decision 4 of the spec accepts. The two
+wider states (表格 present, the failure sentence with 重试) are still reached by a
+sideways swipe: capped, the middle is the only region that can shrink, so it shrinks
+and `overflow-x-auto` engages rather than children being drawn over each other.
+Nothing else about the row's layout moved — same padding, same hairlines, same 60px
+height, same `data-slot` anchor, same `role="toolbar"` and name. The pre-hydration
+placeholder is a centred box of the same measured 324px, capped the same way, in both
+of its branches (the draft-loading one and the editor-null one); the number is a
+reading taken on the built page rather than arithmetic on the 60px, and it is
+deterministic because the save status's minimum width covers 未保存, 保存中 and
+已保存到本机 alike. The opaque wrapper that pins the row stays the column's width even
+though the card is narrower: it is the shield that hides the canvas scrolling under
+the row, at wide widths the canvas is wider than the card, and the three floating
+surfaces clamp to its bottom edge. The rule that the row is the content column's width
+was amended rather than deleted — its premise was sixteen controls at the 44px floor,
+which died in #251 — and the Instrument's pinning claim gained a reading: the row's
+box is symmetric about the canvas's centre line and no wider than the column's content
+box, proved red by injecting a viewport-wide row. The fingerprint's "before" is
+`main`'s tree — the 928×60 row, not this branch's tip: a change cannot be its own
+baseline, or the row's own box would compare equal to itself and the intended move
+would read as none. The comparison at all five widths in both schemes shows 21
+differences, all on this page, all the row's own box (928×60 at +41 → 324×60 at +343
+at 1024) and its automatic margin; every anchor still matched, and the capture taken
+on this branch's tip is the "before" for the next comparison. The two wider states'
+reading keeps only `left` out of the box comparison — with a content-width row the
+right end moves with the row, so the claim reads 文件's right edge against the row's
+right content edge while its width, height and top stay compared to rest — and the
+same 400px injection still reddens it. No gate case and no pure-core change: the
 controls, their names, their order, the disabled reasons, the conditional 表格, the
 save status and the file menu are untouched.
 
