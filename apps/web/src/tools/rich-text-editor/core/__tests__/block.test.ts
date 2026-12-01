@@ -4,6 +4,7 @@ import {
   BLOCK_ALIGN_LABEL,
   BLOCK_CONVERT_LABEL,
   BLOCK_DRAG_THRESHOLD,
+  BLOCK_HANDLE_INSET,
   BLOCK_HANDLE_LABEL,
   BLOCK_HANDLE_SIZE,
   BLOCK_INSERT_LABEL,
@@ -12,6 +13,7 @@ import {
   BLOCK_OPERATIONS,
   BLOCK_RAIL_GAP,
   BLOCK_RAIL_HEIGHT,
+  BLOCK_RAIL_WIDTH,
   blockAlignRows,
   blockAtPointer,
   blockHandleHome,
@@ -44,8 +46,15 @@ const BLOCKS = [
   { bottom: 220, top: 180 },
 ];
 
-/** A block the handle is drawn beside: its top is what the handle lines up with. */
-const BLOCK = { bottom: 160, top: 120 };
+/**
+ * A block the handle is drawn beside: tall enough that the top edges align. A
+ * block shorter than the pair is a separate case, because #266 centres the pair on
+ * it.
+ */
+const BLOCK = { bottom: 220, top: 120 };
+
+/** A one-line block: shorter than the 44px pair, so the pair is centred on it. */
+const ONE_LINE = { bottom: 388, top: 360 };
 
 describe("the block menu's words", () => {
   it("names the handle, the menu it opens and the insert button", () => {
@@ -81,9 +90,12 @@ describe("the block menu's words", () => {
     expect(BLOCK_HANDLE_SIZE).toBe(44);
   });
 
-  it("is a rail of two 44px controls with the handle's gap between them", () => {
+  it("is a rail of two 44px controls in one row, with the rail's gap between them", () => {
     expect(BLOCK_RAIL_GAP).toBe(4);
-    expect(BLOCK_RAIL_HEIGHT).toBe(BLOCK_HANDLE_SIZE * 2 + BLOCK_RAIL_GAP);
+    expect(BLOCK_RAIL_WIDTH).toBe(BLOCK_HANDLE_SIZE * 2 + BLOCK_RAIL_GAP);
+    expect(BLOCK_RAIL_HEIGHT).toBe(BLOCK_HANDLE_SIZE);
+    // The canvas's inset is the rail plus the 8px clearance (#266).
+    expect(BLOCK_HANDLE_INSET).toBe(BLOCK_RAIL_WIDTH + 8);
   });
 });
 
@@ -184,78 +196,73 @@ describe("dropIndicatorTop", () => {
  *
  * The site's geometry decides them: the content column is 960px with 16px of
  * inline padding, the canvas card is 720px wide, so the gutter beside the canvas
- * is `(content − 720) / 2`. It reaches 52px — the 44px control plus 8px of
- * clearance — at an 856px viewport, and stays under that width below it.
+ * is `(content − 720) / 2`. It reaches 100px — the 92px rail plus 8px of clearance
+ * — at a 952px viewport (#266), and stays under that width below it.
  */
 describe("blockHandleHome", () => {
-  it("keeps the handle in the page gutter at 856px and wider", () => {
-    expect(blockHandleHome({ height: 900, width: 856 })).toBe("gutter");
+  it("keeps the handle in the page gutter at 952px and wider", () => {
+    expect(blockHandleHome({ height: 900, width: 952 })).toBe("gutter");
     expect(blockHandleHome({ height: 900, width: 1024 })).toBe("gutter");
     expect(blockHandleHome({ height: 900, width: 1440 })).toBe("gutter");
   });
 
-  it("puts the handle inside the canvas's inset below 856px", () => {
+  it("puts the handle inside the canvas's inset at 951px and narrower", () => {
     expect(blockHandleHome({ height: 844, width: 390 })).toBe("inset");
     expect(blockHandleHome({ height: 900, width: 768 })).toBe("inset");
-    // One pixel under the crossing: the gutter is 51.5px, which cannot hold 52.
-    expect(blockHandleHome({ height: 900, width: 855 })).toBe("inset");
+    // The old 856px crossing is inset now: 52px holds one control, not the pair.
+    expect(blockHandleHome({ height: 900, width: 856 })).toBe("inset");
+    // One pixel under the crossing: the gutter is 99.5px, which cannot hold 100.
+    expect(blockHandleHome({ height: 900, width: 951 })).toBe("inset");
   });
 });
 
 /**
- * The rail's placement at the ticket's five widths (#229, #236).
+ * The rail's placement at the ticket's five widths (#229, #236, #266).
  *
  * #236's acceptance criterion names 1024, so it joins the original four; the
  * canvas's measured left edge is the one the browser draws — 16px at 390, 24 at
  * 768, 68 at 856, 152 at 1024 and 360 at 1440 — and each case spells out where the
  * rail has to land: flush with the content column in the gutter, and flush with the
- * canvas's inner left edge in the inset. The rail is vertical, so a second control
- * costs height rather than width: `left` is the same number for both homes, and
- * `top`/`handleTop` say where the pair starts and where the handle's own box is.
+ * canvas's inner left edge in the inset. The rail is horizontal: `left` is the
+ * pair's own left edge, and the whole pair shares one `top`.
+ *
+ * #266 moved the crossing from 856 to 952, so 856 is now an inset case, and the
+ * pair's 92px width (not one control's 44) is what the gutter has to hold.
  */
 describe("placeBlockHandle", () => {
   const VIEWPORTS = [
     { canvasLeft: 16, home: "inset", left: 16, viewport: { height: 844, width: 390 } },
     { canvasLeft: 24, home: "inset", left: 24, viewport: { height: 900, width: 768 } },
-    { canvasLeft: 68, home: "gutter", left: 16, viewport: { height: 900, width: 856 } },
-    { canvasLeft: 152, home: "gutter", left: 100, viewport: { height: 900, width: 1024 } },
-    { canvasLeft: 360, home: "gutter", left: 308, viewport: { height: 900, width: 1440 } },
+    { canvasLeft: 68, home: "inset", left: 68, viewport: { height: 900, width: 856 } },
+    { canvasLeft: 152, home: "gutter", left: 52, viewport: { height: 900, width: 1024 } },
+    { canvasLeft: 360, home: "gutter", left: 260, viewport: { height: 900, width: 1440 } },
   ] as const;
 
   it("lands in the home the gutter width decides, with the pair inside it", () => {
     for (const entry of VIEWPORTS) {
-      expect(
-        placeBlockHandle(BLOCK, { left: entry.canvasLeft }, entry.viewport, BLOCK_RAIL_HEIGHT, 0),
-      ).toEqual({
-        handleTop: 120,
+      expect(placeBlockHandle(BLOCK, { left: entry.canvasLeft }, entry.viewport, 0)).toEqual({
         home: entry.home,
         left: entry.left,
-        top: 72,
+        top: 120,
       });
     }
   });
 
   it("never reaches the text measure of the block it names, at any of the five widths", () => {
     // The text left is the canvas's inner edge plus its own padding: 20px when the
-    // gutter holds the rail (the card's `p-5`), 52px when the canvas carries the
-    // inset. Written out rather than derived from the module, so a changed
+    // gutter holds the rail (the card's `p-5`), 100px when the canvas carries the
+    // inset (#266). Written out rather than derived from the module, so a changed
     // placement has to be a changed expectation.
-    const textLefts = [68, 76, 88, 172, 380];
+    const textLefts = [116, 124, 168, 172, 380];
 
     VIEWPORTS.forEach((entry, index) => {
-      const placement = placeBlockHandle(
-        BLOCK,
-        { left: entry.canvasLeft },
-        entry.viewport,
-        BLOCK_RAIL_HEIGHT,
-        0,
-      );
+      const placement = placeBlockHandle(BLOCK, { left: entry.canvasLeft }, entry.viewport, 0);
       const textLeft = textLefts[index];
       if (textLeft === undefined) throw new Error(`no text left for case ${index}`);
 
       expect(
-        placement.left + BLOCK_HANDLE_SIZE,
-        `the rail reaches ${placement.left + BLOCK_HANDLE_SIZE} at ${entry.viewport.width}px, and the text starts at ${textLeft}`,
+        placement.left + BLOCK_RAIL_WIDTH,
+        `the rail reaches ${placement.left + BLOCK_RAIL_WIDTH} at ${entry.viewport.width}px, and the text starts at ${textLeft}`,
       ).toBeLessThanOrEqual(textLeft);
       expect(placement.left).toBeGreaterThanOrEqual(0);
     });
@@ -264,16 +271,18 @@ describe("placeBlockHandle", () => {
   it("clamps the pair as a pair, inside the viewport at either edge", () => {
     const viewport = { height: 900, width: 1024 };
     const canvas = { left: 152 };
+    // A block taller than the pair, so the vertical rule under test is the clamp
+    // rather than the centring branch below.
     const place = (top: number) =>
-      placeBlockHandle({ bottom: top + 40, top }, canvas, viewport, BLOCK_RAIL_HEIGHT, 0);
+      placeBlockHandle({ bottom: top + 120, top }, canvas, viewport, 0);
 
-    // A block at the very top: the pair moves down together rather than the insert
-    // button being the control the viewport cuts off.
-    expect(place(0)).toMatchObject({ handleTop: 56, top: 8 });
+    // A block at the very top: the pair moves down together rather than leaving a
+    // control off screen.
+    expect(place(0)).toMatchObject({ top: 8 });
     // A block at the bottom: the pair moves up together.
-    expect(place(920)).toMatchObject({ handleTop: 848, top: 800 });
-    // In the middle the handle keeps the block's own top line.
-    expect(place(660)).toMatchObject({ handleTop: 660, top: 612 });
+    expect(place(920)).toMatchObject({ top: 848 });
+    // In the middle the rail keeps the block's own top line.
+    expect(place(660)).toMatchObject({ top: 660 });
 
     for (const top of [0, 920, 660]) {
       const placement = place(top);
@@ -281,8 +290,27 @@ describe("placeBlockHandle", () => {
       expect(placement.top + BLOCK_RAIL_HEIGHT, "the rail's bottom").toBeLessThanOrEqual(
         viewport.height - 8,
       );
-      expect(placement.handleTop).toBe(placement.top + BLOCK_RAIL_HEIGHT - BLOCK_HANDLE_SIZE);
     }
+  });
+
+  it("centres the pair on a one-line block and top-aligns it on a tall one", () => {
+    // #266: a block shorter than the 44px pair is centred on — 28px above means
+    // 8px above and 8px below — while a block as tall as the pair keeps its top.
+    const viewport = { height: 900, width: 1024 };
+    const canvas = { left: 152 };
+
+    expect(
+      placeBlockHandle(ONE_LINE, canvas, viewport, 0).top,
+      "a 28px block puts the pair at 360 − (44 − 28) / 2",
+    ).toBe(352);
+    expect(
+      placeBlockHandle({ bottom: 460, top: 360 }, canvas, viewport, 0).top,
+      "a block exactly as tall as the pair shares its top edge",
+    ).toBe(360);
+    expect(
+      placeBlockHandle({ bottom: 500, top: 360 }, canvas, viewport, 0).top,
+      "a block taller than the pair shares its top edge",
+    ).toBe(360);
   });
 
   it("keeps both controls below the pinned row's bottom edge (#252)", () => {
@@ -290,18 +318,17 @@ describe("placeBlockHandle", () => {
     const canvas = { left: 152 };
     const band = 60;
     const place = (top: number) =>
-      placeBlockHandle({ bottom: top + 40, top }, canvas, viewport, BLOCK_RAIL_HEIGHT, band);
+      placeBlockHandle({ bottom: top + 120, top }, canvas, viewport, band);
 
     // A block at the very top is above the band, so the whole pair moves down until
-    // 在上方插入 starts at the row's bottom edge, and the handle follows it.
-    expect(place(0)).toMatchObject({ handleTop: 108, top: 60 });
+    // it starts at the row's bottom edge.
+    expect(place(0)).toMatchObject({ top: 60 });
     // A block whose own line is below the band is not moved at all.
-    expect(place(300)).toMatchObject({ handleTop: 300, top: 252 });
+    expect(place(300)).toMatchObject({ top: 300 });
 
     for (const top of [0, 60, 120, 300, 660, 920]) {
       const placement = place(top);
-      expect(placement.top, "在上方插入's top").toBeGreaterThanOrEqual(band);
-      expect(placement.handleTop, "块手柄's top").toBeGreaterThanOrEqual(band);
+      expect(placement.top, "the rail's top").toBeGreaterThanOrEqual(band);
       expect(placement.top + BLOCK_RAIL_HEIGHT, "the rail's bottom").toBeLessThanOrEqual(
         viewport.height - 8,
       );

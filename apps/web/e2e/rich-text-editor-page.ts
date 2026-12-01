@@ -825,8 +825,7 @@ export function blockHandle(page: Page): Locator {
 }
 
 /**
- * The rail's overhang above the handle: 在上方插入's 44px plus the 4px gap
- * (`core/block.ts`'s `BLOCK_RAIL_HEIGHT` less the handle's own box).
+ * The rail's height: one row of two 44px controls (#266).
  *
  * Spelled out here rather than imported, because this file drives the page and
  * reads it; a constant imported from the code under test would agree with it whether
@@ -834,7 +833,7 @@ export function blockHandle(page: Page): Locator {
  * geometry the placement owes is the hit-area Instrument's
  * (`block-handle-clearance`).
  */
-const RAIL_OVERHANG = 48;
+const RAIL_HEIGHT = 44;
 
 /**
  * The pinned row's card, which is the top of the usable viewport (#252).
@@ -849,11 +848,11 @@ export function pinnedRowCard(page: Page): Locator {
 /**
  * Whether the rail is drawn beside `block` right now.
  *
- * `placeBlockHandle` puts the pair's top at the block's top and the handle
- * {@link RAIL_OVERHANG} below it — unless the pair would land in the pinned row's
- * band, in which case the whole pair is moved down until 在上方插入 starts at the
- * row's bottom edge. Since #252 that band is a second clamp beside the viewport's
- * own, so the expected handle top is `max(block.top, band + RAIL_OVERHANG)`: a block
+ * `placeBlockHandle` centres the 44px pair on a block shorter than itself and
+ * shares the top edge with a taller one (#266), then clamps the whole pair below
+ * the pinned row's band and inside the viewport's own 8px margin. The expected
+ * handle top — the pair shares one top, since both controls now sit on one line —
+ * is therefore `max(block.top − max(0, (44 − block.height) / 2), band, 8)`. A block
  * that has been scrolled under the row is placed at the row's edge, not at the
  * block's. The cases stay away from the viewport's bottom edge, which is the other
  * clamp the placement has.
@@ -869,7 +868,9 @@ async function railNamesBlock(page: Page, block: () => Promise<Locator | null>):
   const row = await pinnedRowCard(page).boundingBox();
   const band = row === null ? 0 : row.y + row.height;
 
-  return Math.abs(handle.y - Math.max(box.y, band + RAIL_OVERHANG)) <= 1;
+  const centring = Math.max(0, (RAIL_HEIGHT - box.height) / 2);
+
+  return Math.abs(handle.y - Math.max(box.y - centring, band, 8)) <= 1;
 }
 
 /**

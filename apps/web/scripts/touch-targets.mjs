@@ -81,6 +81,18 @@ const MIN = 43;
 const PREVIEW_MAX_SHARE = 0.45;
 
 /**
+ * The slash menu's cap, as the surface that places it passes it (#258).
+ *
+ * 22rem is 352px at this site's 16px root, and 7rem is the 112px of room the
+ * viewport guard leaves, so the cap is never taller than a 400px window. These are
+ * written here rather than read off the page on purpose: the page's `max-height` is
+ * what the claim measures, and a threshold taken from the value under test could
+ * never fail.
+ */
+const SLASH_MENU_CAP = 352;
+const SLASH_MENU_VIEWPORT_GUARD = 112;
+
+/**
  * The six pages, and the controls each one has to carry **by name**.
  *
  * A page whose controls only exist after a file is dropped names the input that
@@ -414,7 +426,7 @@ const PAGES = [
      * column, the canvas card and the editable area inside it, and `reading-measure`
      * reads all three boxes at every width so the report prints where the text
      * really sits (the card's own `p-5` inset and 1px hairline, plus the block-handle
-     * rail's 52px left inset below 856px, are part of the reading rather than noise).
+     * rail's 100px left inset below 952px, are part of the reading rather than noise).
      * It needs no state of its own: the card is on the page from the editor's first
      * paint.
      *
@@ -763,16 +775,16 @@ ${WALK}
 };
 
 /**
- * The slash menu's rows, read while the menu is open (#251).
+ * The slash menu's rows and its own box, read while the menu is open (#251, #258).
  *
  * The menu is the page's own `/` surface: a `role="menu"` list named 插入内容,
  * appended to the body by the suggestion plugin and anchored to the caret. Its rows
  * are `role="menuitem"` buttons over `.touch-target`, so the walk is the one every
  * other control gets: a 44px row reads 43 at the probe's resolution.
  *
- * The menu is fifteen 44px rows and two group headings — 726px — so on any viewport
- * this Instrument sweeps it is taller than the space below the caret, and its last
- * rows would answer `elementFromPoint` below the fold. Each row is therefore scrolled
+ * The menu is fifteen 44px rows and two headings — 726px — so on any viewport this
+ * Instrument sweeps it is taller than the space below the caret, and its last rows
+ * would answer `elementFromPoint` below the fold. Each row is therefore scrolled
  * into view before it is walked and landed on whole pixels first, the two steps
  * `MEASURE` gives every control (#91). Unlike a popover, which is fixed to the
  * viewport, this menu is positioned in the document: scrolling the page under it
@@ -780,9 +792,14 @@ ${WALK}
  * is one synchronous expression, before the menu's own `autoUpdate` re-anchors it to
  * the caret and the page comes back.
  *
+ * Since #258 the menu is capped by the surface that places it, so its own box is
+ * read too, before the walk moves it: its top against the pinned row's bottom edge,
+ * its bottom against the viewport, its height against the cap. The box is the
+ * `slash-menu-box` claim's reading; the fifteen rows are `hit-areas'`.
+ *
  * No backticks in here: the expression is itself a template literal (#108).
  */
-const SLASH_MENU = (slash) => {
+const SLASH_MENU = (slash, row) => {
   const expression = `(() => {
   const label = ${LABEL};
 ${WALK}
@@ -794,9 +811,17 @@ ${WALK}
     const selection = window.getSelection();
     const range = selection === null || selection.rangeCount === 0 ? null : selection.getRangeAt(0);
     const caretRect = range === null ? null : range.getBoundingClientRect();
+    const box = menu.getBoundingClientRect();
+    const pinned = document.querySelector(${JSON.stringify(row)});
     return {
+      band: pinned === null ? null : Math.round(pinned.getBoundingClientRect().bottom),
+      box: {
+        bottom: Math.round(box.bottom),
+        height: Math.round(box.height),
+        top: Math.round(box.top),
+      },
       caret: caretRect === null ? null : { left: Math.round(caretRect.left), top: Math.round(caretRect.top) },
-      menuTop: Math.round(menu.getBoundingClientRect().top + window.scrollY),
+      menuTop: Math.round(box.top + window.scrollY),
       overflow: getComputedStyle(document.body).overflow,
       page: document.documentElement.scrollHeight,
       scrollY: Math.round(window.scrollY),
@@ -805,6 +830,14 @@ ${WALK}
   })();
   const rows = [...menu.querySelectorAll('[role="menuitem"]')].map((row) => {
     row.scrollIntoView({ block: 'center' });
+    /*
+     * The menu is capped and scrolls its own box since #258, so this scroll lands in
+     * that scroller — and that scroller's offset has to be whole: a 44px row on a
+     * fractional scrollTop reads 41 (#91). scrollIntoView leaves the fraction, so
+     * the offset it chose is rounded before the row is walked; the page landing
+     * below then puts the row itself on a whole pixel.
+     */
+    menu.scrollTop = Math.round(menu.scrollTop);
     const before = row.getBoundingClientRect();
     window.scrollBy(0, before.top - Math.round(before.top));
     return read(row);
@@ -1159,10 +1192,11 @@ assertNoDanglingInterpolation("IMAGE_PANEL", IMAGE_PANEL({ panel: "", picture: "
  * `hovered ?? caret`, and this Instrument never moves the pointer, so the table's
  * own fallback is the caret; its DOM selection is the page's statement of that
  * block. The top-nearest reading this replaces could name the neighbour whenever
- * the viewport clamp moved the pair down from a block near the top — the clamp can
- * shift 块手柄 by up to 48px, and a short block at the viewport's edge then starts
- * below the handle's top. The midpoint/nearest-top walk stays only as the fallback
- * for a page that reaches this claim without a caret.
+ * the pair stood off a block near the top — since #266 it is centred on a block
+ * shorter than itself, and the viewport and the pinned row clamp the whole pair, so
+ * the handle's top is not the block's own line (#266). The midpoint/nearest-top
+ * walk stays only as the fallback for a page that reaches this claim without a
+ * caret.
  *
  * Its own box — not a text range — is what the clearance is measured against,
  * because the box contains the text and, unlike a range, still exists for an
@@ -1473,8 +1507,8 @@ assertNoDanglingInterpolation("ROW_BOX", ROW_BOX({ reading: { card: "", column: 
  * The product document's number is 720px and the canvas is the card that carries
  * `max-w-[720px]`. What the words are set in is the card's *content* box, which is
  * narrower than that number by the card's own `p-5` inset and 1px hairline (42px:
- * 20 + 20 + 1 + 1), and by the block-handle rail's 52px left inset where the rail
- * lives inside the card instead of the page gutter (74px in the inset home: 52 +
+ * 20 + 20 + 1 + 1), and by the block-handle rail's 100px left inset where the rail
+ * lives inside the card instead of the page gutter (122px in the inset home: 100 +
  * 20 + 1 + 1). This reads the three boxes the comparison needs — the column's
  * content box, the card's border box and its content box, and the editable area —
  * and reads the insets rather than assuming them, so the printed line says where
@@ -2053,6 +2087,20 @@ async function measureBlockMenus(client, block) {
     await client.evaluate(`window.scrollTo(0, ${scroll})`);
   };
 
+  /*
+   * Take the pointer off the canvas before the press.
+   *
+   * The rail names the pointer's block before the caret's, and the pointer is left
+   * where the last claim's press put it — over the canvas, on a block whose position
+   * an earlier claim may since have cleared or rewritten (the slash hook clears the
+   * document; the image hook inserts a node). `showMenu` snapshots that position, and
+   * a position that no longer starts a block renders the card with no rows at all —
+   * measured at 360/375/390, where the rail's inset home puts it over the text. A
+   * move outside the content column fires the column's own `pointerleave`, which is
+   * how the rail forgets the pointer and falls back to the caret.
+   */
+  await client.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 4, y: 300 });
+
   if ((await clickOnce(client, block.handle)) !== true) {
     await restore();
     return { missing: "块手柄" };
@@ -2209,16 +2257,22 @@ async function measureFileMenu(client, files) {
  *
  * The rows exist only between typing `/` at the start of a body paragraph and
  * closing the menu, so this hook reaches that state the way a writer does and puts
- * it back afterwards. The caret is put at the paragraph's start by a real press at
- * its own coordinates, not by a DOM range: after the claims before this one the
- * editor's state still points into the body, and a range plus `selectionchange` is
- * not always adopted as the selection, so a typed trigger lands somewhere else and
- * no menu opens (measured on the page after the table hook). The trigger itself is a
- * real `Input.insertText`, which is the browser's own typing: the suggestion plugin's
- * match and ProseMirror's document see the same event a writer's slash produces. The
- * menu is waited for by its own name, and the reading is taken once the page has
- * settled (`SLASH_MENU` puts each row on screen and on whole pixels before walking
- * it).
+ * it back afterwards. The caret is walked into the paragraph's first line with the
+ * keyboard — the editor is focused, then Ctrl+Home and ArrowDown, the move a writer
+ * makes from the title into the body — because a press on a document that has just
+ * been cleared is the unreliable path this Instrument already recorded
+ * (`typeLongDocument`): `elementFromPoint` answers the paragraph while the editor
+ * does not take the caret, the file menu having been committed from the keyboard
+ * and the DOM selection staying where an earlier surface left it (measured twice in
+ * full `--falsify` runs). A DOM range plus `selectionchange` is not a way out
+ * either: after the claims before this one the editor's state still points into the
+ * body, and the range is not always adopted as the selection, so a typed trigger
+ * lands somewhere else and no menu opens (measured on the page after the table
+ * hook). The trigger itself is a real `Input.insertText`, which is the browser's own
+ * typing: the suggestion plugin's match and ProseMirror's document see the same
+ * event a writer's slash produces. The menu is waited for by its own name, and the
+ * reading is taken once the page has settled (`SLASH_MENU` puts each row on screen
+ * and on whole pixels before walking it).
  *
  * The paragraph is cleared through the page's own 文件 → 清空 first. That is not a
  * reading convenience: the slash menu is anchored to the caret and flips above it
@@ -2230,19 +2284,20 @@ async function measureFileMenu(client, files) {
  * read 1x1 or 41 that way). 清空 is the state the gate's own slash cases start from,
  * and this hook already edits the document (it types the trigger and undoes it).
  *
- * The paragraph is then scrolled to the top of the viewport before the press, which
- * is load-bearing for the same reason: with the paragraph at the top there is more
- * room below than above, the menu opens downward and every row's document position
- * is positive.
+ * The paragraph is then scrolled to the top of the viewport, which is load-bearing
+ * for the same reason: with the paragraph at the top there is more room below than
+ * above, the menu opens downward and every row's document position is positive. A
+ * caret that never landed in the paragraph is a failure the claim reports rather
+ * than a reading.
  *
  * Closing is the trigger's undo, not an Escape: Escape closes the menu but leaves
  * the slash as text (`rules.md`), and a hook that left a `/` behind would feed it
  * back into the next case's draft. Escape first, then 撤销 — the editor's own
  * history — takes the typed character back out, so the paragraph this hook found is
  * the paragraph it leaves. The page is scrolled by the reading itself (each row is
- * brought into view), so the scroll this hook found is restored before it returns.
- * `missing` is what did not arrive: a declaration that cannot reach its own state is
- * a failure, not silence.
+ * brought into the menu's scroller and then the viewport), so the scroll this hook
+ * found is restored before it returns. `missing` is what did not arrive: a declaration
+ * that cannot reach its own state is a failure, not silence.
  */
 /** Wait until an element a selector names has the focus. */
 async function waitForFocus(client, selector, attempts = 20) {
@@ -2565,7 +2620,7 @@ async function typeLongDocument(client) {
   await new Promise((resolve) => setTimeout(resolve, 150));
 }
 
-async function measureSlashMenu(client, slash) {
+async function measureSlashMenu(client, slash, row) {
   const scroll = await client.evaluate("window.scrollY");
 
   const cleared = await clearRichTextDocument(client);
@@ -2574,11 +2629,49 @@ async function measureSlashMenu(client, slash) {
     return { missing: cleared };
   }
 
-  const placed = await client.evaluate(`(() => {
+  /*
+   * The caret goes in with the keyboard for the reason the hook's own comment
+   * records: a press on a document that has just been cleared can focus the editor
+   * without taking the caret, and repairing that with a key would hide whatever
+   * caused it. Ctrl+Home then ArrowDown is the primary placement, not a repair.
+   */
+  const pressKey = async (key, code, keyCode, modifiers = 0) => {
+    for (const type of ["keyDown", "keyUp"]) {
+      await client.send("Input.dispatchKeyEvent", {
+        code,
+        key,
+        modifiers,
+        nativeVirtualKeyCode: keyCode,
+        type,
+        windowsVirtualKeyCode: keyCode,
+      });
+    }
+  };
+
+  const focused = await client.evaluate(`(() => {
     const editable = document.querySelector('[contenteditable="true"]');
     if (editable === null) return '编辑器';
+    editable.focus();
+    return document.activeElement === editable ? '' : '焦点';
+  })()`);
+  if (focused !== "") {
+    await client.evaluate(`window.scrollTo(0, ${scroll})`);
+    return { missing: focused };
+  }
+
+  await pressKey("Home", "Home", 36, 2);
+  await pressKey("ArrowDown", "ArrowDown", 40);
+
+  const landed = await client.evaluate(`(() => {
+    const editable = document.querySelector('[contenteditable="true"]');
+    if (editable === null) return JSON.stringify({ missing: '编辑器' });
     const block = [...editable.children].find((child) => child.tagName === 'P');
-    if (block === undefined) return '正文段';
+    if (block === undefined) return JSON.stringify({ missing: '正文段' });
+    const selection = window.getSelection();
+    const anchor = selection === null ? null : selection.anchorNode;
+    if (anchor === null || !(anchor === block || block.contains(anchor))) {
+      return JSON.stringify({ missing: '正文段开头的光标' });
+    }
     /*
      * The paragraph is landed by arithmetic on its document offset, not by
      * scrollIntoView: that call also walks the ancestors, and a clipped ancestor can
@@ -2596,29 +2689,15 @@ async function measureSlashMenu(client, slash) {
     window.scrollTo(0, 0);
     const documentTop = block.getBoundingClientRect().top + window.scrollY;
     window.scrollTo(0, Math.max(0, documentTop - 120));
-    const rect = block.getBoundingClientRect();
-    return JSON.stringify({ x: rect.left + 2, y: rect.top + rect.height / 2 });
-  })()`);
-  if (!placed.startsWith("{")) {
-    await client.evaluate(`window.scrollTo(0, ${scroll})`);
-    return { missing: placed };
-  }
-  const point = JSON.parse(placed);
 
-  await client.send("Input.dispatchMouseEvent", {
-    button: "left",
-    clickCount: 1,
-    type: "mousePressed",
-    x: point.x,
-    y: point.y,
-  });
-  await client.send("Input.dispatchMouseEvent", {
-    button: "left",
-    clickCount: 1,
-    type: "mouseReleased",
-    x: point.x,
-    y: point.y,
-  });
+    return JSON.stringify({ ok: true });
+  })()`);
+  const placement = JSON.parse(landed);
+  if (placement.ok !== true) {
+    await client.evaluate(`window.scrollTo(0, ${scroll})`);
+    return { missing: placement.missing };
+  }
+
   await client.send("Input.insertText", { text: "/" });
 
   const triggered = await client.evaluate(`(() => {
@@ -2642,7 +2721,7 @@ async function measureSlashMenu(client, slash) {
   }
 
   await client.settle();
-  const reading = JSON.parse(await client.evaluate(SLASH_MENU(slash)));
+  const reading = JSON.parse(await client.evaluate(SLASH_MENU(slash, row)));
 
   if (reading.open !== true) {
     await client.evaluate(`window.scrollTo(0, ${scroll})`);
@@ -3512,7 +3591,7 @@ const CLAIMS = [
         extra.table = await measureTableControl(ctx.client, ctx.page.table);
       }
       if (ctx.page.slash !== undefined) {
-        extra.slash = await measureSlashMenu(ctx.client, ctx.page.slash);
+        extra.slash = await measureSlashMenu(ctx.client, ctx.page.slash, ctx.page.row);
       }
 
       return Object.keys(extra).length === 0 ? measured : { ...measured, ...extra };
@@ -4255,6 +4334,74 @@ const CLAIMS = [
       ];
     },
   },
+  {
+    name: "slash-menu-box",
+    about:
+      "the slash menu's box sits below the pinned row and inside the viewport, within the cap the surface that places it passes",
+    falsification: { injection: true },
+    per: "page",
+    /*
+     * The menu exists only between typing `/` and closing it, so this claim reaches
+     * that state through the hook `hit-areas` already owns (#251) and judges the box
+     * that hook reports (#258).
+     *
+     * It is the **last** claim in the registry on purpose. Its hook clears the
+     * document through the page's own 文件 → 清空 to put the paragraph high enough for
+     * the menu to open downward, and it types and undoes a `/`; a reading that edits
+     * the document must not run before the claims whose state it would rewrite.
+     * Because it is last, it also ends each case, so it puts the page back the way
+     * the previous last claim did — 清空 again, which is where `pinned-toolbar-row`
+     * leaves it — rather than leaving a page a draft save has not settled on.
+     */
+    only: (ctx) => ctx.page.slash !== undefined,
+    read: async (ctx) => {
+      const reading = await measureSlashMenu(ctx.client, ctx.page.slash, ctx.page.row);
+      await clearRichTextDocument(ctx.client);
+      await ctx.client.evaluate("window.scrollTo(0, 0)");
+      return reading;
+    },
+    judge: (reading) => {
+      if (reading.missing !== undefined) {
+        return [
+          {
+            ok: false,
+            line: `  FAIL  the slash menu's box could not be read — ${reading.missing} did not arrive`,
+          },
+        ];
+      }
+      if (reading.box === undefined || reading.band === null) {
+        return [
+          {
+            ok: false,
+            line: "  FAIL  the slash menu's box could not be read — the menu or the pinned row it is measured against never arrived",
+          },
+        ];
+      }
+
+      const { band, box, viewport } = reading;
+      const cap = Math.min(SLASH_MENU_CAP, viewport - SLASH_MENU_VIEWPORT_GUARD);
+      const drawn = box.height > 0;
+      const belowBand = box.top >= band - 1;
+      const insideViewport = box.bottom <= viewport + 1;
+      const withinCap = box.height <= cap + 1;
+      const problems = [
+        drawn ? null : "the menu was drawn with no height",
+        belowBand ? null : `its top at ${box.top} is above the pinned row's bottom at ${band}`,
+        insideViewport ? null : `its bottom at ${box.bottom} is past the ${viewport}px viewport`,
+        withinCap ? null : `its ${box.height}px is past the ${cap}px cap`,
+      ].filter((problem) => problem !== null);
+      const ok = problems.length === 0;
+
+      return [
+        {
+          ok,
+          line: `  ${ok ? "PASS" : "FAIL"}  the slash menu is ${box.height}px tall from ${box.top} to ${box.bottom} in a ${viewport}px viewport, under the pinned row's ${band}px bottom; the cap is min(${SLASH_MENU_CAP}, ${viewport} - ${SLASH_MENU_VIEWPORT_GUARD}) = ${cap}${
+            ok ? "" : ` — ${problems.join("; ")}`
+          }`,
+        },
+      ];
+    },
+  },
 ];
 
 /**
@@ -4547,6 +4694,15 @@ const FALSIFY = [
     value: "40px",
   },
   {
+    case: { height: 667, width: 375 },
+    claim: "slash-menu-box",
+    note: "the menu's cap (#258): 375×667 is the case where a 726px menu cannot fit, so `max-height: none` leaves the menu its full height — its bottom lands past the 667px viewport and its height past the 352px cap. The injection cannot reach the rows' own boxes, so `hit-areas` stays green and only this claim moves, which is the half the cap-reading exists for",
+    page: "rich-text-editor",
+    property: "max-height",
+    selector: '[role="menu"][aria-label="插入内容"]',
+    value: "none",
+  },
+  {
     case: { height: 900, width: 1024 },
     claim: "reading-measure",
     note: "the canvas card's 720px ceiling: at 1024 the column's content box is 928px, so a 900px card still fits and the text measure grows to 858 — the declared number is the half this reads",
@@ -4655,7 +4811,7 @@ const FALSIFY = [
   {
     case: { height: 900, width: 390 },
     claim: "block-handle-clearance",
-    note: "the rail's pair below the pinned row (#252): the pair is one fixed column with an inline top, so the injection wins with `!important` and puts both controls in the band — the amended predicate is about the pair and fails even though each control is still clear of the block",
+    note: "the rail's pair below the pinned row (#252): the pair is one fixed row with an inline top, so the injection wins with `!important` and puts both controls in the band — the amended predicate is about the pair and fails even though each control is still clear of the block",
     page: "rich-text-editor",
     property: "top",
     selector: 'div:has(> [aria-label="在上方插入"])',
