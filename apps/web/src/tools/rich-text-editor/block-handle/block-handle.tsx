@@ -31,6 +31,7 @@ import {
   BLOCK_OPERATIONS,
   BLOCK_RAIL_GAP,
   BLOCK_RAIL_HEIGHT,
+  BLOCK_RAIL_WIDTH,
   blockAlignRows,
   blockAtPointer,
   blockMenuRows,
@@ -84,15 +85,18 @@ import { ValueMenuList } from "../value-menu/value-menu";
  * reset or converted without first selecting it. Pressing it opens the 块操作
  * menu; dragging it reorders the document.
  *
- * 在上方插入 is the rail's second control: a 44×44 button directly above the
- * handle, in the same gutter column, that opens the command table's own 插入内容
- * menu — the same `SlashMenu` component the `/` gesture draws, with the same rows
- * and the same arrow/Enter handling. Its menu opens without a suggestion state and
- * never touches the document: applying a row first inserts an empty paragraph
- * above the named block and then runs that row through
- * `applySlashCommand`, while dismissing the menu — Escape or a press outside —
- * changes nothing. There is no stray `/` and no empty paragraph left behind,
- * because neither is written until a row is chosen.
+ * 在上方插入 is the rail's second control: a 44×44 button to the left of the
+ * handle, in the same row, that opens the command table's own 插入内容 menu — the
+ * same `SlashMenu` component the `/` gesture draws, with the same rows and the same
+ * arrow/Enter handling. Its menu opens without a suggestion state and never touches
+ * the document: applying a row first inserts an empty paragraph above the named
+ * block and then runs that row through `applySlashCommand`, while dismissing the
+ * menu — Escape or a press outside — changes nothing. There is no stray `/` and no
+ * empty paragraph left behind, because neither is written until a row is chosen.
+ * Its popover opens `side="bottom"` (#266): `side="right"` meant "toward the text"
+ * while the `+` sat at the top of a column, but in a row the same value would put
+ * the menu over its own sibling. The handle's menu keeps its own anchoring, below
+ * the grip.
  *
  * 图片 is the one row that writes nothing even then (#242). Its construct arrives in
  * two parts — the row, then a file from the picker — and a block-level image can be
@@ -104,9 +108,13 @@ import { ValueMenuList } from "../value-menu/value-menu";
  * empty block it lands in.
  *
  * Both homes come from `core/block.ts` — the page gutter when it is at least the
- * control plus 8px of clearance, the canvas's own 52px left inset below that —
+ * rail's 92px plus 8px of clearance, the canvas's own 100px left inset below that —
  * and the headline promise is the one both homes keep: the rail never covers a
- * glyph of the text it acts on. The geometry is the hit-area Instrument's
+ * glyph of the text it acts on. The rail is one 92×44 row (#266): the insert button
+ * on the left and the grip on the right, so the control nearest the text is the one
+ * that names the block. Vertically it is centred on a block shorter than itself and
+ * shares the top edge with a taller one, and the pinned row's band and the viewport
+ * both clamp the whole pair. The geometry is the hit-area Instrument's
  * (`block-handle-clearance`); this component only draws what the pure function
  * returned.
  *
@@ -165,7 +173,7 @@ export interface BlockHandleProps {
   readonly editor: Editor;
   /**
    * The canvas card. Its measured left edge is where the inset home puts the
-   * rail, and its width is what the drop line spans; the 52px inset itself is the
+   * rail, and its width is what the drop line spans; the 100px inset itself is the
    * card's own left padding, from `core/block.ts`'s `BLOCK_HANDLE_INSET` — the same
    * two constants this placement is made of, so the card and the rail cannot land
    * in different homes.
@@ -199,9 +207,16 @@ export interface BlockHandleProps {
   readonly pinnedRow: RefObject<HTMLDivElement | null>;
 }
 
-/** The 44px control's own frame: ink-coloured, on the page's surface. */
-const HANDLE_CLASS =
-  "touch-target size-11 rounded-md border border-border bg-background hover:bg-secondary";
+/**
+ * A 44px control's frame: ghost, like every other 44px control on the page (#266).
+ *
+ * No border and no background at rest; the Button's own ghost variant is the hover
+ * surface. The glyph is 18px inside the 44px box. The bordered slab this used to
+ * draw was the whole of "too large": the glyph itself rendered at the Button's own
+ * 14px font size, so the box looked big because it was the only 44px control on the
+ * page with a frame around it.
+ */
+const HANDLE_CLASS = "touch-target size-11 rounded-md";
 
 /** A block the menu was opened for: enough to run its rows without re-reading a moving caret. */
 interface MenuBlock {
@@ -296,7 +311,6 @@ export function BlockHandle({
   const button = useRef<HTMLButtonElement | null>(null);
   const plusButton = useRef<HTMLButtonElement | null>(null);
   const [placement, setPlacement] = useState<BlockHandlePlacement>({
-    handleTop: 0,
     home: "gutter",
     left: 0,
     top: 0,
@@ -418,10 +432,7 @@ export function BlockHandle({
       );
 
       setPlacement((current) =>
-        current.handleTop === next.handleTop &&
-        current.home === next.home &&
-        current.left === next.left &&
-        current.top === next.top
+        current.home === next.home && current.left === next.left && current.top === next.top
           ? current
           : next,
       );
@@ -720,18 +731,20 @@ export function BlockHandle({
   return (
     <>
       {/*
-       * The rail (#236): the two 44px controls in one fixed column, 在上方插入
-       * above 块手柄. `core/block.ts` places the pair as one box, so the viewport's
-       * clamp moves both controls together and `gap` is the same number the
-       * placement subtracts — the CSS and the arithmetic cannot disagree about how
-       * tall the rail is.
+       * The rail (#236, #266): the two 44px controls in one fixed row — 在上方插入
+       * on the left, 块手柄 on the right, so the grip is the one nearest the text.
+       * `core/block.ts` places the pair as one 92×44 box, so the viewport's clamp
+       * moves both controls together, and `gap` and `width` are the same numbers the
+       * placement works with — the CSS and the arithmetic cannot disagree about how
+       * wide the rail is.
        */}
       <div
-        className="fixed flex w-11 flex-col items-center"
+        className="fixed flex h-11 items-center"
         style={{
           gap: BLOCK_RAIL_GAP,
           left: placement.left,
           top: placement.top,
+          width: BLOCK_RAIL_WIDTH,
           zIndex: FLOATING_LAYER_Z_INDEX,
         }}
       >
@@ -754,7 +767,7 @@ export function BlockHandle({
               type="button"
               variant="ghost"
             >
-              <span aria-hidden className="icon icon-[ph--plus-bold]" />
+              <span aria-hidden className="icon icon-[ph--plus-bold] text-[18px]" />
             </Button>
           </PopoverAnchor>
           <PopoverContent
@@ -790,7 +803,7 @@ export function BlockHandle({
             onPointerDownOutside={() => {
               insertOutsidePress.current = true;
             }}
-            side="right"
+            side="bottom"
           >
             <SlashMenu command={applyInsertAbove} items={slashCommands("")} ref={insertMenu} />
           </PopoverContent>
@@ -822,7 +835,7 @@ export function BlockHandle({
               type="button"
               variant="ghost"
             >
-              <span aria-hidden className="icon icon-[ph--dots-six-vertical-bold]" />
+              <span aria-hidden className="icon icon-[ph--dots-six-vertical-bold] text-[18px]" />
             </Button>
           </PopoverAnchor>
 

@@ -294,9 +294,9 @@ function EditorSurface({
 
   /*
    * The canvas card, which the block handle measures to choose its home (#229),
-   * and the one decision that changes the card: below an 856px viewport the page
-   * gutter is narrower than a 44px control plus 8px of clearance, so the card
-   * carries a 52px left padding and the text measure narrows instead of the handle
+   * and the one decision that changes the card: below a 952px viewport the page
+   * gutter is narrower than the rail's 92px plus 8px of clearance, so the card
+   * carries a 100px left padding and the text measure narrows instead of the rail
    * covering a glyph. `blockHandleHome` makes that decision for the handle's
    * placement too, and the padding is `BLOCK_HANDLE_INSET` — the same two constants
    * the placement uses — so the text and the control cannot land in different homes

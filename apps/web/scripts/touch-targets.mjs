@@ -1192,10 +1192,11 @@ assertNoDanglingInterpolation("IMAGE_PANEL", IMAGE_PANEL({ panel: "", picture: "
  * `hovered ?? caret`, and this Instrument never moves the pointer, so the table's
  * own fallback is the caret; its DOM selection is the page's statement of that
  * block. The top-nearest reading this replaces could name the neighbour whenever
- * the viewport clamp moved the pair down from a block near the top — the clamp can
- * shift 块手柄 by up to 48px, and a short block at the viewport's edge then starts
- * below the handle's top. The midpoint/nearest-top walk stays only as the fallback
- * for a page that reaches this claim without a caret.
+ * the pair stood off a block near the top — since #266 it is centred on a block
+ * shorter than itself, and the viewport and the pinned row clamp the whole pair, so
+ * the handle's top is not the block's own line (#266). The midpoint/nearest-top
+ * walk stays only as the fallback for a page that reaches this claim without a
+ * caret.
  *
  * Its own box — not a text range — is what the clearance is measured against,
  * because the box contains the text and, unlike a range, still exists for an
@@ -4838,7 +4839,7 @@ const FALSIFY = [
   {
     case: { height: 900, width: 390 },
     claim: "block-handle-clearance",
-    note: "the rail's pair below the pinned row (#252): the pair is one fixed column with an inline top, so the injection wins with `!important` and puts both controls in the band — the amended predicate is about the pair and fails even though each control is still clear of the block",
+    note: "the rail's pair below the pinned row (#252): the pair is one fixed row with an inline top, so the injection wins with `!important` and puts both controls in the band — the amended predicate is about the pair and fails even though each control is still clear of the block",
     page: "rich-text-editor",
     property: "top",
     selector: 'div:has(> [aria-label="在上方插入"])',

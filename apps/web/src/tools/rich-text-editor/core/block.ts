@@ -80,23 +80,34 @@ export const BLOCK_HANDLE_SIZE = 44;
 export const BLOCK_DRAG_THRESHOLD = 4;
 
 /**
- * The gap between the rail's two controls: 在上方插入 above 块手柄.
+ * The gap between the rail's two controls: 在上方插入 on the left, 块手柄 on the
+ * right.
  *
  * Four is the tightest gap that still reads as two separate 44px targets rather
- * than one 92px block, and it keeps the rail's height at 92px — a pair that fits
- * beside a block at every width the Tool is measured at.
+ * than one 92px block, and it keeps the rail's width at 92px — the room the page's
+ * gutter has to hold before the canvas has to inset its own text (#266).
  */
 export const BLOCK_RAIL_GAP = 4;
 
 /**
- * The rail's own height: the two controls and the gap between them.
+ * The rail's own width: the two controls and the gap between them.
  *
  * It is derived from the control floor rather than measured, because the placement
- * function and the CSS that draws the rail have to agree about it: a measured
- * height can be one frame stale, and this number is what keeps the pair inside the
- * viewport.
+ * function and the CSS that draws the rail have to agree about it: the crossing and
+ * the canvas's inset are this number plus the clearance, and a measured width can be
+ * one frame stale (#266).
  */
-export const BLOCK_RAIL_HEIGHT = BLOCK_HANDLE_SIZE * 2 + BLOCK_RAIL_GAP;
+export const BLOCK_RAIL_WIDTH = BLOCK_HANDLE_SIZE * 2 + BLOCK_RAIL_GAP;
+
+/**
+ * The rail's own height: one row of 44px controls.
+ *
+ * Both controls sit on one line, so the rail is exactly as tall as one of them. It
+ * stays a derivation rather than a literal because the placement reads it twice —
+ * the viewport clamp moves the whole pair by this height, and a block shorter than
+ * it is centred on rather than top-aligned (#266).
+ */
+export const BLOCK_RAIL_HEIGHT = BLOCK_HANDLE_SIZE;
 
 /**
  * The operations the menu offers before its hairline, and the ones a node adds.
@@ -453,20 +464,13 @@ export type BlockHandleHome = "gutter" | "inset";
 /** Where the rail goes, in viewport coordinates, and which home it took. */
 export interface BlockHandlePlacement {
   readonly home: BlockHandleHome;
-  /**
-   * 块手柄's top edge.
-   *
-   * It is the block's own top whenever the pair fits inside the viewport; only the
-   * clamping at either edge moves it off that line, and then the whole rail moved
-   * rather than one of the two controls.
-   */
-  readonly handleTop: number;
+  /** 在上方插入's left edge, and the rail's own left edge. */
   readonly left: number;
   /**
-   * The rail's top edge, where 在上方插入 starts.
+   * The rail's top edge: the top of both controls, which share one line (#266).
    *
-   * The component draws one fixed box at `left`/`top`; the handle is its second
-   * child, which is why `handleTop` is derived rather than written on the control.
+   * The component draws one fixed box at `left`/`top` and the two buttons inside
+   * it, so one number places both.
    */
   readonly top: number;
 }
@@ -477,28 +481,28 @@ export interface BlockHandlePlacement {
  * These are the shell's numbers, not inventions for this control: the ToolPage
  * container is a 960px column with `px-4`, and the canvas card is 720px with
  * `p-5`. The gutter beside the canvas is therefore `(content − 720) / 2`, and it
- * reaches 52px — the 44px control plus the 8px clearance — at a viewport of 856px.
- * Above that width the handle sits in the page's own margin; below it the canvas
- * carries a 52px left inset so the text measure narrows instead of the handle
+ * reaches 100px — the 92px rail plus the 8px clearance — at a viewport of 952px.
+ * Above that width the rail sits in the page's own margin; below it the canvas
+ * carries a 100px left inset so the text measure narrows instead of the rail
  * covering a glyph.
  */
 const CONTENT_COLUMN = 960;
 const PAGE_PADDING = 16;
 const CANVAS_WIDTH = 720;
 
-/** The gap between the handle and the text measure it never covers. */
+/** The gap between the rail and the text measure it never covers. */
 const CLEARANCE = 8;
 
 /**
- * The left inset the canvas card carries in the inset home: the control plus its
+ * The left inset the canvas card carries in the inset home: the rail plus its
  * clearance.
  *
- * `placeBlockHandle` puts the handle on the card's own left edge in that home, so
+ * `placeBlockHandle` starts the rail on the card's own left edge in that home, so
  * the text has to start this far in; the card reads this number rather than
- * spelling 52 a second time, because two copies of it are two ways for the text and
+ * spelling 100 a second time, because two copies of it are two ways for the text and
  * the control to end up in different homes.
  */
-export const BLOCK_HANDLE_INSET = BLOCK_HANDLE_SIZE + CLEARANCE;
+export const BLOCK_HANDLE_INSET = BLOCK_RAIL_WIDTH + CLEARANCE;
 
 /** The room the handle keeps from the viewport's edges when it is clamped. */
 const EDGE = 8;
@@ -512,8 +516,8 @@ function clamp(value: number, min: number, max: number): number {
  *
  * The content column is the viewport minus its 16px inline paddings, capped at
  * 960px; the canvas fills 720px of it and is centred, so half of what is left is
- * the gutter on either side. At 856px this is exactly 52; at 855 it is 51.5, and
- * 51.5 cannot hold a 44px control plus 8px of clearance.
+ * the gutter on either side. At 952px this is exactly 100; at 951 it is 99.5, and
+ * 99.5 cannot hold a 92px rail plus 8px of clearance.
  */
 function gutterWidth(viewport: Viewport): number {
   const content = Math.min(viewport.width, CONTENT_COLUMN) - 2 * PAGE_PADDING;
@@ -522,33 +526,40 @@ function gutterWidth(viewport: Viewport): number {
 }
 
 /**
- * Which home the handle takes at this viewport width.
+ * Which home the rail takes at this viewport width.
  *
- * One predicate with two readers: `placeBlockHandle` (where the handle is drawn)
- * and the canvas card (whether it carries the 52px inset). They have to agree, or
- * the text and the handle would move to different homes, so the class on the card
- * and the placement both come from here.
+ * One predicate with two readers: `placeBlockHandle` (where the rail is drawn) and
+ * the canvas card (whether it carries the 100px inset). They have to agree, or the
+ * text and the rail would move to different homes, so the class on the card and the
+ * placement both come from here. The number is the rail's *width* — both controls
+ * and their gap — because the pair now costs horizontal room (#266).
  */
 export function blockHandleHome(viewport: Viewport): BlockHandleHome {
-  return gutterWidth(viewport) >= BLOCK_HANDLE_SIZE + CLEARANCE ? "gutter" : "inset";
+  return gutterWidth(viewport) >= BLOCK_RAIL_WIDTH + CLEARANCE ? "gutter" : "inset";
 }
 
 /**
  * Where the rail sits beside a block.
  *
- * Horizontally the two homes are the whole rule and the rail's height does not
- * move them: in the gutter the rail ends 8px left of the canvas, and in the inset
- * it starts at the canvas's own left edge, where the card's 52px of padding
- * leaves 44px for the controls and 8px before the text. The rail is vertical, so
- * "two controls" costs height, not width.
+ * Horizontally the two homes are the whole rule and the rail's height does not move
+ * them: in the gutter the rail ends 8px left of the canvas, and in the inset it
+ * starts at the canvas's own left edge, where the card's 100px of padding leaves
+ * 92px for the pair and 8px before the text. The rail is horizontal, so "two
+ * controls" costs width, and the grip is its right-hand control — the one nearest
+ * the text (#266).
  *
- * Vertically the handle lines up with the block's top — the first line of the
- * block, the way every editor's handle does — and 在上方插入 sits directly above
- * it. The pair is clamped *as a pair*: `railHeight` is how tall the two controls
- * and their gap are, so a block near the top of the viewport moves both down
- * together rather than leaving the insert button off screen, and a block near the
- * bottom moves both up. Without this the second control would be the first one
- * the viewport ever cut off.
+ * Vertically the pair copies the reference: a block shorter than the rail is
+ * centred on, a block as tall or taller keeps its top edge. The hinge is
+ * `railHeight` — it is both how tall the rail is and what "shorter than the pair"
+ * is measured against — so a one-line block of about 28px puts the pair 8px above
+ * its top and 8px below its bottom rather than hanging over the line below. The
+ * recorded sentence "the handle's top edge aligns with the block's top edge" is
+ * amended by this, not deleted: it is still true of every block taller than 44px.
+ *
+ * The pair is clamped *as a pair*: `railHeight` is how tall it is, so a block near
+ * the top of the viewport moves both down together rather than leaving a control off
+ * screen, and a block near the bottom moves both up. Without this the clamp would
+ * cut off one control of the pair.
  *
  * `band` is the usable top of the viewport (#252): the pinned command row's bottom
  * edge, which the component measures and hands in. The pair is clamped below it as
@@ -557,12 +568,12 @@ export function blockHandleHome(viewport: Viewport): BlockHandleHome {
  * keeps the block's top line exactly, and a block above the band moves the whole
  * pair down until 在上方插入 starts at the row's bottom edge rather than half under
  * it. (With no band the viewport's own eight-pixel margin still applies: the usable
- * top is never above it.) The two controls stay a pair — both below the band and both inside the
- * viewport.
+ * top is never above it.) Both controls stay a pair — both below the band and both
+ * inside the viewport.
  *
- * `railHeight` is an input rather than a constant read here so the caller owns
- * the measurement; `BLOCK_RAIL_HEIGHT` is the number the component and the tests
- * pass, derived from the same two controls the CSS draws.
+ * `railHeight` is an input rather than a constant read here so the caller owns the
+ * measurement; `BLOCK_RAIL_HEIGHT` is the number the component and the tests pass,
+ * derived from the same two controls the CSS draws.
  */
 export function placeBlockHandle(
   block: BlockBand,
@@ -572,15 +583,12 @@ export function placeBlockHandle(
   band: number,
 ): BlockHandlePlacement {
   const home = blockHandleHome(viewport);
-  const left = home === "gutter" ? canvas.left - BLOCK_HANDLE_SIZE - CLEARANCE : canvas.left;
+  const left = home === "gutter" ? canvas.left - BLOCK_RAIL_WIDTH - CLEARANCE : canvas.left;
   const topLimit = Math.max(EDGE, band);
-  const top = clamp(
-    block.top - (railHeight - BLOCK_HANDLE_SIZE),
-    topLimit,
-    viewport.height - railHeight - EDGE,
-  );
+  const centring = Math.max(0, (railHeight - (block.bottom - block.top)) / 2);
+  const top = clamp(block.top - centring, topLimit, viewport.height - railHeight - EDGE);
 
-  return { handleTop: top + railHeight - BLOCK_HANDLE_SIZE, home, left, top };
+  return { home, left, top };
 }
 
 /**
