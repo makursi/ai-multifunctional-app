@@ -107,6 +107,15 @@
 - **撤销与重做灰掉时说明原因**：这两枚是这条工具栏里唯一天生就会禁用的控件（空文档没有可撤销的步骤），而 `apps/web/docs/design/components.md` 要每一枚禁用的控件都说清缺的是哪一步。两句句子在 `core/copy.ts` 的 `HISTORY_DISABLED_REASON`（「没有可撤销的步骤。」/「没有可重做的步骤。」），由单测盯住措辞与标点；**它们挂在控件自己身上**：`title` 给指针，`aria-describedby` 指向一段 `sr-only` 的说明给读屏。挂在控件上而不是在行下面加一行，是因为这是一条 44px 的常驻行，一行动态出现的说明会在第一次击键时把画布往下推——而这条规矩要防的是「灰了不说」，不是「必须换行」。
 - **任务列表的复选框名是中文**：`TaskItem` 的 `a11y.checkboxLabel` 写成「未完成：… / 已完成：…」，因为扩展的默认名是英文，而这一页的界面是中文。任务项嵌套由 `nested: true` 打开。
 
+## 菜单面与 registry 组件
+
+- **判据是行为归属，不是标签**（#259）：说一个面「本该用 registry 组件」，指的是 registry 拥有的那套行为（开合、开时焦点、Esc、点外面、portal 的层、aria 的接线）在这里是缺的或错的。只换标签、行为照旧手写，不算换——那是同一份代码多背一个依赖。站点级的那句话在 `apps/web/docs/design/components.md`（菜单行与分组、2–7 个里选一个、分隔线各归谁），这一节只回答这个工具里哪几个面照办了、哪几个不照办以及为什么。
+- **四个面照办**（#259）：文件菜单 → 注册表菜单（它此前**一点菜单语义都没有**：无 `role`、无 `aria-haspopup`、无方向键、打开时焦点不进行；四行分三组，隐藏的文件输入留在 portal 外面，否则那一行按下去就点不到它）；表格菜单 → 注册表菜单（有角色、没有键，也没有开时焦点，还得靠一个 `committed` 标志压掉关闭时的焦点回填；七行平铺，没有组可归）；七条发丝线 → `Separator`（含「工具栏」那条叫 `Separator` 却画 `span` 的本地组件，它与三个调用点一起删）；图片宽度的四选一 → `ToggleGroup type="single"`（与 Image to PDF 的纸宽同一形状、同一先例）。
+- **四个面不照办**（#259）：块操作与它的两个子菜单（子菜单是同一张卡的第二列、禁用理由在 `role="menu"` 外面、焦点走法依赖真 `:disabled` 按钮——注册表的行是 `div[data-disabled]`，一换就静默失效）；斜杠菜单（插件把它挂在页面 React 树之外、它绝不能抢焦点、高亮是一个扁平下标）；`ValueMenuList`（它是别人卡片里的一列，没有菜单根拥有得了它）；浮动工具栏（定位自算，registry 的 popper 已经为这一行被否过一次）。四条各自的代价写在设计笔记里（`docs/agents/design-notes.md`）。
+- **`aria-current` 留着，不换成 `menuitemradio`**：对齐是单选，转换为是命令表里筛出来的动词，两者共有的正是「生效中的那一行」；换成 `aria-checked` 会把它读成一组单选，并把视觉、门禁断言与状态钩子一起改一遍——代价和收益反着走。
+- **装 Primitive 随第一个消费者**（#259）：生成后没人用的不留（`components.md` 里三次删除的先例）。`dropdown-menu` 带来 `lucide-react` 的三个图标，按 `command.tsx` 的先例换成 Phosphor 字面量并在文件头记一笔；`separator` 没有图标，不需要记录。行高（约 32px → 44px）与 `.touch-target` 在调用点覆盖，Primitive 本身不改。
+- **两个量具都不新增缝**：文件菜单的行仍由 `files` 钩子按触发器的 `aria-controls` 找到，表格仍由 `table` 钩子的状态路径打开；转换之后每行仍带 `.touch-target` 与 44px 的框，门禁读的标签、顺序、行数与三种关闭后的焦点照旧。
+
 ## 当前值菜单
 
 - **一个组件，两个面，只剩列表这一半**（#238、#249、#251）：块类型（`commandsInGroup("block")`，七行）、对齐（`align` 组，三行）与块操作里的转换为（`conversionCommands()`，十二行）曾经是同一个形状写三遍——一枚可访问名带着当前值的触发器、一列由谓词筛出的行、生效那一行的 `aria-current`、以及一套「菜单怎么关的」决定的焦点规则。现在它是 `value-menu/value-menu.tsx` 一处。它住在 Tool 里、不住 `src/components/`，因为只有这个工具有一张命令表要筛、有一个「当前值」要念（`AGENTS.md` 的所有权规则、`docs/adr/0014-tool-scoped-rules-live-with-the-tool.md`）。**#251 把触发器那一半也送走了**：块类型是它最后一个读者，而块类型随画布上方那一行离场；`ValueMenu`（popover 那一半）与它的参数 `value` 一起删掉，留下 `ValueMenuList`，块操作的「转换为」与「对齐」两个子菜单共用它。
