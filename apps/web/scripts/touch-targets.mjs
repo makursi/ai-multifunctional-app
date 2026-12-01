@@ -2244,6 +2244,19 @@ async function measureFileMenu(client, files) {
  * `missing` is what did not arrive: a declaration that cannot reach its own state is
  * a failure, not silence.
  */
+/** Wait until an element a selector names has the focus. */
+async function waitForFocus(client, selector, attempts = 20) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const focused =
+      (await client.evaluate(
+        `document.activeElement === document.querySelector(${JSON.stringify(selector)})`,
+      )) === true;
+    if (focused) return true;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return false;
+}
+
 /**
  * One left press at a viewport point, through CDP's own input.
  *
@@ -2378,7 +2391,19 @@ async function clearRichTextDocument(client) {
         menu === null
       );
     })()`);
-    if (cleared === true) return "cleared";
+    if (cleared === true) {
+      /*
+       * The registry restores the focus to the trigger when its menu closes, and that
+       * focus — on a control inside the sticky row — scrolls the page back to the top.
+       * The restore lands a frame after the menu unmounts, so a caller that scrolled as
+       * soon as the menu was gone would have that scroll undone under it: that is how
+       * the slash menu came to be read 304px above the document top, with the caret at
+       * 426 and the page at scroll 0 while the page could still scroll. Waiting for the
+       * focus makes the caller's scroll the last one.
+       */
+      await waitForFocus(client, '[aria-label="文件"]');
+      return "cleared";
+    }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   return "清空";
@@ -2554,8 +2579,23 @@ async function measureSlashMenu(client, slash) {
     if (editable === null) return '编辑器';
     const block = [...editable.children].find((child) => child.tagName === 'P');
     if (block === undefined) return '正文段';
+    /*
+     * The paragraph is landed by arithmetic on its document offset, not by
+     * scrollIntoView: that call also walks the ancestors, and a clipped ancestor can
+     * swallow the scroll so the page stays where it was while the call reports success
+     * (CI: caret at 426 in a 667px viewport on a page that could still scroll, so the
+     * 726px slash menu flipped above the caret and its first seven rows were
+     * unreachable).
+     *
+     * 120 is the pinned row's 60 plus the rail's own 60, and not the 68 the document's
+     * scroll padding would give: a block whose top sits between the row's bottom edge
+     * and about 108 puts 在上方插入 over the row's own controls, and the row's 撤销
+     * then answers on a 9px strip. Clear of both is what makes this landing a state
+     * the claim can be read in.
+     */
     window.scrollTo(0, 0);
-    block.scrollIntoView({ block: 'start' });
+    const documentTop = block.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo(0, Math.max(0, documentTop - 120));
     const rect = block.getBoundingClientRect();
     return JSON.stringify({ x: rect.left + 2, y: rect.top + rect.height / 2 });
   })()`);
@@ -2750,6 +2790,9 @@ async function leaveTableState(client, table, reached) {
     });
   }
   await waitForGone(client, table.menu);
+  // The same deferred focus return the file menu's clear waits for: the trigger is in
+  // the sticky row, and focusing it scrolls the page to the top after the menu is gone.
+  await waitForFocus(client, table.trigger);
 }
 
 /**
