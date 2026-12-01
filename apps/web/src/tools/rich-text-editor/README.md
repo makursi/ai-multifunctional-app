@@ -172,9 +172,10 @@ middle region's retirement was narrowed by #253's review: it is a plain horizont
 scroller again, with no anchor and no resurrected claim, because the premise it was
 retired on ("four controls always fit") is true of the resting row and false of the
 two states the spec did not enumerate — 表格 present, and the failure sentence with
-重试. At rest the row is 328px wide at 360px and its contents take 310px, so it does
-not scroll and the page does not scroll sideways at any of the five measured widths;
-the two wider states stay reachable by a swipe. The row is exactly 60px tall — the
+重试. At rest the row was 328px wide at 360px then — 324px since #255 — and its
+contents took 310px, so it did not scroll and the page does not scroll sideways at
+any of the five measured widths; the two wider states stay reachable by a swipe. The
+row is exactly 60px tall — the
 same box the pre-hydration placeholder reserves — which it had stopped being on
 `main`, where the middle region's 4px vertical padding made the card 62px against a
 60px placeholder; the padding is 3px now, and the placeholder and the row agree. Its
@@ -189,9 +190,10 @@ tall) and takes the trigger back out.
 
 This slice (#252) pins that row to the viewport's top. It is still the card it was,
 inside an opaque wrapper painted in the page background (so nothing shows through
-the card's rounded corners), and the wrapper adds no box: the card's position,
-width and 60px height are unchanged, the pre-hydration placeholder still matches,
-and the reading measure does not move. The wrapper sits below the floating layer
+the card's rounded corners), and the wrapper adds no box: the card's position and
+60px height are unchanged (its width became its content's in #255), the
+pre-hydration placeholder still matches, and the reading measure does not move. The
+wrapper sits below the floating layer
 the Tool already shares (`PINNED_ROW_Z_INDEX` 30 under `FLOATING_LAYER_Z_INDEX`
 40), and the popovers the row opens are the registry's `z-50`, so a menu opened
 from the row is never behind it. The three fixed surfaces treat the wrapper's
@@ -218,6 +220,43 @@ does not choose a `z-index`, and the newly layered row would have painted over a
 menu that flips above a low caret (measured with `elementFromPoint`), so the
 menu's own root joins the popover layer (`relative z-50`) without touching the
 plugin's positioning.
+
+This slice (#255) makes that row hug its content and centre over the canvas. The
+card's width is now its own content's — 撤销, 重做, 插入图片, the save status and the
+文件 menu, plus its padding and hairlines: 324px at every one of the five measured
+widths — with automatic horizontal margins and a cap at the content column's width.
+A phone keeps the same cap, though not quite the same box: at 360 / 375 / 390 the
+resting row is 324px against columns of 328 / 343 / 358, so it is a few pixels
+narrower and centred rather than flush, which decision 4 of the spec accepts. The two
+wider states (表格 present, the failure sentence with 重试) are still reached by a
+sideways swipe: capped, the middle is the only region that can shrink, so it shrinks
+and `overflow-x-auto` engages rather than children being drawn over each other.
+Nothing else about the row's layout moved — same padding, same hairlines, same 60px
+height, same `data-slot` anchor, same `role="toolbar"` and name. The pre-hydration
+placeholder is a centred box of the same measured 324px, capped the same way, in both
+of its branches (the draft-loading one and the editor-null one); the number is a
+reading taken on the built page rather than arithmetic on the 60px, and it is
+deterministic because the save status's minimum width covers 未保存, 保存中 and
+已保存到本机 alike. The opaque wrapper that pins the row stays the column's width even
+though the card is narrower: it is the shield that hides the canvas scrolling under
+the row, at wide widths the canvas is wider than the card, and the three floating
+surfaces clamp to its bottom edge. The rule that the row is the content column's width
+was amended rather than deleted — its premise was sixteen controls at the 44px floor,
+which died in #251 — and the Instrument's pinning claim gained a reading: the row's
+box is symmetric about the canvas's centre line and no wider than the column's content
+box, proved red by injecting a viewport-wide row. The fingerprint's "before" is
+`main`'s tree — the 928×60 row, not this branch's tip: a change cannot be its own
+baseline, or the row's own box would compare equal to itself and the intended move
+would read as none. The comparison at all five widths in both schemes shows 21
+differences, all on this page, all the row's own box (928×60 at +41 → 324×60 at +343
+at 1024) and its automatic margin; every anchor still matched, and the capture taken
+on this branch's tip is the "before" for the next comparison. The two wider states'
+reading keeps only `left` out of the box comparison — with a content-width row the
+right end moves with the row, so the claim reads 文件's right edge against the row's
+right content edge while its width, height and top stay compared to rest — and the
+same 400px injection still reddens it. No gate case and no pure-core change: the
+controls, their names, their order, the disabled reasons, the conditional 表格, the
+save status and the file menu are untouched.
 
 This slice (#208) adds the three ways to write without leaving the keyboard. Typing
 `/` at the start of a paragraph opens a menu of the block commands; typing after the

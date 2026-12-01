@@ -221,10 +221,11 @@ here re-runs it.
       title and the body untouched, and 替换 replaces them.
 - [ ] **▣** Pasted HTML is sanitised by the editor's own paste path: a pasted
       `<script>` does not run or reach the document, while its words and marks do.
-- [ ] **▣** At 390px the file menu still opens and every row in it is there. The row
-      fits its column without sideways scrolling (#251 retired the middle scroll
-      region), the page's horizontal overflow is the hit-area instrument's
-      `horizontal-overflow` claim, and the row's measured width is recorded in
+- [ ] **▣** At 390px the file menu still opens and every row in it is there. The
+      resting row is 324px wide, centred over the canvas and narrower than its column
+      (#255); the page's horizontal overflow is the hit-area instrument's
+      `horizontal-overflow` claim, the row's box — centred and no wider than the
+      column — is the pinning claim's third reading, and the measured widths are in
       `rules.md`.
 - [ ] **▣** In a document long enough to scroll, the row stays at the viewport's top
       and pressing 文件 where it now is still opens the menu with all four rows
@@ -243,6 +244,11 @@ here re-runs it.
       corners and its hairline still reads against the page background; the three
       fixed surfaces (the selection row, the image panel, the rail) never sit in the
       row's 60px band while the page is scrolled.
+- [ ] Both colour schemes, at a wide window and at 768px: the row reads as one compact
+      bar centred on the canvas's centre line, with no empty stretch between 插入图片
+      and the save status, and the text below is centred under it. The first paint
+      before hydration shows the same centred box — a 324px-wide rectangle — rather
+      than a wide card that then shrinks (#255).
 - [ ] The row pins while a person scrolls with a trackpad or a phone's momentum
       scrolling, and the document under it does not jump when it arrives. Typing,
       arrow keys and End/Home in a long document keep the caret's line below the row:
@@ -348,16 +354,19 @@ here re-runs it.
       holds the focus (not the browser's blue ring), the caret is visible, and the
       line is back to the hairline after the focus leaves.
 - [ ] At 360, 375, 390, 768 and 1024 px the canvas keeps its reading measure; the
-      instrument prints the row's fit (the page's horizontal overflow, and the two
-      wider states' fit inside the card), the slash menu's fifteen rows, the file
-      menu's rows and every control's hit area, and a person reads those numbers.
+      instrument prints the row's fit (the page's horizontal overflow, the row's
+      centring over the canvas and its cap at the column, and the two wider states'
+      fit inside the card), the slash menu's fifteen rows, the file menu's rows and
+      every control's hit area, and a person reads those numbers.
 - [ ] At 390px the failure sentence and 重试 together still leave the file menu on
       screen and the page without horizontal overflow: that is the widest the right
-      end ever gets. The middle region scrolls sideways to make room (a swipe, no
-      drawn scrollbar), and the row's own height does not change (#253).
+      end ever gets. The row is capped by the column there, the middle region scrolls
+      sideways to make room (a swipe, no drawn scrollbar), and the row's own height
+      does not change (#253, #255).
 - [ ] With the caret inside a table at 360 / 375 / 390px, the conditional 表格 control
       is partly off the middle region's right edge and reached by swiping it; the
-      resting row, without it, still fits without scrolling (#253).
+      row grows to the column's cap and stops there, and the resting row, without it,
+      still fits without scrolling (#253, #255).
 - [ ] At 360 and 375px the selection row scrolls sideways inside its own box: six
       marks and the link are reachable by a swipe, none is cut below 44px, and the
       box stays inside the viewport. The instrument prints the row's box at all five

@@ -121,14 +121,28 @@ export function EditorToolbar({
 
   return (
     /*
-     * The row is the content column's width, not the canvas's 720px: it is page
-     * chrome above the measure rather than part of it, so it may be wider than the
-     * words. `data-slot` is the fingerprint's anchor for the region, and the card
-     * keeps its own box, so a move of the row still reads as a move of the row.
+     * The row hugs its content and is centred over the canvas (#255). It is capped
+     * at the content column's width, so a phone keeps the same cap — but not quite
+     * the same box: at 360 / 375 / 390 the resting row is 324px against columns of
+     * 328 / 343 / 358, so it is a few pixels narrower and centred rather than
+     * flush. Decision 4 of the spec accepts that difference. The two wider states —
+     * 表格 present, and the failure sentence with 重试 — are reached by a sideways
+     * swipe rather than by children drawn over each other.
+     *
+     * Until #251 this row carried sixteen controls at the 44px floor, so it was the
+     * content column's width and the middle absorbed every spare pixel — correct
+     * while the controls needed the width. Four controls later the same rule left
+     * roughly 600px of nothing between 插入图片 and the save status, so the width
+     * rule was amended rather than deleted: its premise died with #251, and a
+     * narrower-than-the-measure row is the document's status bar rather than page
+     * chrome. The rule and its history are in `rules.md`.
+     *
+     * `data-slot` is the fingerprint's anchor for the region, and the card keeps its
+     * own box, so a move of the row still reads as a move of the row.
      */
     <div
       aria-label="编辑器工具栏"
-      className="flex items-center gap-2 rounded-lg border border-border bg-background p-1"
+      className="mx-auto flex w-fit max-w-full items-center gap-2 rounded-lg border border-border bg-background p-1"
       data-slot="rich-text-toolbar"
       role="toolbar"
     >

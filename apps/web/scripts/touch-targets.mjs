@@ -1318,8 +1318,24 @@ assertNoDanglingInterpolation("CARET_LINE", CARET_LINE({ row: "" }));
  * anything. The page-level overflow claim cannot see it: the overflow stayed inside
  * the card. This reads what that claim needs to know instead: the card's content box,
  * each of its two children's boxes, the middle's own scroll geometry, and the 文件
- * trigger's box (the control at the right end whose position the ticket says must not
- * move).
+ * trigger's box.
+ *
+ * #255 made the card hug its content, so the trigger's box is read against the row's
+ * right content edge rather than against a fixed position: the card's box itself
+ * grows until the column caps it, and the property the review fixed is that the
+ * middle clips instead of pushing the end region out. The trigger is the last
+ * control, so its right edge is the row's right content edge in every state unless
+ * the middle has pushed it out.
+ *
+ * The comparison against the resting box keeps the three axes that do not move with
+ * the row — width, height and top — and drops only `left`, the one axis the
+ * content-width row moves. The edge clause alone would pass a `文件` squeezed to zero
+ * width at that edge, so #255's review restores them. The resting state does not ask
+ * for the edge at all: the end group carries no right padding and 文件 is its last
+ * control, so the two coincide by construction, and the clause could only go red once
+ * something were added after it — a reading that cannot fail, removed rather than
+ * kept (#255's review). What can fail at rest is the middle overflowing, and that is
+ * read directly.
  *
  * The children's boxes are read as `getBoundingClientRect` gives them, which is the
  * layout box rather than the painted one: a child that overflows its *region* is
@@ -1361,6 +1377,7 @@ const ROW_FIT = (page) => `(() => {
     trigger: triggerRect === null ? null : {
       height: triggerRect.height,
       left: triggerRect.left,
+      right: triggerRect.right,
       top: triggerRect.top,
       width: triggerRect.width,
     },
@@ -1368,6 +1385,59 @@ const ROW_FIT = (page) => `(() => {
 })()`;
 
 assertNoDanglingInterpolation("ROW_FIT", ROW_FIT({ files: { trigger: "" }, row: "" }));
+
+/**
+ * The row's own box against the canvas's centre line and the column's content box
+ * (#255).
+ *
+ * The row used to be the content column's width, and with four controls that left
+ * an empty middle: roughly 600px of nothing between 插入图片 and the save status at
+ * 1024. Since #255 the card hugs its content and is centred over the canvas, capped
+ * at the column's width — so the two facts this reading takes are where the row's
+ * centre sits against the canvas's, and whether the row is wider than the column's
+ * content box. The canvas is the surface the row acts on, which is why the centre
+ * line is the canvas's rather than the column's: the two coincide while the canvas
+ * is centred in the column, and reading the canvas is what makes the predicate
+ * about the document rather than about the page frame.
+ *
+ * The column is the shell's `[data-slot="tool-page"]`, whose content box is its
+ * border box minus its own `px-4`; reading the insets rather than assuming 16px is
+ * the same arithmetic `reading-measure` uses, so a change to the shell's padding
+ * moves this reading rather than silently redefining it.
+ *
+ * No backticks in here: the expression is itself a template literal (#108).
+ */
+const ROW_BOX = (page) => `(() => {
+  const row = document.querySelector(${JSON.stringify(page.row)});
+  if (row === null) return JSON.stringify({ missing: "the row" });
+  const canvas = document.querySelector(${JSON.stringify(page.reading.card)});
+  if (canvas === null) return JSON.stringify({ missing: "the canvas" });
+  const column = document.querySelector(${JSON.stringify(page.reading.column)});
+  if (column === null) return JSON.stringify({ missing: "the content column" });
+  const round = (value) => Math.round(value * 100) / 100;
+  const box = (rect) => ({
+    bottom: round(rect.bottom),
+    left: round(rect.left),
+    right: round(rect.right),
+    top: round(rect.top),
+    width: round(rect.width),
+  });
+  const style = getComputedStyle(column);
+  const columnBox = column.getBoundingClientRect();
+  const insetLeft = parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
+  const insetRight = parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth);
+  return JSON.stringify({
+    canvas: box(canvas.getBoundingClientRect()),
+    column: {
+      contentLeft: round(columnBox.left + insetLeft),
+      contentRight: round(columnBox.right - insetRight),
+      contentWidth: round(columnBox.width - insetLeft - insetRight),
+    },
+    row: box(row.getBoundingClientRect()),
+  });
+})()`;
+
+assertNoDanglingInterpolation("ROW_BOX", ROW_BOX({ reading: { card: "", column: "" }, row: "" }));
 
 /**
  * The canvas's reading measure, the card that carries it, and the site column it
@@ -2564,7 +2634,10 @@ async function leaveTableState(client, table, reached) {
  * sentence and 重试 (+134px at the right end). The region scrolls again, so what this
  * reads is that the overflow stays inside the card: both of the row's regions are
  * drawn inside its content box, the middle clips what it cannot fit, and 文件 keeps
- * the box it has at rest.
+ * the box it has at rest on the axes that do not move with the row. Since #255 the
+ * card's own box grows with its content until the column caps it, so the trigger's
+ * left edge travels with the row; width, height and top are compared back to the
+ * resting reading, and its right edge to the row's own right content edge.
  *
  * Both states are reached the way a visitor reaches them. The first is the slash
  * menu's 表格 row — `reachTableState`, the same hook the 表格 reading uses, so there
@@ -2766,14 +2839,75 @@ function rowRegions(state) {
 }
 
 /**
+ * The end region's place: 文件 is the last control, so its box has to stay inside
+ * the row's content box and its right edge on the row's right content edge unless
+ * the middle has pushed it out (#255).
+ *
+ * Only the two wider states call this. At rest the edge is structural — the end
+ * group has no right padding and 文件 is its last control — so a flushness clause
+ * there can only go red once something is added after it; `judgeRowFit` reads what
+ * can fail at rest directly instead (#255's review).
+ */
+function rowEndProblem(state, label) {
+  if (state.trigger === null) return `${label}: 文件 could not be read`;
+  if (
+    state.trigger.left < state.content.left - 1 ||
+    state.trigger.right > state.content.right + 1
+  ) {
+    return `${label}: 文件 is drawn outside the row's content box (${Math.round(state.trigger.left)}..${Math.round(state.trigger.right)} in ${Math.round(state.content.left)}..${Math.round(state.content.right)})`;
+  }
+  if (Math.abs(state.trigger.right - state.content.right) > 1) {
+    return `${label}: 文件's right edge is ${Math.round(state.content.right - state.trigger.right)}px from the row's right content edge`;
+  }
+
+  return null;
+}
+
+/**
+ * The axes of 文件 that must not change with the row's width (#255's review).
+ *
+ * `left` is deliberately absent: the card hugs its content, so the row's right end
+ * grows with it and the trigger's left edge travels too. Width, height and top are
+ * the axes a squeezed or displaced trigger loses, and the edge clause in
+ * `rowEndProblem` cannot see them — a `文件` squeezed to zero width still has its
+ * right edge on the row's right content edge. Comparing the three back to the
+ * resting reading is what makes that case red.
+ */
+function triggerDeformationProblem(read, resting, label) {
+  if (read.trigger === null) return null; // `rowEndProblem` already names it.
+  if (resting.trigger === null) return `${label}: the resting row has no 文件 to compare against`;
+
+  const moved = ["width", "height", "top"]
+    .filter((axis) => Math.abs(read.trigger[axis] - resting.trigger[axis]) > 1)
+    .map(
+      (axis) => `${axis} ${Math.round(resting.trigger[axis])} → ${Math.round(read.trigger[axis])}`,
+    );
+
+  return moved.length === 0
+    ? null
+    : `${label}: 文件 changed its ${moved.join(", ")} from the resting state`;
+}
+
+/**
  * The row's two wider states against its own box (#253's review of #251).
  *
  * The reading is three states of the same four numbers: the row's content box, its
  * two children's boxes, and 文件's box. The predicate is the one the review named —
- * no child of the row is drawn outside its content box, and the file trigger does not
- * move — plus the premise it rests on: the resting row does not scroll (that is what
- * the middle region was retired on) and the row's height does not change in either
- * rare state (that is what the pre-hydration placeholder is promised).
+ * no child of the row is drawn outside its content box, and the end region stays at
+ * the row's right content edge — plus the premise it rests on: the resting row does
+ * not scroll (that is what the middle region was retired on) and the row's height
+ * does not change in either rare state (that is what the pre-hydration placeholder
+ * is promised).
+ *
+ * "文件 does not move" was the #253 review's phrasing, and it was a property of a
+ * row that was the column's width: the end region was pinned to a fixed right edge,
+ * so a middle that grew could only push it out. #255 makes the card hug its content,
+ * so the card's box itself grows until the column caps it and 文件's left edge moves
+ * with it; what survives is the rest of the box — width, height and top compared back
+ * to the resting reading — with the right edge on the row's own right content edge,
+ * never pushed past it. The middle's clipping is what keeps the two from overlapping.
+ * The resting state asks only what can fail there: the middle not scrolling and both
+ * regions inside the content box; the edge is structural at rest and is not re-read.
  *
  * A middle region that overflows is not a failure by itself — that is the state the
  * region exists for — but it has to clip what it cannot fit, or the overflow is
@@ -2846,18 +2980,11 @@ function judgeRowFit(fit) {
       );
     }
 
-    if (resting.trigger === null || read.trigger === null) {
-      problems.push(`${state.label}: 文件 could not be read`);
-    } else if (
-      Math.abs(read.trigger.left - resting.trigger.left) > 1 ||
-      Math.abs(read.trigger.top - resting.trigger.top) > 1 ||
-      Math.abs(read.trigger.width - resting.trigger.width) > 1 ||
-      Math.abs(read.trigger.height - resting.trigger.height) > 1
-    ) {
-      problems.push(
-        `${state.label}: 文件 moved from ${Math.round(resting.trigger.left)},${Math.round(resting.trigger.top)} to ${Math.round(read.trigger.left)},${Math.round(read.trigger.top)}`,
-      );
-    }
+    const end = rowEndProblem(read, state.label);
+    if (end !== null) problems.push(end);
+
+    const deformed = triggerDeformationProblem(read, resting, state.label);
+    if (deformed !== null) problems.push(deformed);
 
     const readRegions = rowRegions(read);
     summaries.push(
@@ -2873,7 +3000,55 @@ function judgeRowFit(fit) {
 
   return {
     ok,
-    line: `  ${ok ? "PASS" : "FAIL"}  the row's children stay inside its content box and 文件 does not move in its two wider states — ${summaries.join("; ")}${ok ? "" : ` — ${problems.join("; ")}`}`,
+    line: `  ${ok ? "PASS" : "FAIL"}  the row's children stay inside its content box, and 文件 keeps its width, height and top and stays at the row's right edge in its two wider states — ${summaries.join("; ")}${ok ? "" : ` — ${problems.join("; ")}`}`,
+  };
+}
+
+/**
+ * The row's own box, centred over the canvas and no wider than the column (#255).
+ *
+ * Two clauses, because a row can fail the ticket in two different ways: a row that
+ * is not centred has stopped belonging to the document under it, and a row wider
+ * than the column has escaped the frame that holds it. The tolerance is the ±1px
+ * every reading on this page uses: the boxes are fractional and a hairline can move
+ * an integer.
+ *
+ * A full-width row is not a failure by itself — the capped states are the row doing
+ * the right thing at a phone width — so this predicate does not assert a narrow
+ * row; what it asserts is the pair the spec names, and the falsification forces the
+ * row to the viewport's width, which is wider than the column and therefore off the
+ * canvas's centre line as well.
+ */
+function judgeRowBox(box) {
+  if (box === undefined || box.missing !== undefined) {
+    return {
+      ok: false,
+      line: `  FAIL  the row's box has no ${box?.missing ?? "row"} to read — the page never drew the row this reading is about`,
+    };
+  }
+
+  const rowCentre = (box.row.left + box.row.right) / 2;
+  const canvasCentre = (box.canvas.left + box.canvas.right) / 2;
+  const offCentre = Math.abs(rowCentre - canvasCentre);
+  const overflow = box.row.width - box.column.contentWidth;
+  const problems = [];
+
+  if (offCentre > 1) {
+    problems.push(
+      `the row's centre is ${Math.round(offCentre)}px off the canvas's (${Math.round(rowCentre)} against ${Math.round(canvasCentre)})`,
+    );
+  }
+  if (overflow > 1) {
+    problems.push(
+      `the row is ${Math.round(overflow)}px wider than the column's content box (${Math.round(box.row.width)}px in ${Math.round(box.column.contentWidth)}px)`,
+    );
+  }
+
+  const ok = problems.length === 0;
+
+  return {
+    ok,
+    line: `  ${ok ? "PASS" : "FAIL"}  the row is centred over the canvas and no wider than the column — row ${Math.round(box.row.left)}..${Math.round(box.row.right)} (${Math.round(box.row.width)}px), centre ${Math.round(rowCentre)} against the canvas's ${Math.round(canvasCentre)}, column content ${Math.round(box.column.contentLeft)}..${Math.round(box.column.contentRight)} (${Math.round(box.column.contentWidth)}px)${ok ? "" : ` — ${problems.join("; ")}`}`,
   };
 }
 
@@ -3791,7 +3966,7 @@ const CLAIMS = [
   {
     name: "pinned-toolbar-row",
     about:
-      "the row above the canvas keeps the viewport's top while the page scrolls, does not narrow the words' measure, keeps the caret's line below it, and holds its two wider states inside its own box",
+      "the row above the canvas keeps the viewport's top while the page scrolls, does not narrow the words' measure, keeps the caret's line below it, holds its two wider states inside its own box, and is centred over the canvas without outgrowing the column",
     falsification: { injection: true },
     per: "page",
     only: (ctx) => ctx.page.row !== undefined && ctx.page.reading !== undefined,
@@ -3810,6 +3985,12 @@ const CLAIMS = [
      * measured them because the overflow stayed inside the card, where the page-level
      * overflow claim cannot see it. `measureRowFit` reaches both states the way a
      * visitor does and reads the row's content box against its two children's.
+     *
+     * #255 adds a third reading to the same claim: the row's own box, centred over
+     * the canvas and no wider than the column's content box. It is taken at rest,
+     * before the caret's keystroke, because the resting box is what the ticket
+     * changed; the save status's minimum width makes the three resting sentences one
+     * width, so the reading does not depend on which of them is showing.
      */
     prepare: async (ctx) => {
       ctx.reset();
@@ -3818,6 +3999,8 @@ const CLAIMS = [
     read: async (ctx) => {
       const states = JSON.parse(await ctx.client.evaluate(PINNED_ROW(ctx.page)));
       if (states.missing !== undefined) return states;
+
+      const box = JSON.parse(await ctx.client.evaluate(ROW_BOX(ctx.page)));
 
       // The caret is on the long paragraph's first line, above the viewport. Typing
       // is the browser's own caret scroll: the field scrolls the line into view, and
@@ -3836,7 +4019,7 @@ const CLAIMS = [
       const fit = await measureRowFit(ctx.client, ctx.page);
       const cleanup = await clearRichTextDocument(ctx.client);
 
-      return { ...states, caret, cleanup, fit };
+      return { ...states, box, caret, cleanup, fit };
     },
     judge: (reading) => {
       if (reading.missing !== undefined) {
@@ -3887,6 +4070,7 @@ const CLAIMS = [
       ].filter((problem) => problem !== null);
 
       const ok = problems.length === 0;
+      const box = judgeRowBox(reading.box);
       const fit = judgeRowFit(reading.fit);
 
       return [
@@ -3896,6 +4080,7 @@ const CLAIMS = [
             ok ? "" : ` — ${problems.join("; ")}`
           }`,
         },
+        box,
         fit,
       ];
     },
@@ -4317,11 +4502,20 @@ const FALSIFY = [
   {
     case: { height: 900, width: 390 },
     claim: "pinned-toolbar-row",
-    note: "the row's fit in its wider states (#253's review of #251): the middle region is forced wider than the row's own content box, so it and the right end are drawn past the card's edge and 文件 moves. The pinning injection cannot prove this half — a static wrapper changes where the row is, not what is inside it — and at 390px the row's content box is narrower than the injected 400px, which is the width the two rare states overflow at",
+    note: "the row's fit in its wider states (#253's review of #251): the middle region is forced wider than the row's own content box, so it and the right end are drawn past the card's edge and 文件 leaves the row's right content edge. The pinning injection cannot prove this half — a static wrapper changes where the row is, not what is inside it — and at 390px the row's content box is narrower than the injected 400px, which is the width the two rare states overflow at",
     page: "rich-text-editor",
     property: "min-width",
     selector: '[data-slot="rich-text-toolbar"] > div:first-child',
     value: "400px",
+  },
+  {
+    case: { height: 900, width: 1024 },
+    claim: "pinned-toolbar-row",
+    note: "the row's own box (#255): it is forced to the viewport's full width, which is wider than the column's content box and so off the canvas's centre line too. `min-width` is what makes it stick, because the row's own `max-w-full` cap would clamp a plain `width: 100vw` back to the column; the other two lines of this claim stay green under it — the row still pins, still leaves the words' measure alone, and its (now wider) content box still holds both of its regions",
+    page: "rich-text-editor",
+    property: "min-width",
+    selector: '[data-slot="rich-text-toolbar"]',
+    value: "100vw",
   },
 ];
 
