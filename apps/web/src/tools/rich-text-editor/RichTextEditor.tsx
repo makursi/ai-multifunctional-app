@@ -180,11 +180,17 @@ function handleCanvasDragOver(event: DragEvent<HTMLDivElement>) {
  * over a cursor that is already typing. Restore is silent: there is no prompt, and a
  * missing or broken record is just the empty document.
  *
- * The toolbar's own placeholder is the height the toolbar will have, so the canvas
+ * The toolbar's own placeholder is the box the toolbar will have, so the canvas
  * does not jump when the editor arrives: the row is 44px of controls, 3px of the
  * middle region's padding above and below, 4px of the card's padding above and
- * below, and the card's two 1px hairlines — 60px, which is the placeholder's box and
- * nothing else.
+ * below, and the card's two 1px hairlines — 60px — and it hugs its content, so the
+ * placeholder is a centred box of the row's measured resting width, capped at the
+ * column's width like the row itself (#255). The width is a reading taken on the
+ * built page, not arithmetic on the 60px: the resting state's width is deterministic
+ * because the save status's minimum width covers 未保存, 保存中 and 已保存到本机
+ * alike, so the three resting sentences produce one width and only the failure
+ * state is wider. The number and how it was read are beside the height in
+ * `rules.md`.
  */
 export function RichTextEditor() {
   const draft = useDraft();
@@ -193,7 +199,10 @@ export function RichTextEditor() {
   if (initialDocument === null) {
     return (
       <div className="mx-auto mt-10 w-full max-w-[960px] sm:mt-12">
-        <div aria-hidden className="h-[60px] rounded-lg border border-border bg-background" />
+        <div
+          aria-hidden
+          className="mx-auto h-[60px] w-[324px] max-w-full rounded-lg border border-border bg-background"
+        />
         <div
           className="mx-auto mt-6 w-full max-w-[720px] rounded-lg border border-border bg-background p-5"
           data-slot="rich-text-canvas"
@@ -656,11 +665,13 @@ function EditorSurface({
 
   return (
     /*
-     * The toolbar is the content column's width and the canvas is the reading
-     * measure inside it: a line of Chinese text longer than roughly 40 characters
-     * is hard to follow back, and the measure is a site rule for prose
-     * (`apps/web/docs/design/layout.md`). The toolbar is page chrome above the
-     * measure, so it is allowed to be wider than the page the words sit on.
+     * The toolbar hugs its content and is centred over the canvas, capped at the
+     * column's width (#255); the canvas is the reading measure inside that column: a
+     * line of Chinese text longer than roughly 40 characters is hard to follow back,
+     * and the measure is a site rule for prose (`apps/web/docs/design/layout.md`).
+     * The row was the column's width while it carried sixteen controls at the 44px
+     * floor; with four it read as page frame rather than as the document's status
+     * bar, so its width is now its content's.
      *
      * The canvas's `data-slot` is the fingerprint's anchor for the region: the
      * blocks inside it are ProseMirror's own children, so the card is the thing a
@@ -669,13 +680,21 @@ function EditorSurface({
      *
      * The toolbar sits in `PinnedRow` (#252): the wrapper pins the card to the
      * viewport's top once the page has scrolled past it, paints the page's own
-     * background behind its corners, and keeps it under the floating layer. It adds
-     * no box, so the pre-hydration placeholder above is still the row's height and
+     * background behind its corners, and keeps it under the floating layer. The
+     * wrapper stays the column's width even though the card is narrower: it is the
+     * shield that hides the canvas scrolling under a pinned row, and at wide widths
+     * the canvas is wider than the card, so a wrapper that shrank with the card
+     * would let content show beside it — and the three floating surfaces clamp to
+     * the wrapper's bottom edge, which is the card's own bottom because the wrapper
+     * adds no box. The placeholder above is the card's measured width and height, so
      * the canvas does not move when the editor arrives.
      */
     <div className="mx-auto mt-10 w-full max-w-[960px] sm:mt-12">
       {editor === null ? (
-        <div aria-hidden className="h-[60px] rounded-lg border border-border bg-background" />
+        <div
+          aria-hidden
+          className="mx-auto h-[60px] w-[324px] max-w-full rounded-lg border border-border bg-background"
+        />
       ) : (
         <>
           <PinnedRow rowRef={pinnedRow}>

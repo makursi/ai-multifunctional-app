@@ -7,13 +7,19 @@ import { PINNED_ROW_Z_INDEX } from "../core/layers";
 /**
  * The pinned wrapper around the row above the canvas (#252).
  *
- * The row stays the card it is: this element has no padding, no margin and no box
- * of its own beyond its child, so the card's width, height and y are exactly what
- * they were and the pre-hydration placeholder still stands in the same place. What
- * the wrapper adds is the two things `position: sticky` cannot: an opaque paint in
- * the page's own background behind the card's rounded corners (otherwise the words
- * scrolling under it would show through), and a layer under the floating surfaces
- * (`core/layers.ts`) so a popover opened from the row still paints above it.
+ * The row stays the card it is: this element has no padding, no margin and no
+ * height of its own, so the card's height and y are exactly what they were and the
+ * pre-hydration placeholder still stands in the same place. Its width is the
+ * column's even though the card's is its content's (#255): this wrapper is the
+ * opaque shield that hides the canvas scrolling under a pinned row, and at wide
+ * widths the canvas is wider than the card, so a wrapper that shrank with the card
+ * would let content show beside it. The card is centred inside it, and because the
+ * wrapper adds no box its bottom edge is the card's own — which is what the three
+ * floating surfaces clamp below. What the wrapper adds is the two things
+ * `position: sticky` cannot: that opaque paint in the page's own background behind
+ * the card's rounded corners (otherwise the words scrolling under it would show
+ * through), and a layer under the floating surfaces (`core/layers.ts`) so a popover
+ * opened from the row still paints above it.
  *
  * It is `sticky; top: 0` rather than `fixed` for the measure's sake. A fixed row
  * leaves the flow, so the canvas would slide up under it and the page would have to
