@@ -47,8 +47,8 @@ is. The same handle is the
 drag activator: dragging it reorders the document, dims the block being moved, and
 draws a 2px ink line where it will land; the move is one transaction, so one 撤销
 puts the block back, and Escape during the drag changes nothing. The handle sits in
-the page's gutter where there is room for it and inside the canvas's own 52px inset
-below an 856px viewport, so it never covers a glyph; below that width the text
+the page's gutter where there is room for it and inside the canvas's own 100px inset
+below a 952px viewport, so it never covers a glyph; below that width the text
 measure narrows instead.
 
 This slice (#230) adds the sixth inline mark and block alignment. 高亮 is one mark
@@ -108,8 +108,9 @@ own row joins the menu on the node it belongs to: 下载图片 on an image, whic
 the node's own `data:` bytes through the same blob-and-anchor the two exports use, and
 清空表格内容 on a table, which empties every cell in one transaction and keeps the
 frame — it is not 删除表格. All of them act on the block the handle names, not on the
-caret's. 在上方插入 is a second 44×44 button directly above the handle in the same
-gutter rail: it opens the same 插入内容 menu `/` opens — the same component, the same
+caret's. 在上方插入 is a second 44×44 button directly to the left of the handle in the
+same rail, so the grip stays the control nearest the text: it opens the same 插入内容
+menu `/` opens — the same component, the same
 fifteen rows under the same 转换为 and 插入 headings, the same arrow keys and Enter —
 and a chosen construct lands above the
 named block. That menu is opened by the page rather than by the suggestion plugin, so
@@ -117,9 +118,10 @@ dismissing it writes nothing at all: no stray `/`, no empty paragraph. 图片 is
 row whose construct arrives in two steps — the row, then a file — so it writes
 nothing either: it hands the named block's position to the picker and the image is
 inserted there when the file arrives, which is why dismissing that picker changes
-nothing at all (#242). The placement function takes the rail's height as an input and
-clamps the pair inside the viewport; the 856px crossing and the canvas's 52px inset do
-not move, because the rail is vertical.
+nothing at all (#242). The placement function clamps the pair inside the viewport;
+the pair is one row, so a second control no longer spends vertical space — and it
+does spend horizontal space, which is exactly why the crossing moved to 952px and
+the canvas's inset to 100px.
 
 This slice (#237) gives a code block's language an entry in the interface. The
 document has carried `language` since the exports landed, and both readers and both
@@ -479,7 +481,7 @@ scroll. The fingerprint's baseline is a local file, not a repository one.
 7. **Handle a block.** The rail's second button, 在上方插入, and its 44×44 块手柄
    are always in the document and in the tab order. The handle is drawn beside the
    block holding the caret, moves to the block under the pointer, and the pair sits
-   in the page's gutter or in the canvas's 52px inset so that neither covers a glyph.
+   in the page's gutter or in the canvas's 100px inset so that neither covers a glyph.
    Pressing the handle at its coordinates opens the 块操作 menu: 上移 / 下移 / 删除,
    复制块 / 拷贝文字 / 清除格式, a hairline, 转换为 — a second menu holding the
    constructs a block can become (正文, 标题 1–6, the three lists, 引用, 代码块), from
@@ -820,11 +822,11 @@ value in force marked, the 4px drag threshold, the
 each block's
 midpoint (first, last, between, and an empty document), the move's index after the
 source is taken out (including the case where removing it shifts the target), the
-block under a pointer, the drop line's y, the two homes and their 856px crossing, and
-the placement at 390, 768, 856 and 1440px with the rail's height as its fourth input,
-the pair clamped together at either viewport edge, and the text measure it must not
-reach. The code block's language: the submitted field's one rule — a trimmed value,
-and the empty or non-string value clearing the attribute — the row's words
+block under a pointer, the drop line's y, the two homes and their 952px crossing, and
+the placement at 390, 768, 856 and 1440px, the pair clamped together at either
+viewport edge, and the text measure it must not reach. The code block's language:
+the submitted field's one rule — a trimmed value, and the empty or non-string value
+clearing the attribute — the row's words
 (代码语言：<当前> and 代码语言：无), the node attribute both writers read, and that
 both writers carry the trimmed value and write neither an info string nor a `class`
 once it is cleared. The

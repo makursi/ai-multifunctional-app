@@ -318,9 +318,9 @@ here re-runs it.
       block the 代码语言 row is announced with the language in force (代码语言：无
       or 代码语言：ts), and its form's label names the input and the submit is 应用.
 - [ ] The rail reads as one pair: at a wide window both buttons sit in the page
-      gutter beside the canvas, and at 390px they sit in the canvas's 52px inset with
+      gutter beside the canvas, and at 390px they sit in the canvas's 100px inset with
       the text measure narrowed rather than covered. A person checks the crossing at
-      a few widths around 856px, that neither button is ever drawn on a glyph and
+      a few widths around 952px, that neither button is ever drawn on a glyph and
       that the pair still reads as this block's controls on a one-line block, that
       the hovered block and the caret's block both get the rail, and that it is back
       at the caret's block once the pointer leaves the column.
