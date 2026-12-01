@@ -93,7 +93,13 @@ export function TableControl({ editor }: TableControlProps) {
          * two names for one region: the Tool's word and the button's.
          */
         aria-labelledby={undefined}
-        className="w-44"
+        /*
+         * 184px, not the primitive's own `p-1` breathing room added to a 176px list:
+         * the menu this replaced was a 176px list inside an 8px-padded card, so each
+         * row was 176px wide. The primitive pads 4px a side, so the content has to be
+         * 184 for the rows to keep the box a pointer already knows.
+         */
+        className="w-[184px]"
         onCloseAutoFocus={(event) => {
           if (!committed.current) return;
 

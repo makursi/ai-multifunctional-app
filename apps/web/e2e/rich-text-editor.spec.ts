@@ -845,6 +845,41 @@ test("inside a table 表格 opens the seven-row menu and each row and column act
 });
 
 /**
+ * The 表格 menu is a menu to assistive technology (#262).
+ *
+ * It already announced itself and already listed seven rows; what it could not do was
+ * be walked without a pointer. This case is the behaviour the primitive owns: a
+ * keyboard opens it, focus lands on the first row, the arrows walk, and Escape closes
+ * back to the trigger. The pointer path through the same rows is the case above.
+ */
+test("the 表格 menu takes focus on its first row, walks with the arrows and closes back to its trigger", async ({
+  page,
+}) => {
+  await open(page);
+  await insertDefaultTable(page);
+
+  const trigger = tableTrigger(page);
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+
+  const menu = tableMenu(page);
+  await expect(menu).toBeVisible();
+
+  const rows = menu.getByRole("menuitem");
+  await expect(rows).toHaveCount(7);
+  await expect(rows.nth(0)).toBeFocused();
+
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.nth(1)).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(rows.nth(0)).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
+/**
  * The slash menu's half of the table insert: it has no second step, so 表格 applies
  * the documented 3 × 3 (`TABLE_DEFAULT_SIZE`) rather than opening a picker. Since
  * #250 this row is the only entrance that inserts a table, and the control outside
@@ -1820,6 +1855,39 @@ test("each width preset writes the image's own style and the stored width", asyn
 
   await page.reload();
   expect(await imagesInCanvas(page).first().getAttribute("style")).toContain("width: 75%");
+});
+
+/**
+ * The width presets are one group, and the group answers the keyboard (#263).
+ *
+ * A radio group's arrows change the choice rather than only moving the focus, and the
+ * change does not take the focus with it: two presses in a row have to land, which is
+ * what a single press could not prove. Pressing the chosen one asks the group to clear
+ * its value, which is not a width a picture can have, so the picture keeps it.
+ */
+test("the width group changes the choice with the arrow keys and keeps it on a second press", async ({
+  page,
+}) => {
+  await open(page);
+  await bodyParagraph(page).click();
+  await insertImageFromToolbar(page, pngFile("宽度键盘.png"));
+  await selectImage(page);
+
+  const image = imagesInCanvas(page).first();
+  await expect(widthPreset(page, 100)).toHaveAttribute("aria-checked", "true");
+
+  await widthPreset(page, 100).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(widthPreset(page, 75)).toHaveAttribute("aria-checked", "true");
+  expect(await image.getAttribute("style")).toContain("width: 75%");
+
+  await page.keyboard.press("ArrowLeft");
+  await expect(widthPreset(page, 50)).toHaveAttribute("aria-checked", "true");
+  expect(await image.getAttribute("style")).toContain("width: 50%");
+
+  await page.keyboard.press("Enter");
+  await expect(widthPreset(page, 50)).toHaveAttribute("aria-checked", "true");
+  expect(await image.getAttribute("style")).toContain("width: 50%");
 });
 
 test("替代文本 sets the alt, and a reload keeps it", async ({ page }) => {

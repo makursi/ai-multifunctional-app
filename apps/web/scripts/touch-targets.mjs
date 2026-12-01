@@ -479,6 +479,11 @@ const PAGES = [
       // `.touch-target` marker on each row is what is measured. The label is what
       // the page declares, so a renamed row is a name this hook cannot find rather
       // than a row that quietly goes unmeasured.
+      //
+      // `menu` is this menu's own element, not "any menu": three other `role="menu"`
+      // surfaces live on the page, and a close detector that accepted any of them
+      // would report the file menu as closed while it was still up.
+      menu: '[role="menu"][aria-label="文件"]',
       rows: ["导入", "导出 Markdown", "导出 HTML", "清空"],
       trigger: '[aria-label="文件"]',
     },
@@ -659,11 +664,12 @@ ${WALK}
  *
  * The menu is found through the page's own wiring rather than through a class or a
  * guessed id: the trigger says whether it is open (`aria-expanded`) and names the
- * content it controls (`aria-controls`). A row is selected by name, because a
- * popover button is a plain button — it carries no `role="menuitem"` to select by —
- * and the names live in the page declaration, where every other required name is.
+ * content it controls (`aria-controls`). A row is still selected by name rather than
+ * by its role: since #261 the rows are the registry menu's `role="menuitem"`, and the
+ * name is what the page declares — the same name the gate presses and the Tool's rule
+ * file records.
  *
- * The whole-pixel landing `MEASURE` does cannot happen on a row: a popover is fixed
+ * The whole-pixel landing `MEASURE` does cannot happen on a row: the menu is fixed
  * to the viewport, so scrolling the page under it moves everything except the rows.
  * It happens on the trigger instead, before the menu exists (`measureFileMenu`), and
  * then the rows are laid out from whole pixels like every other control this
@@ -2164,12 +2170,13 @@ async function measureFileMenu(client, files) {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 
-  // The menu's own element leaving the DOM is the close, and the second press is
-  // what closes it. A press that opened nothing leaves nothing to close, so the
-  // press is only made when a menu really is up — which also puts back a menu this
-  // reading could not name but the page did open. The element is the menu's role,
-  // not a popover's slot: what is up now is the registry menu (#261).
-  const open = `document.querySelector('[role="menu"]') !== null`;
+  // The menu's own element leaving the DOM is the close, and the second press is what
+  // closes it. A press that opened nothing leaves nothing to close, so the press is
+  // only made when a menu really is up — which also puts back a menu this reading
+  // could not name but the page did open. The element is this menu's, not any menu's:
+  // the page has three others, and a detector that accepted them would call the file
+  // menu closed while it was still drawn.
+  const open = `document.querySelector(${JSON.stringify(files.menu)}) !== null`;
   if ((await client.evaluate(open)) === true) {
     const again = await centreOf(client, files.trigger);
     if (again !== null) await pressPoint(client, again);
@@ -2348,7 +2355,7 @@ async function clearRichTextDocument(client) {
     const cleared = await client.evaluate(`(() => {
       const title = document.querySelector('[data-slot="rich-text-canvas"] h1');
       const editable = document.querySelector('[contenteditable="true"]');
-      const menu = document.querySelector('[role="menu"]');
+      const menu = document.querySelector('[role="menu"][aria-label="文件"]');
       return (
         title !== null &&
         (title.textContent || '').trim() === '' &&

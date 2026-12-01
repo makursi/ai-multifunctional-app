@@ -157,8 +157,10 @@ export function ImagePanel({ editor, onReplaceImage, pinnedRow }: ImagePanelProp
     setAltOpen(false);
   };
 
-  const setWidth = (width: number) => {
-    editor.chain().focus().setNodeSelection(image.pos).updateAttributes("image", { width }).run();
+  const setWidth = (width: number, focusEditor = true) => {
+    const chain = editor.chain();
+    if (focusEditor) chain.focus();
+    chain.setNodeSelection(image.pos).updateAttributes("image", { width }).run();
   };
 
   /*
@@ -288,15 +290,31 @@ export function ImagePanel({ editor, onReplaceImage, pinnedRow }: ImagePanelProp
                 : 0;
           if (step === 0) return;
 
+          /*
+           * A width carried in by a draft or an import need not be one of the four
+           * presets — the node's own clamp allows 1 to 100 — so `indexOf` can answer
+           * -1. That is not a reason for the keys to go dead: from an unlisted width
+           * the walk starts at the edge it is heading towards (the first preset going
+           * up, the last going down), which is also where a radio group with no checked
+           * item would put the focus.
+           */
           const index = IMAGE_WIDTH_PRESETS.indexOf(image.width);
-          if (index === -1) return;
-
-          event.preventDefault();
+          const from = index === -1 ? (step > 0 ? -1 : 0) : index;
           const next =
             IMAGE_WIDTH_PRESETS[
-              (index + step + IMAGE_WIDTH_PRESETS.length) % IMAGE_WIDTH_PRESETS.length
+              (((from + step) % IMAGE_WIDTH_PRESETS.length) + IMAGE_WIDTH_PRESETS.length) %
+                IMAGE_WIDTH_PRESETS.length
             ];
-          if (next !== undefined && next !== image.width) setWidth(next);
+          if (next === undefined) return;
+
+          /*
+           * The change does not take the focus: a radio group whose arrow press sends
+           * the caret into the canvas can be walked exactly once. The editor is still
+           * the one that applies the width — the node's selection lives in its state,
+           * not in the DOM focus.
+           */
+          event.preventDefault();
+          if (next !== image.width) setWidth(next, false);
         }}
         onValueChange={(value) => {
           const choice = IMAGE_WIDTH_PRESETS.find((width) => String(width) === value);

@@ -196,7 +196,19 @@ export function FileMenu({ editor, onClear, onImageRefusal }: FileMenuProps) {
             <span aria-hidden className="icon icon-[ph--folder-simple-bold]" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" aria-label="文件" className="w-48">
+        <DropdownMenuContent
+          align="end"
+          aria-label="文件"
+          /*
+           * The menu keeps the Tool's own name rather than the trigger's, the rule the
+           * 表格 menu follows too. The registry names a menu from the element that
+           * opened it (`aria-labelledby` on the trigger), and an `aria-label` beside
+           * that is silently ignored — here the two happen to say the same word, but a
+           * name that only agrees by coincidence is one rename away from disagreeing.
+           */
+          aria-labelledby={undefined}
+          className="w-48"
+        >
           {/*
            * One 导入 action for both formats. The picker is the hidden input
            * below, because an `input[type=file]` is a replaced element that
