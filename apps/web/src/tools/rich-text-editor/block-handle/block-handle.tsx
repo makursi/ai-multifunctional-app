@@ -30,7 +30,6 @@ import {
   BLOCK_MENU_LABEL,
   BLOCK_OPERATIONS,
   BLOCK_RAIL_GAP,
-  BLOCK_RAIL_HEIGHT,
   BLOCK_RAIL_WIDTH,
   blockAlignRows,
   blockAtPointer,
@@ -427,7 +426,6 @@ export function BlockHandle({
         { bottom: block.bottom, top: block.top },
         { left: box.left },
         { height: window.innerHeight, width: window.innerWidth },
-        BLOCK_RAIL_HEIGHT,
         pinnedRowBand(pinnedRow.current),
       );
 

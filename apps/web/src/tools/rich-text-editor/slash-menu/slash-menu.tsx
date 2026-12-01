@@ -180,7 +180,7 @@ export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(function Sl
       // difference plus what the scroller has already travelled, less its border.
       rowTop: rowBox.top - scrollerBox.top - scroller.clientTop + scroller.scrollTop,
       scrollTop: scroller.scrollTop,
-      viewport: scroller.clientHeight,
+      visibleHeight: scroller.clientHeight,
     });
 
     if (scrollTop !== scroller.scrollTop) scroller.scrollTop = scrollTop;

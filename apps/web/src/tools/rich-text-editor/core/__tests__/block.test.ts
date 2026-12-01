@@ -240,9 +240,7 @@ describe("placeBlockHandle", () => {
 
   it("lands in the home the gutter width decides, with the pair inside it", () => {
     for (const entry of VIEWPORTS) {
-      expect(
-        placeBlockHandle(BLOCK, { left: entry.canvasLeft }, entry.viewport, BLOCK_RAIL_HEIGHT, 0),
-      ).toEqual({
+      expect(placeBlockHandle(BLOCK, { left: entry.canvasLeft }, entry.viewport, 0)).toEqual({
         home: entry.home,
         left: entry.left,
         top: 120,
@@ -258,13 +256,7 @@ describe("placeBlockHandle", () => {
     const textLefts = [116, 124, 168, 172, 380];
 
     VIEWPORTS.forEach((entry, index) => {
-      const placement = placeBlockHandle(
-        BLOCK,
-        { left: entry.canvasLeft },
-        entry.viewport,
-        BLOCK_RAIL_HEIGHT,
-        0,
-      );
+      const placement = placeBlockHandle(BLOCK, { left: entry.canvasLeft }, entry.viewport, 0);
       const textLeft = textLefts[index];
       if (textLeft === undefined) throw new Error(`no text left for case ${index}`);
 
@@ -282,7 +274,7 @@ describe("placeBlockHandle", () => {
     // A block taller than the pair, so the vertical rule under test is the clamp
     // rather than the centring branch below.
     const place = (top: number) =>
-      placeBlockHandle({ bottom: top + 120, top }, canvas, viewport, BLOCK_RAIL_HEIGHT, 0);
+      placeBlockHandle({ bottom: top + 120, top }, canvas, viewport, 0);
 
     // A block at the very top: the pair moves down together rather than leaving a
     // control off screen.
@@ -308,15 +300,15 @@ describe("placeBlockHandle", () => {
     const canvas = { left: 152 };
 
     expect(
-      placeBlockHandle(ONE_LINE, canvas, viewport, BLOCK_RAIL_HEIGHT, 0).top,
+      placeBlockHandle(ONE_LINE, canvas, viewport, 0).top,
       "a 28px block puts the pair at 360 − (44 − 28) / 2",
     ).toBe(352);
     expect(
-      placeBlockHandle({ bottom: 460, top: 360 }, canvas, viewport, BLOCK_RAIL_HEIGHT, 0).top,
+      placeBlockHandle({ bottom: 460, top: 360 }, canvas, viewport, 0).top,
       "a block exactly as tall as the pair shares its top edge",
     ).toBe(360);
     expect(
-      placeBlockHandle({ bottom: 500, top: 360 }, canvas, viewport, BLOCK_RAIL_HEIGHT, 0).top,
+      placeBlockHandle({ bottom: 500, top: 360 }, canvas, viewport, 0).top,
       "a block taller than the pair shares its top edge",
     ).toBe(360);
   });
@@ -326,7 +318,7 @@ describe("placeBlockHandle", () => {
     const canvas = { left: 152 };
     const band = 60;
     const place = (top: number) =>
-      placeBlockHandle({ bottom: top + 120, top }, canvas, viewport, BLOCK_RAIL_HEIGHT, band);
+      placeBlockHandle({ bottom: top + 120, top }, canvas, viewport, band);
 
     // A block at the very top is above the band, so the whole pair moves down until
     // it starts at the row's bottom edge.

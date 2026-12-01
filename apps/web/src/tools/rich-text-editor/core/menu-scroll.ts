@@ -17,7 +17,7 @@
  */
 export interface MenuScroll {
   /** The scroller's visible height (`clientHeight`). */
-  readonly viewport: number;
+  readonly visibleHeight: number;
   /** The scroller's full content height (`scrollHeight`). */
   readonly content: number;
   /** The scroller's current `scrollTop`. */
@@ -31,24 +31,37 @@ export interface MenuScroll {
 /**
  * The `scrollTop` that reveals the row, on a whole pixel.
  *
- * A row already inside the scroller answers the offset it is at, so a keypress that
- * stays in view moves nothing. A row above the fold is put against the top edge and
- * one below it against the bottom edge; both are clamped to what the scroller can
- * actually travel, and the answer is rounded because the walk that reads a row's hit
- * area samples whole pixels.
+ * A row already inside the scroller answers the whole pixel nearest the offset it
+ * is at, so a keypress that stays in view moves nothing — or at most half a pixel,
+ * when the platform left the scroller on a fraction. A row above the fold is put
+ * against the top edge and one below it against the bottom edge; both are clamped
+ * to what the scroller can actually travel, and the answer is rounded because the
+ * walk that reads a row's hit area samples whole pixels.
  */
 export function revealScrollTop({
   content,
   rowHeight,
   rowTop,
   scrollTop,
-  viewport,
+  visibleHeight,
 }: MenuScroll): number {
-  const maxScroll = Math.max(0, content - viewport);
+  const maxScroll = Math.max(0, content - visibleHeight);
 
-  if (rowTop >= scrollTop && rowTop + rowHeight <= scrollTop + viewport) return scrollTop;
+  if (rowTop >= scrollTop && rowTop + rowHeight <= scrollTop + visibleHeight) {
+    /*
+     * The row costs no movement, but the scroller can sit on a fraction the platform
+     * left there (a zoomed page, a scroll the browser made itself), and the answer
+     * is a whole pixel. The rounding stays inside the row's own visible band rather
+     * than being free to cut the edge it was just found clear of: 12.4 answers 12,
+     * and a row whose top is 12.9 answers 12 rather than 13.
+     */
+    const lowest = Math.max(Math.ceil(rowTop + rowHeight - visibleHeight), 0);
+    const highest = Math.min(Math.floor(rowTop), Math.floor(maxScroll));
 
-  const target = rowTop < scrollTop ? rowTop : rowTop + rowHeight - viewport;
+    return Math.min(Math.max(Math.round(scrollTop), lowest), highest);
+  }
+
+  const target = rowTop < scrollTop ? rowTop : rowTop + rowHeight - visibleHeight;
 
   return Math.round(Math.min(Math.max(target, 0), maxScroll));
 }

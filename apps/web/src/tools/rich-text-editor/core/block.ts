@@ -550,16 +550,16 @@ export function blockHandleHome(viewport: Viewport): BlockHandleHome {
  *
  * Vertically the pair copies the reference: a block shorter than the rail is
  * centred on, a block as tall or taller keeps its top edge. The hinge is
- * `railHeight` — it is both how tall the rail is and what "shorter than the pair"
- * is measured against — so a one-line block of about 28px puts the pair 8px above
- * its top and 8px below its bottom rather than hanging over the line below. The
- * recorded sentence "the handle's top edge aligns with the block's top edge" is
+ * `BLOCK_RAIL_HEIGHT` — it is both how tall the rail is and what "shorter than the
+ * pair" is measured against — so a one-line block of about 28px puts the pair 8px
+ * above its top and 8px below its bottom rather than hanging over the line below.
+ * The recorded sentence "the handle's top edge aligns with the block's top edge" is
  * amended by this, not deleted: it is still true of every block taller than 44px.
  *
- * The pair is clamped *as a pair*: `railHeight` is how tall it is, so a block near
- * the top of the viewport moves both down together rather than leaving a control off
- * screen, and a block near the bottom moves both up. Without this the clamp would
- * cut off one control of the pair.
+ * The pair is clamped *as a pair*: `BLOCK_RAIL_HEIGHT` is how tall it is, so a
+ * block near the top of the viewport moves both down together rather than leaving a
+ * control off screen, and a block near the bottom moves both up. Without this the
+ * clamp would cut off one control of the pair.
  *
  * `band` is the usable top of the viewport (#252): the pinned command row's bottom
  * edge, which the component measures and hands in. The pair is clamped below it as
@@ -571,22 +571,22 @@ export function blockHandleHome(viewport: Viewport): BlockHandleHome {
  * top is never above it.) Both controls stay a pair — both below the band and both
  * inside the viewport.
  *
- * `railHeight` is an input rather than a constant read here so the caller owns the
- * measurement; `BLOCK_RAIL_HEIGHT` is the number the component and the tests pass,
- * derived from the same two controls the CSS draws.
+ * The height is derived from `BLOCK_RAIL_HEIGHT` rather than taken as an input: the
+ * two controls sit on one line, so the rail is exactly one 44px control tall — the
+ * same control size the rail's width is derived from — and no caller has a
+ * measurement to own.
  */
 export function placeBlockHandle(
   block: BlockBand,
   canvas: CanvasBox,
   viewport: Viewport,
-  railHeight: number,
   band: number,
 ): BlockHandlePlacement {
   const home = blockHandleHome(viewport);
   const left = home === "gutter" ? canvas.left - BLOCK_RAIL_WIDTH - CLEARANCE : canvas.left;
   const topLimit = Math.max(EDGE, band);
-  const centring = Math.max(0, (railHeight - (block.bottom - block.top)) / 2);
-  const top = clamp(block.top - centring, topLimit, viewport.height - railHeight - EDGE);
+  const centring = Math.max(0, (BLOCK_RAIL_HEIGHT - (block.bottom - block.top)) / 2);
+  const top = clamp(block.top - centring, topLimit, viewport.height - BLOCK_RAIL_HEIGHT - EDGE);
 
   return { home, left, top };
 }

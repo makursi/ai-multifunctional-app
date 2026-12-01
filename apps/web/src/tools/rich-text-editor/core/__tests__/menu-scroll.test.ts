@@ -14,7 +14,7 @@ import { revealScrollTop } from "@/tools/rich-text-editor/core/menu-scroll";
  */
 describe("the menu's reveal scroll", () => {
   /** The slash menu at 375×667: fifteen 44px rows in a 352px cap. */
-  const menu = { content: 726, scrollTop: 0, viewport: 352 };
+  const menu = { content: 726, scrollTop: 0, visibleHeight: 352 };
 
   it("moves nothing when the row is already inside the scroller", () => {
     expect(revealScrollTop({ ...menu, rowHeight: 44, rowTop: 0 })).toBe(0);
@@ -39,6 +39,14 @@ describe("the menu's reveal scroll", () => {
     expect(revealScrollTop({ ...menu, rowHeight: 44, rowTop: 352.5 })).toBe(45);
   });
 
+  it("leaves a fractional scroller on a whole pixel, with the row still in view", () => {
+    // A platform scroll can rest on a fraction (#91); the answer is a whole pixel,
+    // rounded inward so the adjustment does not cut the row it found visible.
+    expect(revealScrollTop({ ...menu, rowHeight: 44, rowTop: 88.5, scrollTop: 12.4 })).toBe(12);
+    // The row's top is just inside the fold: rounding up to 13 would put it above.
+    expect(revealScrollTop({ ...menu, rowHeight: 44, rowTop: 12.9, scrollTop: 12.6 })).toBe(12);
+  });
+
   it("brings the last row fully into view and stops at the content", () => {
     // 表格 is the fifteenth row: its bottom is the scroller's own content bottom,
     // so the answer is the greatest offset the scroller can travel.
@@ -46,7 +54,7 @@ describe("the menu's reveal scroll", () => {
   });
 
   it("leaves a scroller with nothing to scroll alone", () => {
-    const oneRow = { content: 352, scrollTop: 0, viewport: 352 };
+    const oneRow = { content: 352, scrollTop: 0, visibleHeight: 352 };
     expect(revealScrollTop({ ...oneRow, rowHeight: 44, rowTop: 88 })).toBe(0);
   });
 });
