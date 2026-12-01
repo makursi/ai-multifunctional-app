@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Separator } from "@/components/ui/separator";
 
 import { blockAlignment, type TextAlignment } from "../core/align";
 import {
@@ -900,13 +901,7 @@ export function BlockHandle({
                   >
                     {plan.map((row) => {
                       if (row.kind === "separator") {
-                        return (
-                          <span
-                            aria-hidden
-                            className="my-1 h-px w-full shrink-0 bg-border"
-                            key="separator"
-                          />
-                        );
+                        return <Separator className="my-1" key="separator" />;
                       }
 
                       if (row.kind === "operation") {

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Separator } from "@/components/ui/separator";
 
 import { IMAGE_ACCEPT } from "../core/admission";
 import {
@@ -261,7 +262,7 @@ export function ImagePanel({ editor, onReplaceImage, pinnedRow }: ImagePanelProp
        * second row's gap: the two groups answer different questions, and the presets
        * read as one set only if something separates them from the three actions.
        */}
-      <span aria-hidden className="mx-0.5 h-6 w-px shrink-0 bg-border" />
+      <Separator className="mx-0.5 h-6" orientation="vertical" />
 
       {IMAGE_WIDTH_PRESETS.map((width) => (
         <Button
@@ -276,7 +277,7 @@ export function ImagePanel({ editor, onReplaceImage, pinnedRow }: ImagePanelProp
         </Button>
       ))}
 
-      <span aria-hidden className="mx-0.5 h-6 w-px shrink-0 bg-border" />
+      <Separator className="mx-0.5 h-6" orientation="vertical" />
 
       {/*
        * 删除 is the node's own deletion, not the draft's, and its own history group:

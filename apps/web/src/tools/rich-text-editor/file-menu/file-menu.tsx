@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Separator } from "@/components/ui/separator";
 
 import type { ImageRefusal } from "../core/admission";
 import {
@@ -201,7 +202,7 @@ export function FileMenu({ editor, onClear, onImageRefusal }: FileMenuProps) {
             <span aria-hidden className="icon icon-[ph--upload-simple-bold]" />
             导入
           </Button>
-          <span aria-hidden className="my-1 block h-px bg-border" />
+          <Separator className="my-1" />
           {EXPORTS.map((item) => (
             <Button
               className={MENU_ITEM_CLASS}
@@ -216,7 +217,7 @@ export function FileMenu({ editor, onClear, onImageRefusal }: FileMenuProps) {
               {item.label}
             </Button>
           ))}
-          <span aria-hidden className="my-1 block h-px bg-border" />
+          <Separator className="my-1" />
           <Button
             className={MENU_ITEM_CLASS}
             onClick={() => {
