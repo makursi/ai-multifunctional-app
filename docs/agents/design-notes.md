@@ -382,7 +382,7 @@ The tree settled over three rounds the same day. Its spec is #247, and it produc
 Three branches the slices produced:
 
 - **Alignment on a paragraph nested inside a list or a quote is unreachable by pointer.** The handle names the top-level block, which cannot carry `textAlign`, so the 对齐 submenu draws no row there — where the retired toolbar trigger, reading the caret's block, could align it. Two ways out: a "nearest alignable node inside the named block" rule, or a keyboard path for alignment (the extension's four bindings are deliberately off). Recorded in the Tool's rules as this move's cost.
-- **The slash menu is 726px tall.** Fifteen 44px rows and two headings do not fit a short viewport, so no phone shows the whole list at once; the Instrument scrolls each row into view to measure it. A max-height with its own scroll, or a shorter first group, is the answer if this becomes a real complaint.
+- **The slash menu is 726px tall.** Fifteen 44px rows and two headings do not fit a short viewport, so no phone shows the whole list at once; the Instrument scrolls each row into view to measure it. A max-height with its own scroll, or a shorter first group, is the answer if this becomes a real complaint. **Closed by #258**: the surface that places the menu caps it at `min(22rem, 100dvh - 7rem)` and the menu scrolls its own box, with the highlighted row kept in view; the `slash-menu-box` claim reads the box at the five widths.
 - **The two wide row states are reached by a swipe.** With 表格 present and with the failed-save sentence showing, the middle scrolls sideways at 360/375/390. No real-device swipe has been verified; it is a manual QA item, not a measured Claim.
 
 ## Rejected branches, and why

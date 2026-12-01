@@ -19,6 +19,34 @@ export interface SlashMenuOptions {
 }
 
 /**
+ * The cap the `/` path adds to the menu it places (#258).
+ *
+ * 22rem is 352px at this site's 16px root — about seven of the menu's 44px rows.
+ * The reference template's 384px holds exactly eight of ours, and the smaller
+ * number is taken because our rows are 37% taller. `100dvh - 7rem` is the viewport
+ * guard: 352px must not be taller than a 400px window.
+ *
+ * **It belongs to the path that places the menu, not to `SlashMenu`.** 在上方插入
+ * draws the same component in a popover whose height is Radix's
+ * `--radix-popper-available-height`, and it already scrolls; a cap inside the shared
+ * component would put a second scroller inside that one. So the class travels in a
+ * prop and the popover passes none.
+ *
+ * The bar is visible and thin, as the menu that hides 插入 is the complaint itself:
+ * at 224px wide a classic 15px bar takes 7% of the box. Its track is transparent
+ * and its thumb is `--site-dimmed` — the muted tone the site already uses for
+ * secondary chrome — rather than the hairline, because a bar in the border tone is
+ * the invisibility being fixed. No value is invented: both are the site's tokens.
+ *
+ * `scroll-py-1` is the padding an inner scroll wants for anything the browser
+ * scrolls itself (focus). Our own reveal is arithmetic, and it is whole-pixel
+ * (`core/menu-scroll.ts`): `scrollIntoView` would leave a fraction and walk the
+ * page.
+ */
+const MENU_SCROLL_CLASS =
+  "max-h-[min(22rem,calc(100dvh_-_7rem))] overflow-y-auto overscroll-contain scroll-py-1 [scrollbar-width:thin] [scrollbar-color:var(--site-dimmed)_transparent]";
+
+/**
  * The slash menu's wiring: `/` at the start of a paragraph opens the command table,
  * and what is typed after the slash filters it.
  *
@@ -81,7 +109,9 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
             onStart: (props) => {
               component = new ReactRenderer(SlashMenu, {
                 editor: props.editor,
-                props: { command: props.command, items: props.items },
+                // The cap is this path's: the popover 在上方插入 opens draws the
+                // same component and keeps its own Radix height (#258).
+                props: { className: MENU_SCROLL_CLASS, command: props.command, items: props.items },
               });
               // `mount` is the plugin's own positioning: it appends the element to
               // the body, turns the caret's rectangle into coordinates and keeps them
@@ -113,6 +143,7 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
 
 /** The subset of the plugin's props the menu is drawn from. */
 type SlashMenuPropsForRenderer = {
+  className?: string;
   command: (item: CommandSpec) => void;
   items: readonly CommandSpec[];
 };
