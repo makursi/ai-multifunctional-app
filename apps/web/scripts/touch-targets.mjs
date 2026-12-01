@@ -426,7 +426,7 @@ const PAGES = [
      * column, the canvas card and the editable area inside it, and `reading-measure`
      * reads all three boxes at every width so the report prints where the text
      * really sits (the card's own `p-5` inset and 1px hairline, plus the block-handle
-     * rail's 52px left inset below 856px, are part of the reading rather than noise).
+     * rail's 100px left inset below 952px, are part of the reading rather than noise).
      * It needs no state of its own: the card is on the page from the editor's first
      * paint.
      *
@@ -1507,8 +1507,8 @@ assertNoDanglingInterpolation("ROW_BOX", ROW_BOX({ reading: { card: "", column: 
  * The product document's number is 720px and the canvas is the card that carries
  * `max-w-[720px]`. What the words are set in is the card's *content* box, which is
  * narrower than that number by the card's own `p-5` inset and 1px hairline (42px:
- * 20 + 20 + 1 + 1), and by the block-handle rail's 52px left inset where the rail
- * lives inside the card instead of the page gutter (74px in the inset home: 52 +
+ * 20 + 20 + 1 + 1), and by the block-handle rail's 100px left inset where the rail
+ * lives inside the card instead of the page gutter (122px in the inset home: 100 +
  * 20 + 1 + 1). This reads the three boxes the comparison needs — the column's
  * content box, the card's border box and its content box, and the editable area —
  * and reads the insets rather than assuming them, so the printed line says where
@@ -2257,16 +2257,22 @@ async function measureFileMenu(client, files) {
  *
  * The rows exist only between typing `/` at the start of a body paragraph and
  * closing the menu, so this hook reaches that state the way a writer does and puts
- * it back afterwards. The caret is put at the paragraph's start by a real press at
- * its own coordinates, not by a DOM range: after the claims before this one the
- * editor's state still points into the body, and a range plus `selectionchange` is
- * not always adopted as the selection, so a typed trigger lands somewhere else and
- * no menu opens (measured on the page after the table hook). The trigger itself is a
- * real `Input.insertText`, which is the browser's own typing: the suggestion plugin's
- * match and ProseMirror's document see the same event a writer's slash produces. The
- * menu is waited for by its own name, and the reading is taken once the page has
- * settled (`SLASH_MENU` puts each row on screen and on whole pixels before walking
- * it).
+ * it back afterwards. The caret is walked into the paragraph's first line with the
+ * keyboard — the editor is focused, then Ctrl+Home and ArrowDown, the move a writer
+ * makes from the title into the body — because a press on a document that has just
+ * been cleared is the unreliable path this Instrument already recorded
+ * (`typeLongDocument`): `elementFromPoint` answers the paragraph while the editor
+ * does not take the caret, the file menu having been committed from the keyboard
+ * and the DOM selection staying where an earlier surface left it (measured twice in
+ * full `--falsify` runs). A DOM range plus `selectionchange` is not a way out
+ * either: after the claims before this one the editor's state still points into the
+ * body, and the range is not always adopted as the selection, so a typed trigger
+ * lands somewhere else and no menu opens (measured on the page after the table
+ * hook). The trigger itself is a real `Input.insertText`, which is the browser's own
+ * typing: the suggestion plugin's match and ProseMirror's document see the same
+ * event a writer's slash produces. The menu is waited for by its own name, and the
+ * reading is taken once the page has settled (`SLASH_MENU` puts each row on screen
+ * and on whole pixels before walking it).
  *
  * The paragraph is cleared through the page's own 文件 → 清空 first. That is not a
  * reading convenience: the slash menu is anchored to the caret and flips above it
@@ -2278,12 +2284,11 @@ async function measureFileMenu(client, files) {
  * read 1x1 or 41 that way). 清空 is the state the gate's own slash cases start from,
  * and this hook already edits the document (it types the trigger and undoes it).
  *
- * The paragraph is then scrolled to the top of the viewport before the press, which
- * is load-bearing for the same reason: with the paragraph at the top there is more
- * room below than above, the menu opens downward and every row's document position
- * is positive. The press is checked rather than assumed, and one ArrowDown follows a
- * press that left the caret in the title — the note beside the press records the
- * measurement and why the sweep never sees the defect.
+ * The paragraph is then scrolled to the top of the viewport, which is load-bearing
+ * for the same reason: with the paragraph at the top there is more room below than
+ * above, the menu opens downward and every row's document position is positive. A
+ * caret that never landed in the paragraph is a failure the claim reports rather
+ * than a reading.
  *
  * Closing is the trigger's undo, not an Escape: Escape closes the menu but leaves
  * the slash as text (`rules.md`), and a hook that left a `/` behind would feed it
@@ -2624,11 +2629,49 @@ async function measureSlashMenu(client, slash, row) {
     return { missing: cleared };
   }
 
-  const pointInBody = `(() => {
+  /*
+   * The caret goes in with the keyboard for the reason the hook's own comment
+   * records: a press on a document that has just been cleared can focus the editor
+   * without taking the caret, and repairing that with a key would hide whatever
+   * caused it. Ctrl+Home then ArrowDown is the primary placement, not a repair.
+   */
+  const pressKey = async (key, code, keyCode, modifiers = 0) => {
+    for (const type of ["keyDown", "keyUp"]) {
+      await client.send("Input.dispatchKeyEvent", {
+        code,
+        key,
+        modifiers,
+        nativeVirtualKeyCode: keyCode,
+        type,
+        windowsVirtualKeyCode: keyCode,
+      });
+    }
+  };
+
+  const focused = await client.evaluate(`(() => {
     const editable = document.querySelector('[contenteditable="true"]');
     if (editable === null) return '编辑器';
+    editable.focus();
+    return document.activeElement === editable ? '' : '焦点';
+  })()`);
+  if (focused !== "") {
+    await client.evaluate(`window.scrollTo(0, ${scroll})`);
+    return { missing: focused };
+  }
+
+  await pressKey("Home", "Home", 36, 2);
+  await pressKey("ArrowDown", "ArrowDown", 40);
+
+  const landed = await client.evaluate(`(() => {
+    const editable = document.querySelector('[contenteditable="true"]');
+    if (editable === null) return JSON.stringify({ missing: '编辑器' });
     const block = [...editable.children].find((child) => child.tagName === 'P');
-    if (block === undefined) return '正文段';
+    if (block === undefined) return JSON.stringify({ missing: '正文段' });
+    const selection = window.getSelection();
+    const anchor = selection === null ? null : selection.anchorNode;
+    if (anchor === null || !(anchor === block || block.contains(anchor))) {
+      return JSON.stringify({ missing: '正文段开头的光标' });
+    }
     /*
      * The paragraph is landed by arithmetic on its document offset, not by
      * scrollIntoView: that call also walks the ancestors, and a clipped ancestor can
@@ -2646,84 +2689,13 @@ async function measureSlashMenu(client, slash, row) {
     window.scrollTo(0, 0);
     const documentTop = block.getBoundingClientRect().top + window.scrollY;
     window.scrollTo(0, Math.max(0, documentTop - 120));
-    const rect = block.getBoundingClientRect();
-    return JSON.stringify({ x: rect.left + 2, y: rect.top + rect.height / 2 });
-  })()`;
 
-  /*
-   * The press does not always place a caret: after 清空 the file menu was committed
-   * from the keyboard and the paragraph's selection comes back at the document's
-   * start, and the next press focuses the editor without moving it. Measured at
-   * 375×667 in the falsification mode, on the second and third readings of this
-   * claim: the press's own target was the paragraph — `elementFromPoint` and the
-   * mousedown both answered the `p` — while the DOM selection stayed in the title,
-   * and repeating the press did not move it (three presses, same anchor).
-   *
-   * So the press is checked, and a press that left the caret in the title is
-   * followed by one real ArrowDown — the move a writer makes from the title into the
-   * body paragraph. The check is the state the typing needs, not a sleep, and a
-   * caret that never arrives is a failure the claim reports rather than a reading.
-   * The sweep never sees the defect, because the table hook has already put a caret
-   * in the paragraph before this one runs.
-   */
-  const caretInBody = async () =>
-    (await client.evaluate(`(() => {
-      const editable = document.querySelector('[contenteditable="true"]');
-      const paragraph = editable === null ? null : [...editable.children].find((child) => child.tagName === 'P');
-      const selection = window.getSelection();
-      if (paragraph === null || selection === null || selection.rangeCount === 0) return false;
-      const anchor = selection.anchorNode;
-      return anchor !== null && (anchor === paragraph || paragraph.contains(anchor));
-    })()`)) === true;
-
-  /** One real ArrowDown: the writer's own move from the title into the body. */
-  const arrowIntoBody = async () => {
-    for (const type of ["keyDown", "keyUp"]) {
-      await client.send("Input.dispatchKeyEvent", {
-        code: "ArrowDown",
-        key: "ArrowDown",
-        nativeVirtualKeyCode: 40,
-        type,
-        windowsVirtualKeyCode: 40,
-      });
-    }
-  };
-
-  const waitForCaret = async () => {
-    for (let poll = 0; poll < 10; poll++) {
-      if (await caretInBody()) return true;
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-    return false;
-  };
-
-  const placed = await client.evaluate(pointInBody);
-  if (!placed.startsWith("{")) {
+    return JSON.stringify({ ok: true });
+  })()`);
+  const placement = JSON.parse(landed);
+  if (placement.ok !== true) {
     await client.evaluate(`window.scrollTo(0, ${scroll})`);
-    return { missing: placed };
-  }
-  let point = JSON.parse(placed);
-  let inBody = false;
-
-  for (let attempt = 0; attempt < 2 && !inBody; attempt++) {
-    await pressPoint(client, point);
-    inBody = await waitForCaret();
-
-    if (!inBody) {
-      await arrowIntoBody();
-      inBody = await waitForCaret();
-    }
-
-    if (!inBody) {
-      const again = await client.evaluate(pointInBody);
-      if (!again.startsWith("{")) break;
-      point = JSON.parse(again);
-    }
-  }
-
-  if (!inBody) {
-    await client.evaluate(`window.scrollTo(0, ${scroll})`);
-    return { missing: "正文段开头的光标" };
+    return { missing: placement.missing };
   }
 
   await client.send("Input.insertText", { text: "/" });
