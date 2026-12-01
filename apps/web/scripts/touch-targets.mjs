@@ -788,6 +788,21 @@ const SLASH_MENU = (slash) => {
 ${WALK}
   const menu = document.querySelector(${JSON.stringify(slash.menu)});
   if (menu === null) return JSON.stringify({ open: false });
+  // The state the menu's own position depends on, read before the walk: the walk
+  // scrolls each row into view and would move the page under the reading.
+  const context = (() => {
+    const selection = window.getSelection();
+    const range = selection === null || selection.rangeCount === 0 ? null : selection.getRangeAt(0);
+    const caretRect = range === null ? null : range.getBoundingClientRect();
+    return {
+      caret: caretRect === null ? null : { left: Math.round(caretRect.left), top: Math.round(caretRect.top) },
+      menuTop: Math.round(menu.getBoundingClientRect().top + window.scrollY),
+      overflow: getComputedStyle(document.body).overflow,
+      page: document.documentElement.scrollHeight,
+      scrollY: Math.round(window.scrollY),
+      viewport: window.innerHeight,
+    };
+  })();
   const rows = [...menu.querySelectorAll('[role="menuitem"]')].map((row) => {
     row.scrollIntoView({ block: 'center' });
     const before = row.getBoundingClientRect();
@@ -795,10 +810,9 @@ ${WALK}
     return read(row);
   });
   return JSON.stringify({
-    menuTop: Math.round(menu.getBoundingClientRect().top + window.scrollY),
+    ...context,
     open: true,
     rows,
-    scrollY: Math.round(window.scrollY),
   });
 })()`;
   assertNoDanglingInterpolation("SLASH_MENU", expression);
@@ -3527,7 +3541,7 @@ const CLAIMS = [
           if (menuLines.some((entry) => !entry.ok)) {
             menuLines.push({
               ok: true,
-              line: `  NOTE  the slash menu was read at document top ${menu.menuTop} with the page at scroll ${menu.scrollY}`,
+              line: `  NOTE  the slash menu was read at document top ${menu.menuTop} with the page at scroll ${menu.scrollY}; caret ${menu.caret === null ? "none" : `${menu.caret.top},${menu.caret.left}`}, page ${menu.page} against viewport ${menu.viewport}, body overflow ${menu.overflow}`,
             });
           }
           lines.push(...menuLines);
