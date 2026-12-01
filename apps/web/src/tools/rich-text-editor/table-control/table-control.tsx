@@ -70,7 +70,11 @@ export function TableControl({ editor }: TableControlProps) {
   };
 
   return (
-    <DropdownMenu>
+    /*
+     * `modal={false}` for the reason the file menu carries: a toolbar dropdown must not
+     * freeze the page's scroll while it is open.
+     */
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button
           aria-label={command.label}

@@ -190,7 +190,15 @@ export function FileMenu({ editor, onClear, onImageRefusal }: FileMenuProps) {
 
   return (
     <>
-      <DropdownMenu>
+      {/*
+       * `modal={false}`: the registry's menu locks the page's scroll while it is open,
+       * and a toolbar dropdown has no business freezing the document behind it — the
+       * writer scrolls while a menu is open, and so does the hit-area instrument, which
+       * reaches the in-table state and the slash menu by scrolling after this menu has
+       * been opened and closed. Focus returning to the trigger and an outside press
+       * closing the menu are unaffected.
+       */}
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button aria-label="文件" className="touch-target size-11" size="icon" variant="ghost">
             <span aria-hidden className="icon icon-[ph--folder-simple-bold]" />
