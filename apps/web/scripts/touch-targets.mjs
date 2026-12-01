@@ -716,7 +716,10 @@ ${WALK}
   const before = trigger.getBoundingClientRect();
   window.scrollBy(0, before.top - Math.round(before.top));
   const control = read(trigger);
-  trigger.click();
+  // Focus, not a synthetic click: since #262 the rows are a registry menu, which
+  // opens on pointerdown or on Enter and ignores a bare click event. The Enter that
+  // opens it is dispatched outside this expression.
+  trigger.focus();
   return JSON.stringify({ control });
 })()`;
   assertNoDanglingInterpolation("TABLE_CONTROL", expression);
@@ -741,7 +744,7 @@ const TABLE_MENU = (table) => {
 ${WALK}
   const menu = document.querySelector(${JSON.stringify(table.menu)});
   if (menu === null) return JSON.stringify({ open: false });
-  const card = menu.closest('[data-slot="popover-content"]');
+  const card = menu.closest('[data-slot="dropdown-menu-content"]');
   if (card !== null) card.scrollTop = 0;
   const rows = [...menu.querySelectorAll('[role="menuitem"]')].map((row) => {
     row.scrollIntoView({ block: 'center' });
@@ -2663,6 +2666,9 @@ async function measureTableControl(client, table) {
     return { missing: read.missing };
   }
 
+  // The trigger took the focus above; Enter is what opens a registry menu from it.
+  await pressEnter(client);
+
   await waitForElement(client, table.menu);
   await client.settle();
   const menu = JSON.parse(await client.evaluate(TABLE_MENU(table)));
@@ -2689,7 +2695,7 @@ async function measureTableControl(client, table) {
 async function leaveTableState(client, table, reached) {
   if (reached !== "inserted") return;
 
-  const closed =
+  const focused =
     (await client.evaluate(`(() => {
       const menu = document.querySelector(${JSON.stringify(table.menu)});
       if (menu === null) return false;
@@ -2697,11 +2703,31 @@ async function leaveTableState(client, table, reached) {
         (item) => (item.textContent || '').trim() === '删除表格',
       );
       if (row === undefined) return false;
-      row.click();
+      row.focus();
       return true;
     })()`)) === true;
 
-  if (!closed) await clickOnce(client, table.trigger);
+  // Enter runs the focused row; a synthetic `click` does not reach a registry menu
+  // item (#262). Escape closes the menu if the row could not be found, which is the
+  // same state a visitor would be left in rather than a menu over the next claim.
+  if (focused) {
+    await pressEnter(client);
+  } else {
+    await client.send("Input.dispatchKeyEvent", {
+      code: "Escape",
+      key: "Escape",
+      nativeVirtualKeyCode: 27,
+      type: "keyDown",
+      windowsVirtualKeyCode: 27,
+    });
+    await client.send("Input.dispatchKeyEvent", {
+      code: "Escape",
+      key: "Escape",
+      nativeVirtualKeyCode: 27,
+      type: "keyUp",
+      windowsVirtualKeyCode: 27,
+    });
+  }
   await waitForGone(client, table.menu);
 }
 
@@ -4440,10 +4466,11 @@ const FALSIFY = [
   {
     case: { height: 900, width: 390 },
     claim: "hit-areas",
-    note: "the menu rows behind the page's own surfaces, which exist only while a surface is open — and this reading opens them, so an unlayered rule lands on the rows while they are there. Each row is 44px tall and its overlay is 44px, and the rows sit against each other with no hairline between them: at 40px the row above a neighbour loses its lower reach to that neighbour's overlay and measures 35 instead of 43, while the rows with room stay at 43 — the walk is what moved, not the box. The file menu's four rows are the entry's subject since #238 row 3, and the 表格 control's seven rows are the same injection's second subject since #250 (the `table` hook reaches the in-table state and opens the menu itself)",
+    note: "the menu rows behind the page's own surfaces, which exist only while a surface is open — and this reading opens them, so an unlayered rule lands on the rows while they are there. Each row is 44px tall and its overlay is 44px, and the rows sit against each other with no hairline between them: at 40px the row above a neighbour loses its lower reach to that neighbour's overlay and measures 35 instead of 43, while the rows with room stay at 43 — the walk is what moved, not the box. The file menu's four rows are the entry's subject since #238 row 3, and the 表格 control's seven rows are the same injection's second subject since #250 (the `table` hook reaches the in-table state and opens the menu itself). Both of those menus are the registry's since #261 and #262, whose content carries its own slot, so the selector names both slots — an injection that only knew the popover's would land on nothing and report the rows as guarded when nothing was touching them",
     page: "rich-text-editor",
     property: "height",
-    selector: '[data-slot="popover-content"] .touch-target',
+    selector:
+      '[data-slot="popover-content"] .touch-target, [data-slot="dropdown-menu-content"] .touch-target',
     value: "40px",
   },
   {

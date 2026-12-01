@@ -1,10 +1,15 @@
 "use client";
 
 import type { Editor } from "@tiptap/react";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 import { commandById } from "../core/commands";
 import { TABLE_MENU_LABEL, TABLE_OPERATIONS, type TableOperationId } from "../core/table";
@@ -33,20 +38,28 @@ import { runTableOperation } from "../editor/execute";
  * The control is conditional, so it is not in the hit-area instrument's resting
  * list; the Instrument's `table` hook reaches the in-table state itself and measures
  * this control and the menu's seven rows at the 44px floor (#250).
+ *
+ * The menu is the registry's dropdown menu since #262: the trigger owns
+ * `aria-haspopup` and `aria-expanded`, focus lands on the first row on open, the
+ * arrows walk the rows and Escape returns to the trigger. The seven rows are one
+ * flat list with no groups — they are one family of operations on the table under
+ * the caret, so a heading for them would be a new shape rather than a conversion.
+ * The one place this surface keeps its own rule is the close after a commit, whose
+ * reason is beside the flag.
  */
 export interface TableControlProps {
   readonly editor: Editor;
 }
 
 export function TableControl({ editor }: TableControlProps) {
-  const [open, setOpen] = useState(false);
   /*
-   * Whether the popover is closing because one of its own actions ran. Radix returns
-   * the focus to the trigger on every close, which is right after Escape or a click
-   * outside and wrong after a commit: every action chains `.focus()`, so the caret
-   * is already where it belongs — in the paragraph 删除表格 leaves behind — and
-   * sending it back to the toolbar button would take it away. The flag is what tells
-   * the two closes apart.
+   * Whether the menu is closing because one of its own actions ran (#262). The
+   * registry's menu returns the focus to its trigger on every close, which is right
+   * after Escape or an outside press and wrong after a commit: every action chains
+   * `.focus()`, so the caret is already where it belongs — in the paragraph 删除表格
+   * leaves behind — and sending it back to the toolbar button would take it away.
+   * The flag is what tells the two closes apart, and it is the one place this
+   * surface does not take the primitive's default.
    */
   const committed = useRef(false);
   const command = commandById("table");
@@ -54,15 +67,12 @@ export function TableControl({ editor }: TableControlProps) {
   const run = (id: TableOperationId) => {
     committed.current = true;
     runTableOperation(editor, id);
-    setOpen(false);
   };
 
   return (
-    <Popover onOpenChange={setOpen} open={open}>
-      <PopoverTrigger asChild>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
         <Button
-          aria-expanded={open}
-          aria-haspopup="menu"
           aria-label={command.label}
           className="touch-target size-11"
           size="icon"
@@ -70,10 +80,20 @@ export function TableControl({ editor }: TableControlProps) {
         >
           <span aria-hidden className={`icon ${command.icon}`} />
         </Button>
-      </PopoverTrigger>
-      <PopoverContent
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
         align="start"
-        className="w-auto p-2"
+        aria-label={TABLE_MENU_LABEL}
+        /*
+         * The menu keeps the Tool's own name rather than the trigger's. The registry
+         * names a menu from the element that opened it (`aria-labelledby` on the
+         * trigger), and an `aria-label` beside it is silently ignored — so the
+         * attribute is cleared here, the way 块操作 and 插入内容 are named for what
+         * they do and not for the control that opens them. Without this the page has
+         * two names for one region: the Tool's word and the button's.
+         */
+        aria-labelledby={undefined}
+        className="w-44"
         onCloseAutoFocus={(event) => {
           if (!committed.current) return;
 
@@ -81,27 +101,16 @@ export function TableControl({ editor }: TableControlProps) {
           event.preventDefault();
         }}
       >
-        <TableMenu onRun={run} />
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-/** The contextual menu's seven rows, in `TABLE_OPERATIONS`' order. */
-function TableMenu({ onRun }: { readonly onRun: (id: TableOperationId) => void }) {
-  return (
-    <div aria-label={TABLE_MENU_LABEL} className="flex w-44 flex-col" role="menu">
-      {TABLE_OPERATIONS.map((operation) => (
-        <Button
-          className="touch-target h-11 w-full justify-start px-3 text-sm font-normal"
-          key={operation.id}
-          onClick={() => onRun(operation.id)}
-          role="menuitem"
-          variant="ghost"
-        >
-          {operation.label}
-        </Button>
-      ))}
-    </div>
+        {TABLE_OPERATIONS.map((operation) => (
+          <DropdownMenuItem
+            className="touch-target h-11 w-full justify-start px-3 text-sm font-normal"
+            key={operation.id}
+            onSelect={() => run(operation.id)}
+          >
+            {operation.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
