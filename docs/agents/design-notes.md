@@ -449,3 +449,57 @@ None. Every branch this tree opened is settled above or rejected below; the only
 - **`Item`/`ItemGroup` as a substitute for menu rows.** A content row and a menu item are different roles; the swap deletes the keyboard contract to gain markup.
 - **Rewriting the vendored command list's own separator** to use the new separator component. Editing a generated primitive to swap one of its own parts is exactly the hand-editing the generator's ownership forbids.
 - **Deleting a gate assertion so a conversion can pass.** A threshold edited until it cannot fail is the class the instruments doc names.
+
+---
+
+# Rich Text Editor V6 — the slash menu scrolls, and the rail becomes a horizontal pair (2026-12-01)
+
+## The question
+
+The owner used the built page and reported two things: the `/` command menu has no scrollbar, and the block menu's and the select handle's buttons are too large; the two buttons should sit on one horizontal line, as in `nuxt-ui-templates/editor`.
+
+The two complaints landed on two different kinds of branch, which is what made the session's real question narrow. **The menu's height was already an open branch**: V5 wrote "the slash menu is 726px tall … a max-height with its own scroll, or a shorter first group, is the answer if this becomes a real complaint". **The horizontal pair was already rejected**: V4 recorded that a horizontal pair would move the 856px crossing, and V5 restated that both controls being 44px wide is what keeps the geometry still. So the tree had to answer two things, not one: what a reversal of that rejection costs, and **who owns the height of a menu that two surfaces draw**.
+
+The reference project was read at the source, not from memory, because "like the template" is the kind of claim that is true of a screenshot and false of the code. Its handle is **two 24×28 buttons in a row, 0px apart, 8px left of the block**, vertically centred on blocks shorter than 40px, and the whole handle is `hidden sm:flex` — **below 640px it is not drawn at all**. Its slash menu is `max-h-96` (384px) over an inner `overflow-y-auto` viewport, 32px rows, 192–240px wide, and its highlighted row scrolls itself into view with `scrollIntoView({ block: 'nearest' })`. All of it is `@nuxt/ui` v4.13.1 defaults; the template's own contribution is the item lists plus a slot override.
+
+The tree settled over three rounds the same day. Its spec is **#265**, and the slices are **#258** (the menu's cap and scroll) and **#266** (the rail's rotation) — in that order, because they share `rules.md` and the gate's spec, and the tracker's one-owner-per-file-per-round rule lands a shared file in sequence rather than in parallel.
+
+## Settled branches
+
+1. **Only the rail's two buttons were "too big".** The block menu's rows are not a subject: 44px rows cannot be drawn shorter, because a 40px row loses its lower reach to its neighbour's overlay and the Instrument reads 35 — that is the injection already in the falsification list, not a preference.
+2. **The pair is horizontal in both homes, one shape.** `+` on the left, `⠿` on the right, grip nearest the text, as the reference. `BLOCK_RAIL_GAP` (4) rotates with the pair rather than disappearing, so the rail is **92×44**: two 44px targets 4px apart, their centres 48px apart, which the walk reads at 47.
+3. **The crossing moves 856 → 952, and the inset 52 → 100.** The predicate reads the rail's _width_ now, not one control's size: `gutter >= 92 + 8`. `BLOCK_HANDLE_INSET` becomes the rail's width plus the clearance. The gutter home's measure is unchanged (678 at 1024 and 1440); the inset home loses **48px**: 768 → 598, 390 → 236, 360 → 206.
+4. **The pair is ghost.** No border, no background at rest, a hover surface, an 18px glyph in a 44px box. The page's every other 44px control is already ghost, and the reference's two are ghost; the bordered slab was the whole of "too big", because the glyph itself was 14px. `rules.md`'s argument that the pair reads as one block's controls ("same size, same border, same surface, 4px apart") is replaced by "adjacent, same weight, 4px apart".
+5. **Vertical placement copies the reference.** When the block is shorter than the pair, the pair is centred on it; otherwise the top edges align. The recorded sentence "the handle's top edge aligns with the block's top edge" is amended, not deleted: it is still true of every block taller than 44px.
+6. **The insert menu opens `side="bottom"`.** `side="right"` meant "toward the text" while the `+` sat at the top of a column; in a row the same value puts the menu over its own sibling. The block menu keeps its anchoring — it already hangs below the grip.
+7. **The 44px floor, the two declared names and `block-handle-clearance` survive unchanged.** The claim reads boxes, not arrangement: both controls on one side of the block, inside the viewport, below the band.
+8. **The slash menu is capped and scrolls.** Root gains `max-h-[min(22rem,calc(100dvh-7rem))] overflow-y-auto overscroll-contain` and `scroll-py-1`. 22rem is 352px, about seven of our 44px rows; the reference's 384px would hold exactly eight, and we take the smaller number because our rows are 37% taller. The viewport guard is what keeps a 352px cap from being taller than a 400px window.
+9. **The cap belongs to the surface that places the menu, not to the shared component.** The suggestion path passes it; the 在上方插入 popover keeps Radix's `--radix-popper-available-height`, which it already scrolls. One menu with two placement owners means two heights, and a component that hard-codes one would put a second scroller inside the popover.
+10. **The highlighted row is always scrolled into view.** Without it the arrow keys move a highlight nobody can see — and the reference does the same thing, for the same reason.
+11. **The scrollbar is visible and thin** (`scrollbar-width: thin`, site tokens). The menu is 224px wide and a classic 15px bar takes 7% of it; a hidden bar is the complaint itself, because nobody knows 插入 is below the fold.
+12. **插入 being below the fold at rest is accepted.** The menu opens on 转换为's first rows, typing narrows the list, and the reference's third group is below its own fold for the same arithmetic.
+13. **A new claim reads the menu's box against the viewport** — top below the band, bottom inside the viewport, height within the cap — at the five widths, with a falsification injection of `max-height: none`, which reddens at 375×667 where a 726px menu cannot fit. This one was settled by rule rather than by the owner's answer: a cap nobody reads is the class of threshold this repository calls not-a-check, and V5's review reddened `main` for exactly that omission.
+14. **The Instrument's slash hook lands rows on whole pixels inside the new scroller** — it sets `scrollTop` to integers rather than letting `scrollIntoView` leave a fraction, because a 44px row landed on a fraction reads 41 (#91's class, seen on the cover generator's tab row).
+15. **The menu's width, its two groups and its flat arrow-key index are unchanged.** 224px sits inside the reference's 192–240; the index is the component's contract at both entrances.
+
+## Open branches
+
+- **18px is a first pick, not a measurement.** It and the `-bold` icon weight are read on the built page; the reference's glyph is 16px regular, so if 18px bold reads heavy the weight drops before the size does.
+- **The 952 crossing and the 100px inset are arithmetic until the built page is read at five widths.** The readings replace these numbers the way `layout.md`'s 254/269/284 replaced the ones before them.
+- **Whether the pair reads as "this block's controls" on a one-line block once it is centred** is a visual judgement, not a claim.
+- **Whether a phone user notices the measure** — 206px at 360 is about thirteen characters — is a real-device reading this tree does not have.
+- **The drag's drop line beside a horizontal pair** has not been looked at; the drag hook reads the rail's placement but draws its own line, and the pair is now 48px wider.
+
+## Rejected branches, and why
+
+- **Copying the reference's compactness** (24×28 buttons, 0 gap, 8px between icons). Two 44px targets cannot sit closer than 44px centre-to-centre: at 28px the walk reads 11 and a thumb lands on the wrong button. What is copyable is the arrangement and the surface, not the density.
+- **Copying the reference's `hidden sm:flex`** — no handle at all below 640px. V3 settled the opposite: one element, always in the DOM, never over text, with two homes. The reference's answer to "no room" is "no affordance".
+- **Keeping the vertical rail.** V4's rejection and V5's restatement are reversed here on the owner's instruction; the cost is the crossing moving 856 → 952 and 48px of the phone's measure, and that cost is the reason those sentences existed.
+- **Smaller chips in the same column.** It answers "too big" and not "one horizontal line", which was the request.
+- **Shrinking the menu's rows below 44px.** The floor is measured, and a 40px row reads 35 off its neighbour's overlay.
+- **Two columns for the slash menu** (转换为 | 插入). It turns the flat arrow-key index into a two-part index and changes the props of both entrances to the same menu.
+- **A shorter first group, or 转换为 as a submenu.** It answers the height by changing what the menu is; the recorded answer to "too tall" was a cap and a scroll.
+- **Hiding the scrollbar**, on the pinned row's precedent. There a visible bar took 4px from a 44px content height; here hiding it is the defect being reported.
+- **A fixed pixel cap with no viewport guard.** 352px does not fit a 400px-tall window.
+- **Letting `SlashMenu` hard-code its own cap.** The 在上方插入 popover already owns its height through Radix, so a fixed cap in the shared component would nest a second scroller inside the first.
+- **Treating the block menu's card as a subject.** Its rows are at the floor, its card already caps at the available height, and the owner's answer to the scope question excluded it.
