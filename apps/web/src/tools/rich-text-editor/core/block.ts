@@ -47,6 +47,8 @@
  * filter, not a second list of block types.
  */
 
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+
 import { type TextAlignment } from "./align";
 import { CODE_LANGUAGE_LABEL, codeLanguageRowLabel } from "./code-language";
 import { commandsInGroup, conversionCommands, type CommandId } from "./commands";
@@ -646,4 +648,34 @@ export function dropIndicatorTop(blocks: readonly BlockBand[], boundary: number)
   if (below === undefined) return null;
 
   return boundary >= blocks.length ? last.bottom : below.top;
+}
+
+/**
+ * The last top-level block that starts at or before `pos`, or `null` when the
+ * document has no block at all (#268).
+ *
+ * A position the rail names — the hover's block or the caret's — is taken from one
+ * version of the document, and the document can change underneath it: an undo, a
+ * menu row, a selection emptied from the keyboard. Resolving the position against
+ * the document a menu is about to act on is what makes the snapshot honest again:
+ * a position past the last block belongs to the last block (the answer the caret
+ * path already relied on), a position inside a block belongs to the block that
+ * contains it, and a position on a top-level boundary belongs to the block that
+ * starts there.
+ *
+ * `null` is the case that must not become a row plan: a document with no block has
+ * no node for the menu to act on, so the caller opens nothing rather than an empty
+ * card. The empty document is unreachable through the page's own file menu — 清空
+ * writes the two-node `EMPTY_DOCUMENT` — but a ProseMirror document is allowed to
+ * have none, and the guard is the function's contract rather than a call site's
+ * assumption.
+ */
+export function blockPositionAt(doc: ProseMirrorNode, pos: number): number | null {
+  let found: number | null = null;
+
+  doc.forEach((_node, offset) => {
+    if (offset <= pos) found = offset;
+  });
+
+  return found;
 }
