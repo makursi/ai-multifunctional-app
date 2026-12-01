@@ -1780,7 +1780,7 @@ test("selecting an image shows the panel, and a text selection hides it", async 
     await expect(widthPreset(page, percent)).toBeVisible();
   }
   // 100 % is the width a fresh image already has, so its preset says so.
-  await expect(widthPreset(page, 100)).toHaveAttribute("aria-pressed", "true");
+  await expect(widthPreset(page, 100)).toHaveAttribute("aria-checked", "true");
 });
 
 test("each width preset writes the image's own style and the stored width", async ({ page }) => {
@@ -1810,7 +1810,7 @@ test("each width preset writes the image's own style and the stored width", asyn
      * `width`.
      */
     expect(await image.getAttribute("style")).toContain(`width: ${percent}%`);
-    await expect(widthPreset(page, percent)).toHaveAttribute("aria-pressed", "true");
+    await expect(widthPreset(page, percent)).toHaveAttribute("aria-checked", "true");
   }
 
   // The node's attribute is document content, so the draft carries the last preset.

@@ -739,9 +739,9 @@ export function imagePanelControl(page: Page, name: string): Locator {
   return imagePanel(page).getByRole("button", { name, exact: true });
 }
 
-/** One width preset: the name says the share of the measure it sets. */
+/** One width preset: a `radio` in the panel's width group, named by the share it sets. */
 export function widthPreset(page: Page, percent: number): Locator {
-  return imagePanelControl(page, `宽度 ${percent}%`);
+  return imagePanel(page).getByRole("radio", { name: `宽度 ${percent}%`, exact: true });
 }
 
 /**

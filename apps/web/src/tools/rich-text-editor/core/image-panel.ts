@@ -67,6 +67,16 @@ export function widthPresetLabel(width: number): string {
   return `宽度 ${width}%`;
 }
 
+/**
+ * The width group's accessible name (#263).
+ *
+ * The four presets are one single-choice group now, and the registry's toggle group
+ * renders that as a `radiogroup` — which a screen reader can enter but cannot
+ * identify without a name. 宽度 rather than 图片宽度 because the group sits inside the
+ * region already named 图片操作, and a second 图片 would only repeat its parent.
+ */
+export const IMAGE_WIDTH_GROUP_LABEL = "宽度";
+
 /** The image's rectangle in viewport coordinates, as `getBoundingClientRect` gives it. */
 export type PanelAnchor = FloatingAnchor;
 

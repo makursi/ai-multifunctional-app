@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 import { IMAGE_ACCEPT } from "../core/admission";
 import {
@@ -18,6 +19,7 @@ import {
   IMAGE_DELETE_LABEL,
   IMAGE_PANEL_LABEL,
   IMAGE_REPLACE_LABEL,
+  IMAGE_WIDTH_GROUP_LABEL,
   IMAGE_WIDTH_PRESETS,
   placeImagePanel,
   widthPresetLabel,
@@ -264,18 +266,59 @@ export function ImagePanel({ editor, onReplaceImage, pinnedRow }: ImagePanelProp
        */}
       <Separator className="mx-0.5 h-6" orientation="vertical" />
 
-      {IMAGE_WIDTH_PRESETS.map((width) => (
-        <Button
-          aria-label={widthPresetLabel(width)}
-          aria-pressed={image.width === width}
-          className="touch-target h-11 min-w-11 shrink-0 px-2 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:bg-primary aria-pressed:hover:text-primary-foreground"
-          key={width}
-          onClick={() => setWidth(width)}
-          variant="ghost"
-        >
-          {width}%
-        </Button>
-      ))}
+      {/*
+       * One single-choice group since #263. The registry renders it as a `radiogroup`
+       * with one `radio` per preset, so the mark the visitor reads is `aria-checked`
+       * — the same fact the hand-managed `aria-pressed` buttons carried, in the pattern
+       * a set of four shares. Two duties the primitive does not take: it moves focus
+       * with the arrow keys and leaves the value alone, while a radio group changes
+       * the choice, so the arrows are wired below (the paper row of Image to PDF
+       * carries the same pair); and pressing the chosen preset asks the group to clear
+       * its value, which is not a width this picture can have.
+       */}
+      <ToggleGroup
+        aria-label={IMAGE_WIDTH_GROUP_LABEL}
+        className="shrink-0"
+        onKeyDown={(event) => {
+          const step =
+            event.key === "ArrowRight" || event.key === "ArrowDown"
+              ? 1
+              : event.key === "ArrowLeft" || event.key === "ArrowUp"
+                ? -1
+                : 0;
+          if (step === 0) return;
+
+          const index = IMAGE_WIDTH_PRESETS.indexOf(image.width);
+          if (index === -1) return;
+
+          event.preventDefault();
+          const next =
+            IMAGE_WIDTH_PRESETS[
+              (index + step + IMAGE_WIDTH_PRESETS.length) % IMAGE_WIDTH_PRESETS.length
+            ];
+          if (next !== undefined && next !== image.width) setWidth(next);
+        }}
+        onValueChange={(value) => {
+          const choice = IMAGE_WIDTH_PRESETS.find((width) => String(width) === value);
+          if (choice === undefined || choice === image.width) return;
+
+          setWidth(choice);
+        }}
+        spacing={1}
+        type="single"
+        value={String(image.width)}
+      >
+        {IMAGE_WIDTH_PRESETS.map((width) => (
+          <ToggleGroupItem
+            aria-label={widthPresetLabel(width)}
+            className="touch-target h-11 min-w-11 px-2 text-sm data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary data-[state=on]:hover:text-primary-foreground"
+            key={width}
+            value={String(width)}
+          >
+            {width}%
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
 
       <Separator className="mx-0.5 h-6" orientation="vertical" />
 
