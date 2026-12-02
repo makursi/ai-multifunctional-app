@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 
 import { contentTypeForPathname } from "./image-type";
+import type { StoredBlob } from "./stored-blob";
 
 /**
  * The fake store: the same two operations, keeping bytes in a directory under
@@ -42,12 +43,6 @@ export async function putFakeBlob(pathname: string, bytes: Uint8Array): Promise<
   await writeFile(objectPath(pathname), bytes);
 }
 
-/** The bytes of one stored object, and the type its extension implies. */
-export interface FakeStoredBlob {
-  readonly contentType: string;
-  readonly body: ReadableStream<Uint8Array>;
-}
-
 /** One chunk is a stream too: the route consumes the same shape from either store. */
 function streamOf(bytes: Uint8Array): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
@@ -64,7 +59,7 @@ function isErrnoException(error: unknown): error is NodeJS.ErrnoException {
 }
 
 /** Reads one object, or `null` when the directory does not hold it. */
-export async function getFakeBlob(pathname: string): Promise<FakeStoredBlob | null> {
+export async function getFakeBlob(pathname: string): Promise<StoredBlob | null> {
   const contentType = contentTypeForPathname(pathname);
   if (contentType === null) return null;
 
