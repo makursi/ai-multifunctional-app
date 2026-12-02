@@ -704,7 +704,13 @@ const BLOCK_EXECUTORS: Record<
     const alt = typeof source.node.attrs.alt === "string" ? source.node.attrs.alt : "";
     const src = typeof source.node.attrs.src === "string" ? source.node.attrs.src : "";
 
-    downloadImageSource(alt, src);
+    /*
+     * A stored picture's bytes are fetched through the read route, so this is the
+     * one block action that settles asynchronously. The row has no line to report
+     * a failure on — 下载图片 writes nothing when it cannot — so the rejection
+     * handler is the whole answer, and the focus move does not wait for the file.
+     */
+    void downloadImageSource(alt, src).catch(() => {});
     editor.view.focus();
   },
   "clear-table": (editor, pos) => clearTableCells(editor, pos),
