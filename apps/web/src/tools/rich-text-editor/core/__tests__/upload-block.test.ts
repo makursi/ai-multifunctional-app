@@ -10,6 +10,7 @@ import {
   IMAGE_UPLOAD_NODE,
   UPLOAD_STAGES,
   newUploadIdentity,
+  uploadBlockIdentity,
   uploadBlockState,
   type UploadBlockEntry,
 } from "@/tools/rich-text-editor/core/upload-block";
@@ -93,5 +94,16 @@ describe("the upload block's identity", () => {
 
   it("is the node type the document's JSON carries", () => {
     expect(IMAGE_UPLOAD_NODE).toBe("imageUpload");
+  });
+
+  it("reads a block's attribute as the one identity, or nothing for a block without one", () => {
+    expect(uploadBlockIdentity({ id: "block-1" })).toBe("block-1");
+    // The attribute has no schema default, so a hand-edited draft can carry null,
+    // a number, or no attrs at all; each reads as the empty identity, which the
+    // view and the insert path both treat as 未完成.
+    expect(uploadBlockIdentity({ id: null })).toBe("");
+    expect(uploadBlockIdentity({ id: 42 })).toBe("");
+    expect(uploadBlockIdentity({})).toBe("");
+    expect(uploadBlockIdentity(undefined)).toBe("");
   });
 });

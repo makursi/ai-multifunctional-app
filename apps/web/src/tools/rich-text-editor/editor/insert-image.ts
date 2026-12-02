@@ -10,7 +10,12 @@ import {
 } from "../core/admission";
 import { IMAGE_ALT_FALLBACK } from "../core/copy";
 import { DEFAULT_IMAGE_WIDTH, type ImageDestination } from "../core/image";
-import { IMAGE_UPLOAD_NODE, newUploadIdentity, type UploadStage } from "../core/upload-block";
+import {
+  IMAGE_UPLOAD_NODE,
+  newUploadIdentity,
+  uploadBlockIdentity,
+  type UploadStage,
+} from "../core/upload-block";
 import type { UploadEntry } from "../image-upload/upload-state";
 import { insertionPointAfterSelectedNode } from "./insertion-point";
 import { uploadImageFile, type UploadOutcome } from "./upload-image";
@@ -150,20 +155,6 @@ export function uploadEntries(
 }
 
 /**
- * The identity a block carries, or the empty string for one that has none.
- *
- * The node's attribute has no schema default (#273), so a hand-edited draft can
- * reach the editor without one. The block view reads that as the empty identity and
- * shows 未完成; matching the same way here is what lets its 换一个文件 still find the
- * block instead of pressing a control that answers nowhere.
- */
-function blockIdentity(node: ProseMirrorNode): string {
-  const id: unknown = node.attrs.id;
-
-  return typeof id === "string" ? id : "";
-}
-
-/**
  * Where the block carrying `identity` starts, or `null` when the document holds no
  * such block.
  *
@@ -177,7 +168,9 @@ export function uploadBlockPosition(document: ProseMirrorNode, identity: string)
 
   document.descendants((node, pos) => {
     if (found !== null) return false;
-    if (node.type.name !== IMAGE_UPLOAD_NODE || blockIdentity(node) !== identity) return true;
+    if (node.type.name !== IMAGE_UPLOAD_NODE || uploadBlockIdentity(node.attrs) !== identity) {
+      return true;
+    }
 
     found = pos;
 
@@ -287,7 +280,7 @@ export async function insertImageFile(
     const block = uploadBlockAt(editor.state.doc, destination.pos);
     if (block === null) return;
 
-    identity = blockIdentity(block);
+    identity = uploadBlockIdentity(block.attrs);
   } else {
     identity = newUploadIdentity();
 
