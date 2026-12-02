@@ -81,8 +81,12 @@ jobs:
       - name: Install the gate's browser
         run: pnpm --filter @toolbox/web exec playwright install --with-deps chromium
 
-      # Against the build above: the `e2e` task depends on `build`, so Turborepo
-      # serves it from its own cache instead of building a second time.
+      # The gate builds the App it drives, inside its own `webServer`: the store's
+      # public host is a `NEXT_PUBLIC_*` value Next inlines into the browser bundle
+      # at build time, so a server started with the value cannot supply it to a build
+      # that did not see it. It therefore does not read the build above, and the
+      # `e2e` task does not depend on `build` — that step exists as this tree's build
+      # check, and its `.next/cache` is what makes the gate's own build quick.
       - name: Browser gate
         run: pnpm e2e
 
