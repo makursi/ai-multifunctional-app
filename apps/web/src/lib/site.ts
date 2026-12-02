@@ -13,15 +13,15 @@ export const siteName = "马库斯的大书箱";
 /**
  * What the site is, in one sentence, for the homepage and the default metadata.
  *
- * It names the editor's exception because this sentence is the front door's: the
- * site promises that files stay on the device, and one Tool now uploads the
- * pictures it inserts. A description that kept the unqualified promise would be
- * false on every share card of a page that inherits it, which is the same class
- * of lie a design document is not allowed to tell (`docs/adr/0021-…`). The footer
- * states the same exception on the one page it applies to, in the same words.
+ * It describes the site and stops there. The promise about files belongs to the
+ * footer, which tells the truth for the page it is on — the rich-text editor's
+ * footer names the one exception, every other page states the promise whole. A
+ * description that restated the promise would state it twice on the homepage, in
+ * two versions, and the lower sentence would deny the upper one; the one-promise
+ * rule is `apps/web/docs/design/copy.md`'s, and the decision behind the footer's
+ * per-page wording is `docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`.
  */
-export const siteDescription =
-  "一批单一用途的浏览器小工具。不需要账号；文件在这台设备上处理，只有富文本编辑器的图片会上传到本站的存储。";
+export const siteDescription = "一批单一用途的浏览器小工具。打开就能用。";
 
 /**
  * Canonical origin, falling back to localhost so dev needs no configuration.
