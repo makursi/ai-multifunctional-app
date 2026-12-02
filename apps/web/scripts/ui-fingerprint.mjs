@@ -199,7 +199,8 @@ const PAGES = [
      *
      * Neither #208 surface adds an anchor, and that is deliberate: the slash menu is
      * drawn by the suggestion plugin into the body, and the selection toolbar exists
-     * only while a selection is not empty. This Instrument captures the page in its
+     * only while text is selected (a node selection draws its own surface, or none,
+     * since #284). This Instrument captures the page in its
      * resting state — a document with no selection and no menu open — so anchoring
      * either one would be a declaration that matches nothing, which this file treats
      * as a failure rather than as silence. Their geometry is the gate's claim, and

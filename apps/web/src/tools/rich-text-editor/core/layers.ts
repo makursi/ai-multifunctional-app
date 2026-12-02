@@ -13,7 +13,10 @@
  * The reason this file gave before the handle existed — "they never appear for the
  * same selection" — was true of the two selection surfaces and is not true of the
  * handle: it is on the page from the moment the editor is, so it and the selection
- * toolbar can be on screen at once. The layer is a shared height, not a claim that
+ * toolbar can be on screen at once. Between #218 and #284 the two selection surfaces
+ * did co-occur — a selected picture drew its panel and the row of marks above the
+ * same box — and #284 made the row's absence for a node selection the rule, so the
+ * old sentence is true of them again. The layer is a shared height, not a claim that
  * only one of its surfaces exists at a time; what keeps them apart is geometry
  * (the gutter or the canvas inset for the handle, the selection's own side for the
  * row, off the picture for the panel), which each surface's own placement function

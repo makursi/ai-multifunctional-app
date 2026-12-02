@@ -516,10 +516,12 @@ scroll. The fingerprint's baseline is a local file, not a repository one.
    the save status and 文件 at the right end, and 表格 while the caret is in a table.
    Every control is a real `<button>` with its own 44px box; the two history buttons
    say why they are disabled when they are (没有可撤销的步骤。 / 没有可重做的步骤。).
-   The document's formatting commands live where they act: a non-empty selection
-   shows the selection toolbar, whose six marks toggle with `aria-pressed` and whose
-   link field sets, edits or removes a link, and typing `/` opens the menu of the
-   constructs a line can become or receive. 高亮 is the sixth mark, and its `<mark>`
+   The document's formatting commands live where they act: a selection of text shows
+   the selection toolbar, whose six marks toggle with `aria-pressed` and whose link
+   field sets, edits or removes a link, and typing `/` opens the menu of the
+   constructs a line can become or receive. A selected node — a picture, an upload
+   block — holds no words, so that row is not drawn for it: the picture draws its own
+   图片操作 panel and the block its own 换一个文件, and nothing else (#284). 高亮 is the sixth mark, and its `<mark>`
    carries no colour — the fill is the site's token. Undo and redo work from the row
    and from the keyboard, because they are the editor's own history.
 7. **Handle a block.** The rail's second button, 在上方插入, and its 44×44 块手柄
@@ -575,13 +577,16 @@ scroll. The fingerprint's baseline is a local file, not a repository one.
    backtick block, `---`, `**`, `*` and `~~` become their block or mark as they are
    typed. Each rule needs its complete construct, so `#没有空格`, `-没有空格`,
    `` `未闭合 `` and `**未闭合` stay text — the gate holds both ends.
-10. **Select and format.** A non-empty selection shows the floating toolbar just above
+10. **Select and format.** A selection of text shows the floating toolbar just above
     the words (below them when there is no room above), with the six inline marks and
     the link action; pressing one applies it to the document selection the editor
-    holds, and `Mod-K` opens the link field in the same row. With a caret and no
-    selection that row is not in the document, except for `Mod-K`: the request mounts
-    it in a link-only state anchored at the caret, so the field opens at a caret too —
-    prefilled with the address when the caret is inside an existing link (#253).
+    holds, and `Mod-K` opens the link field in the same row. A selected node is not a
+    selection of words, so that row is not drawn for it: a picture draws only its
+    图片操作 panel, and `Mod-K` there opens nothing, because a link is a mark on text
+    (#284). With a caret and no selection the row is absent too, except for `Mod-K`:
+    the request mounts it in a link-only state anchored at the caret, so the field
+    opens at a caret too — prefilled with the address when the caret is inside an
+    existing link (#253).
 11. **清空.** The file menu's 清空 replaces the canvas with `EMPTY_DOCUMENT` without
     emitting an editor update, and removes the stored record rather than writing an
     empty one. A reload therefore finds no draft to restore. A write that was already
@@ -696,7 +701,9 @@ browser and covers the items marked **▣**:
 - ▣ The selection toolbar shows the six marks and the link on a selection, each mark
   toggling at its own coordinates, and the link action sets a link on selected text,
   reopens with its address prefilled, edits it, and removes it; `Control+K` opens the
-  same field. The row is gone when the selection becomes a caret. Its
+  same field. The row is gone when the selection becomes a caret, and gone when a
+  picture or an upload block is selected, whose own panel or 换一个文件 is that
+  selection's surface (#284). Its
   placement (outside the selected words, below the pinned row, inside the viewport)
   is the hit-area instrument's `selection-toolbar-clearance`, not this file's: it is
   geometry, and the site's tier rule puts that in `apps/web/scripts/`.

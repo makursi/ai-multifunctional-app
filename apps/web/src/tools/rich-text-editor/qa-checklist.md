@@ -195,7 +195,9 @@ here re-runs it.
       text (`#没有空格`, `>没有空格`, `-没有空格`, `1.没有空格`, an unclosed backtick,
       an unclosed `**`), and a slash inside a sentence is a slash.
 - [ ] **▣** The selection toolbar shows the six marks and the link on a selection,
-      applies 加粗 at its own coordinates, and is gone once the selection is a caret.
+      applies 加粗 at its own coordinates, and is gone once the selection is a caret,
+      and gone when a picture or an upload block is selected — the picture's own panel
+      and the block's 换一个文件 are those states' surfaces (#284).
       Its placement (clear of the words, below the pinned row, inside the viewport)
       is the hit-area instrument's `selection-toolbar-clearance`.
 - [ ] **▣** 导出 Markdown downloads a GFM file whose bytes are the document, and the
@@ -252,6 +254,10 @@ here re-runs it.
       corners and its hairline still reads against the page background; the three
       fixed surfaces (the selection row, the image panel, the rail) never sit in the
       row's 60px band while the page is scrolled.
+- [ ] With a picture selected, `Control+K` opens no link field — a link is a mark on
+      text — and with words selected the same key still opens it in the row (#284).
+      The press is a person's: the gate can only assert an absence straight after a
+      keypress, which would pass before the page had a chance to draw anything.
 - [ ] Both colour schemes, at a wide window and at 768px: the row reads as one compact
       bar centred on the canvas's centre line, with no empty stretch between 插入图片
       and the save status, and the text below is centred under it. The first paint
