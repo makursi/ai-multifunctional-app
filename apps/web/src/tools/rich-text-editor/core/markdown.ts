@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/react";
 
+import { exportImageSrc } from "./blob-host";
 import { codeLanguageOf } from "./code-language";
 import { codeText, headingLevel } from "./document";
 
@@ -88,7 +89,13 @@ function codeSpan(text: string): string {
 
 /**
  * An image as the one line GFM has for it: the alt text in the label and the
- * document's own bytes as the destination.
+ * export's own spelling of the source as the destination (#272).
+ *
+ * A stored picture is written as its absolute public URL, so pasting the file
+ * somewhere else keeps its pictures, and a `data:` source keeps its bytes. Both
+ * writers ask `core/blob-host.ts` for that one answer rather than each spelling
+ * the URL; when no public host is configured the destination is the same-origin
+ * path the document stores, not a broken `https://undefined/…`.
  *
  * The alt is escaped like any other text run, because GFM reads the label as
  * inline content: an alt with a `]` would end it early. An image without alt text
@@ -108,7 +115,7 @@ function imageMarkdown(node: JSONContent): string {
   // same answer the import gives an image it cannot draw (#220's rule).
   if (src === "") return escapeText(alt);
 
-  return `![${escapeText(alt)}](${linkDestination(src)})`;
+  return `![${escapeText(alt)}](${linkDestination(exportImageSrc(src))})`;
 }
 
 /**

@@ -18,7 +18,8 @@ This slice (#216) adds images. 插入图片 in the row above the canvas opens a 
 picker, and a file can also be dropped on the canvas or pasted from the clipboard; all
 three paths go through one admission and one insert. An image is kept as a `data:` URL in
 the document itself — there is no upload service and the CSP draws nothing from
-another origin — so it survives a reload with the draft. JPEG, PNG and WebP up to
+another origin — so it survives a reload with the draft; #272 gives a stored
+picture its own spelling, below. JPEG, PNG and WebP up to
 5 MB, GIF up to 2 MB, at most ten images and 40 MB of image bytes per document; a
 file outside those rules is refused with the sentence for the rule it broke. The
 node carries the file's name as its alt text and a percentage width, so the picture
@@ -285,11 +286,22 @@ This slice (#220) makes the import read back what the two exports write. The
 Markdown reader learns GFM pipe tables and `![alt](data:…)` images; the HTML
 sanitiser learns `<table>` with its rows and cells and `data:` images while keeping
 the same whitelist, so a remote source or an event handler is dropped by the rule
-that already dropped them. An imported image meets the same admission an inserted
-file does — the same limits, the same sentence, and its alt text where a refused
-picture would have been — so a file with a tenth picture too many is cut to ten
-rather than imported whole. Both parsers and both writers now disagree about
+that already dropped them. An imported `data:` image meets the same admission an
+inserted file does — the same limits, the same sentence, and its alt text where a
+refused picture would have been — so a file with a tenth picture too many is cut to
+ten rather than imported whole. Both parsers and both writers now disagree about
 nothing but the image's width, which is the one thing Markdown cannot carry.
+
+This slice (#272) gives a picture's `src` one meaning in three spellings. The
+document stores the same-origin path `/api/images/<pathname>`; the two exports
+write the absolute public URL `https://<host>/<pathname>`; and the two imports
+accept both, so a file exported from this Tool imports back as the same picture.
+`core/image.ts` owns the three conversions as pure functions, and
+`core/blob-host.ts` is the one module that reads the public host — when it is
+unset, an export writes the same-origin path rather than `https://undefined/…`.
+A `data:` source keeps working in both directions, which is what every picture in
+an existing draft is, and a picture from another host still imports as its alt
+text.
 
 The row above the canvas (#207, re-cut in #251) is what a writer reaches without
 leaving the keyboard: 撤销, 重做 and 插入图片 at rest, with the save status and the
@@ -309,10 +321,13 @@ HTML document with a doctype, a charset, the document's title and an embedded
 stylesheet whose `mark` rule carries the highlight's fill. The file is named from the
 sanitised title and today's date, falling back to 文档-YYYY-MM-DD when the document
 has no title. There is no filename field: the document names itself. Since #219 both
-formats also carry an image and a table: Markdown writes `![alt](data:…)` and a GFM
-pipe table, HTML writes `<img src="data:…">` with the width and a semantic `<table>`,
+formats also carry an image and a table: Markdown writes `![alt](…)` and a GFM
+pipe table, HTML writes `<img src="…">` with the width and a semantic `<table>`,
 and the image's width and a block's alignment are the two things only Markdown has to
-drop.
+drop. Since #272 a stored picture's destination is its absolute public URL, so the
+downloaded file still shows it away from this site; a `data:` picture is still
+written as itself, and with no public host configured the destination is the
+same-origin path.
 
 Everything the four surfaces can do comes from one table in the Tool's pure core
 (`core/commands.ts`): the slash menu offers its block rows, the floating toolbar its
@@ -385,6 +400,7 @@ core/code-language.ts                    a code block's language: the field's on
 core/table.ts                            the table's rules: the one default size and the seven actions' words
 core/image-panel.ts                      the panel's rules: the four presets, the four controls' words, and where the bar sits under the pinned row's band
 core/admission.ts                        what an image may be: the sniffed type, the two per-file limits, the count and the total, and what a replacement is measured against
+core/blob-host.ts                        the one reader of the public store host: the export's absolute URL, the import's document spelling, and the same-origin fallback
 core/document.ts                         what an empty document is, whether it says anything, where its title comes from, and the two readers both writers share (code text and heading level)
 core/draft.ts                            the stored record's shape, its schema version and the guard that reads it back
 core/save.ts                             the save-state machine: the 800ms debounce, the flush, the retry and old-revision rejection
@@ -400,6 +416,8 @@ hooks/use-draft/use-draft.ts             the timer, the store and React: silent 
 core/__tests__/commands.test.ts          the table's contract in Vitest
 core/__tests__/align.test.ts             alignment's model: its two node types, three values, and the canonical form
 core/__tests__/admission.test.ts         the image rules: each sniff, each limit, the document's count and total
+core/__tests__/image.test.ts             the image rules: the width clamp, the refused alt text, and the three spellings of a stored picture
+core/__tests__/blob-host.test.ts         the host reader, its same-origin fallback and both directions, with the environment set inside the test
 core/__tests__/table.test.ts             the table's rules: the default size and the seven actions
 core/__tests__/image-panel.test.ts       the panel's rules: the four presets, its words, and where the bar goes under the band
 core/__tests__/selection-toolbar.test.ts the selection row's placement: the words' side, the band, and the viewport's edges

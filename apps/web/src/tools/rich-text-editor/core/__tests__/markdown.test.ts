@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { markdownFromDocument } from "@/tools/rich-text-editor/core/markdown";
 
@@ -12,6 +12,10 @@ import { markdownFromDocument } from "@/tools/rich-text-editor/core/markdown";
  * agree with it whether or not it is right. Parsing the result back is the
  * import slice's subject (#211); this file holds what the bytes say.
  */
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const text = (value: string, marks?: JSONContent["marks"]): JSONContent => ({
   text: value,
@@ -38,6 +42,12 @@ const documentOf = (...content: JSONContent[]): JSONContent => ({ content, type:
  * copies the bytes rather than the picture, so their arithmetic is the only claim.
  */
 const IMAGE_SRC = "data:image/png;base64,iVBORw0KGgo=";
+
+/** A picture the store holds, as the document stores it: the same-origin path (#272). */
+const STORED_SRC = "/api/images/photo.webp";
+
+/** The store's public host, as `core/blob-host.ts` reads it at build time (#272). */
+const PUBLIC_HOST = "store.example";
 
 const image = (attrs: Record<string, unknown> = {}): JSONContent => ({
   attrs: { alt: "", src: IMAGE_SRC, width: 100, ...attrs },
@@ -329,6 +339,22 @@ describe("the Markdown writer", () => {
     expect(markdown).toBe(`![照片](${IMAGE_SRC})\n`);
     expect(markdown).not.toContain("width");
     expect(markdown).not.toContain("50%");
+  });
+
+  it("writes a stored picture as the absolute public URL", () => {
+    vi.stubEnv("NEXT_PUBLIC_BLOB_HOST", PUBLIC_HOST);
+
+    expect(markdownFromDocument(documentOf(image({ alt: "照片", src: STORED_SRC })))).toBe(
+      `![照片](https://${PUBLIC_HOST}/photo.webp)\n`,
+    );
+  });
+
+  it("keeps the same-origin path when no public host is configured", () => {
+    vi.stubEnv("NEXT_PUBLIC_BLOB_HOST", undefined);
+
+    expect(markdownFromDocument(documentOf(image({ src: STORED_SRC })))).toBe(
+      `![](${STORED_SRC})\n`,
+    );
   });
 
   it("writes a table as a GFM pipe table with the first row as the header", () => {
