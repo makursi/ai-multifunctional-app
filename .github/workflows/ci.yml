@@ -107,7 +107,12 @@ jobs:
           # A port of its own: a stray listener on the gate's would satisfy the
           # readiness wait below and then be measured instead of this build.
           PORT=3211
-          pnpm exec next start -p "$PORT" > "$RUNNER_TEMP/server.log" 2>&1 &
+          # The instrument drives 插入图片, and a chosen file now uploads through
+          # the write route and comes back through the read route (#270), so the
+          # server needs the same fake store the gate's build ran with (#278).
+          # Without it the upload finds no store, no picture ever arrives, and
+          # `image-panel-clearance` has nothing to measure.
+          BLOB_FAKE=1 pnpm exec next start -p "$PORT" > "$RUNNER_TEMP/server.log" 2>&1 &
           SERVER=$!
           "$CHROME" --headless=new --no-sandbox --disable-dev-shm-usage \
             --remote-debugging-port=9333 --user-data-dir="$(mktemp -d)" \
