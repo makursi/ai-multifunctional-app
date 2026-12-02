@@ -7,6 +7,7 @@ import {
   imageByteLimit,
   sniffImageType,
 } from "@/tools/rich-text-editor/core/admission";
+import { imageDocumentPath } from "@/tools/rich-text-editor/core/image";
 
 import { writeImage } from "./image-store";
 import { IMAGE_CONTENT_TYPE, IMAGE_EXTENSION } from "./image-type";
@@ -37,18 +38,6 @@ export interface StoredUpload {
 export type UploadResult =
   | { readonly kind: "stored"; readonly image: StoredUpload }
   | { readonly kind: "refused"; readonly status: 400 | 403 | 413 | 415; readonly error: string };
-
-/**
- * The same-origin path the document stores.
- *
- * The three spellings of a picture — the store's pathname, this path, and the
- * absolute public URL the exporters write — are the Tool's image rules' to keep
- * (issue #272); this is the one conversion the write route has to make, and the
- * read route exists at exactly the path it names.
- */
-export function imagePath(pathname: string): string {
-  return `/api/images/${pathname}`;
-}
 
 /**
  * How much larger than the largest admitted file a multipart request may declare
@@ -152,5 +141,10 @@ export async function acceptImageUpload(request: Request): Promise<UploadResult>
 
   await writeImage(pathname, bytes, IMAGE_CONTENT_TYPE[type]);
 
-  return { kind: "stored", image: { pathname, path: imagePath(pathname) } };
+  /*
+   * The document's spelling comes from the Tool's image rules, not from a second
+   * copy here: `core/image.ts` owns the three spellings, and the read route exists
+   * at exactly the path it names.
+   */
+  return { kind: "stored", image: { pathname, path: imageDocumentPath(pathname) } };
 }
