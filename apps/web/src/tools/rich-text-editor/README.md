@@ -1,10 +1,12 @@
 # Rich Text Editor
 
-A place to write on this site: one document at a time, edited in the browser, with
-nothing requested from anywhere after the page has loaded. The canonical document is
-ProseMirror JSON, and its title is the document's own first line rather than a second
-input beside the canvas. The draft lives in this browser's IndexedDB, and the toolbar
-says what happened to it.
+A place to write on this site: one document at a time, edited in the browser. The
+canonical document is ProseMirror JSON, and its title is the document's own first line
+rather than a second input beside the canvas. The draft lives in this browser's
+IndexedDB, and the toolbar says what happened to it. A picture you insert is the one
+thing the page sends anywhere: it is uploaded to this site's own store, and both
+exports write the picture's absolute URL. The decision is in
+`docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`.
 
 This slice (#209) adds the local draft, and #210 adds the two exports. Typing
 schedules a write 800ms after the last change, and hiding the page writes

@@ -4,11 +4,11 @@
 
 [![CI](https://github.com/makursi/toolbox/actions/workflows/ci.yml/badge.svg)](https://github.com/makursi/toolbox/actions/workflows/ci.yml)
 
-A collection of single-purpose browser tools, deployed at [toolbox-woad.vercel.app](https://toolbox-woad.vercel.app). Every Tool runs entirely in your browser: no account, and the files you give it stay on your device. The site is published as 马库斯的大书箱; the repository and its packages are `toolbox` and `@toolbox/*`.
+A collection of single-purpose browser tools, deployed at [toolbox-woad.vercel.app](https://toolbox-woad.vercel.app). No account, and every Tool does its work in the page: the files you give it stay on your device. The rich-text editor is the one exception: the pictures you insert there are uploaded to this site's own store, so the exports still show them elsewhere ([decision record](docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md)). The site is published as 马库斯的大书箱; the repository and its packages are `toolbox` and `@toolbox/*`.
 
 ![The homepage: the site name, its one-line description, and one card per Tool](docs/assets/homepage.png)
 
-_The homepage, with the three Tools it has today._
+_The homepage._
 
 ## Status
 
@@ -55,13 +55,14 @@ pnpm --filter @toolbox/web exec playwright install chromium
 
 ## Usage
 
-Open [toolbox-woad.vercel.app](https://toolbox-woad.vercel.app) and pick a Tool. Each one works in the page and writes its result to a download; nothing is uploaded. The three Tools today:
+Open [toolbox-woad.vercel.app](https://toolbox-woad.vercel.app) and pick a Tool. Each one works in the page and writes its result to a download. The pictures the rich-text editor uploads are the only thing that leaves your device, and they go to this site's own store. The four Tools today:
 
-| Tool            | Route                    | What it does                                                               |
-| --------------- | ------------------------ | -------------------------------------------------------------------------- |
-| Image Converter | `/tools/image-converter` | Converts PNG, JPEG, WebP, AVIF and BMP in batches.                         |
-| Cover Generator | `/tools/cover-generator` | Composes text, icons and a background into 1:1, 4:3, 16:9 and 21:9 covers. |
-| Image to PDF    | `/tools/image-to-pdf`    | Puts one image on each page of a single PDF.                               |
+| Tool             | Route                     | What it does                                                                         |
+| ---------------- | ------------------------- | ------------------------------------------------------------------------------------ |
+| Image Converter  | `/tools/image-converter`  | Converts PNG, JPEG, WebP, AVIF and BMP in batches.                                   |
+| Cover Generator  | `/tools/cover-generator`  | Composes text, icons and a background into 1:1, 4:3, 16:9 and 21:9 covers.           |
+| Image to PDF     | `/tools/image-to-pdf`     | Puts one image on each page of a single PDF.                                         |
+| Rich Text Editor | `/tools/rich-text-editor` | Writes a document with headings and paragraphs, then exports it as Markdown or HTML. |
 
 ## Configuration
 
