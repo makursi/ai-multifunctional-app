@@ -108,8 +108,9 @@ import { BLOB_HOST } from "./server-environment";
  * block handle and its menu (#229), the sixth mark with block alignment
  * (#230), the block's own actions with the rail's insert button (#236), a code
  * block's language (#237), what the handle names inside a table, a code block
- * and a nested list (#239), and the body paragraph a press at its coordinates after
- * 清空 must leave the caret in (#241).
+ * and a nested list (#239), the body paragraph a press at its coordinates after
+ * 清空 must leave the caret in (#241), and the pictures a draft saved before #270
+ * migrates when it opens (#280).
  *
  * What this holds is the document's *external* behaviour: the two sentences an
  * empty document paints, the text a visitor typed read back out of the browser,
@@ -4040,6 +4041,219 @@ test.describe("the local draft", () => {
     // stored JSON is what TipTap opened, so a restore keeps the bold run.
     await expect(bodyParagraph(page).locator("strong")).toHaveText("第一段。");
     expect(dialogs, "restore is silent: no prompt asks whether to open the draft").toEqual([]);
+  });
+
+  /*
+   * A draft saved before #270 (#280). The import is the page's own way in — a
+   * legacy export read back — and it leaves the record holding bytes, which is the
+   * state a returning visitor's browser is in. The reload is what opens it, and the
+   * migration runs there.
+   *
+   * Ten pictures, not one, because the ten-image ceiling is the rule that must not
+   * be applied again: measured as an insert, admission would refuse every one of
+   * them against a document that already holds ten, and the draft would stay
+   * exactly as heavy as it was. Two of them carry a width, so the rewrite is shown
+   * to touch `src` alone, and every alt text is read back.
+   */
+  test("a draft of ten data: pictures migrates on open, keeping alt and width, and 撤销 cannot put the bytes back", async ({
+    page,
+  }) => {
+    await open(page);
+
+    const fixture = [
+      "<!doctype html><html><body><h1>旧草稿</h1>",
+      ...Array.from({ length: 10 }, (_, index) => {
+        const width =
+          index === 0 ? ' style="width: 50%"' : index === 1 ? ' style="width: 25%"' : "";
+
+        return `<p><img src="${PNG_DATA_URL}" alt="照片${index + 1}"${width}></p>`;
+      }),
+      "</body></html>",
+    ].join("");
+
+    await importFromFileMenu(page, fileOf("旧草稿.html", "text/html", fixture));
+    await expect(imagesInCanvas(page)).toHaveCount(10);
+    await expect
+      .poll(
+        async () =>
+          JSON.stringify((await storedDraft(page))?.document ?? {}).split("data:image/png").length -
+          1,
+      )
+      .toBe(10);
+
+    await page.reload();
+    await expect(editor(page)).toBeVisible();
+
+    /*
+     * Wait for the pass, not for one picture: the ten sources are read at once and
+     * uploaded one at a time, so the state that means "over" is every one of them
+     * carrying a stored path. A source the pass skipped would leave a `data:` one
+     * here for ever, which is the failure this count catches.
+     */
+    await expect
+      .poll(() =>
+        imagesInCanvas(page).evaluateAll(
+          (images) =>
+            images.filter((image) => (image.getAttribute("src") ?? "").startsWith("/api/images/"))
+              .length,
+        ),
+      )
+      .toBe(10);
+
+    expect(
+      await imagesInCanvas(page).evaluateAll((images) =>
+        images.map((image) => image.getAttribute("alt")),
+      ),
+      "the alt text is the document's, and the rewrite does not touch it",
+    ).toEqual(Array.from({ length: 10 }, (_, index) => `照片${index + 1}`));
+    expect(
+      await imagesInCanvas(page).nth(0).getAttribute("style"),
+      "the width is an attribute, so it survives a rewrite of src",
+    ).toContain("width: 50%");
+    expect(await imagesInCanvas(page).nth(1).getAttribute("style")).toContain("width: 25%");
+
+    // The record converges, and it is the draft's own debounce that wrote it.
+    await expect
+      .poll(async () => {
+        const stored = JSON.stringify((await storedDraft(page))?.document ?? {});
+
+        return {
+          bytes: stored.split("data:").length - 1,
+          paths: stored.split("/api/images/").length - 1,
+        };
+      })
+      .toEqual({ bytes: 0, paths: 10 });
+
+    /*
+     * Not an edit the visitor can undo. The migration's transactions are outside
+     * the history, so a fresh page has no step to take back and the press changes
+     * nothing; an undo that restored base64 would put the bytes back into a
+     * document that has already stored them, and the next save would persist it.
+     */
+    await expect(toolbarControl(page, "撤销")).toBeDisabled();
+    await pressAt(page, toolbarControl(page, "撤销"));
+    expect(
+      await imagesInCanvas(page).evaluateAll((images) =>
+        images.every((image) => (image.getAttribute("src") ?? "").startsWith("/api/images/")),
+      ),
+      "the migration left no undo step behind",
+    ).toBe(true);
+  });
+
+  /*
+   * The picture that does not finish (#280). The first upload is answered the way a
+   * route that cannot store the bytes does — a 500, which is the unfinished state
+   * rather than one of admission's rules — and the second one is left to succeed:
+   * the failed picture keeps its own bytes, the one after it still runs, and the
+   * record the page leaves holds both kinds of source.
+   *
+   * The retry on the next open is held so the mixed document can be read while it
+   * *is* the document: both pictures are drawn, one from its bytes and one from the
+   * store, and the bytes one really decodes. Releasing it converges the record,
+   * which is the other half of the claim — the mixed state opens, and it is not a
+   * state that is stuck.
+   */
+  test("a picture whose upload fails keeps its bytes, the one after it still migrates, and the mixed draft reopens and draws", async ({
+    page,
+  }) => {
+    await open(page);
+
+    const secondDataUrl = `data:image/png;base64,${replacementPng().buffer.toString("base64")}`;
+    const fixture = [
+      "<!doctype html><html><body><h1>旧草稿</h1>",
+      `<p><img src="${PNG_DATA_URL}" alt="第一张"></p>`,
+      `<p><img src="${secondDataUrl}" alt="第二张"></p>`,
+      "</body></html>",
+    ].join("");
+
+    await importFromFileMenu(page, fileOf("两张旧图.html", "text/html", fixture));
+    await expect(imagesInCanvas(page)).toHaveCount(2);
+    await expect
+      .poll(
+        async () =>
+          JSON.stringify((await storedDraft(page))?.document ?? {}).split("data:image/png").length -
+          1,
+      )
+      .toBe(2);
+
+    /*
+     * The third POST is the retry the second open makes, and it is held until the
+     * mixed document has been read. The first is the refusal; every other request
+     * reaches the page's own route.
+     */
+    let uploads = 0;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    await page.route("**/api/images", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+
+      uploads += 1;
+
+      if (uploads === 1) return route.fulfill({ body: "", status: 500 });
+      if (uploads === 3) await held;
+
+      return route.continue();
+    });
+
+    await page.reload();
+    await expect(editor(page)).toBeVisible();
+
+    const first = canvas(page).locator('img[alt="第一张"]');
+    const second = canvas(page).locator('img[alt="第二张"]');
+
+    await expect.poll(() => second.getAttribute("src")).toMatch(/^\/api\/images\//);
+
+    // The record with one stored and one inline source is the one a page closed
+    // mid-migration would have left behind.
+    await expect
+      .poll(async () => {
+        const stored = JSON.stringify((await storedDraft(page))?.document ?? {});
+
+        return {
+          bytes: stored.split("data:image/png").length - 1,
+          paths: stored.split("/api/images/").length - 1,
+        };
+      })
+      .toEqual({ bytes: 1, paths: 1 });
+    expect(await first.getAttribute("src"), "a failed upload leaves the picture as it was").toBe(
+      PNG_DATA_URL,
+    );
+    expect(uploads, "the refused picture is attempted once, not retried").toBe(2);
+
+    /*
+     * The mixed record opens. The retry is held, so this is the state the record
+     * itself is in: both pictures drawn before the second attempt answers.
+     */
+    await page.reload();
+    await expect(editor(page)).toBeVisible();
+    await expect
+      .poll(
+        () => uploads,
+        "a new open is a new pass, and it retries the picture that is still bytes",
+      )
+      .toBe(3);
+
+    await expect(imagesInCanvas(page)).toHaveCount(2);
+    expect(await first.getAttribute("src")).toBe(PNG_DATA_URL);
+    expect(await second.getAttribute("src")).toMatch(/^\/api\/images\//);
+    await expect
+      .poll(() => first.evaluate((image: HTMLImageElement) => image.naturalWidth))
+      .toBeGreaterThan(0);
+
+    release();
+    await expect.poll(() => first.getAttribute("src")).toMatch(/^\/api\/images\//);
+    await expect
+      .poll(
+        async () =>
+          JSON.stringify((await storedDraft(page))?.document ?? {}).split("data:").length - 1,
+      )
+      .toBe(0);
+    expect(uploads, "one attempt per open: the retry is the new page's, and it is the last").toBe(
+      3,
+    );
   });
 
   test("hiding the page writes immediately instead of waiting for the debounce", async ({

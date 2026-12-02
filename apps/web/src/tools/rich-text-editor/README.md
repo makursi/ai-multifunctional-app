@@ -409,6 +409,7 @@ editor/block-drag.ts                     the decoration that dims the block a dr
 editor/image-extension.ts                the image node: base64 allowed, width as a percentage, clamped to the measure
 editor/image-upload-extension.ts         the upload block's node: an atom with one identity, no content, no HTML parse rule, and the React node view
 editor/insert-image.ts                   the one insert the toolbar, a drop, a paste and 在上方插入's row share, and the one replacement 替换 uses
+editor/migrate-draft.ts                  the pass that uploads a legacy draft's data: pictures when it opens: which pictures, which file, one at a time, and the transaction that rewrites a source without entering the history
 hooks/use-block-drag/use-block-drag.ts   the drag gesture on 块手柄: the press, the 4px threshold, pointer capture, Escape, the dimmed source and the drop line's view
 hooks/use-editor-command-state/…         the state at the cursor, read through TipTap's selector
 hooks/use-selected-image/…               the image the selection is on, as the panel needs it

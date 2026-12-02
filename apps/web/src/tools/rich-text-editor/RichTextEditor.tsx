@@ -4,7 +4,7 @@ import { Highlight } from "@tiptap/extension-highlight";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extensions";
-import { EditorContent, useEditor, type JSONContent } from "@tiptap/react";
+import { EditorContent, useEditor, type Editor, type JSONContent } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
 import { type DragEvent, useCallback, useEffect, useReducer, useRef, useState } from "react";
 
@@ -29,6 +29,7 @@ import {
   uploadBlockPosition,
   type ImageReplacement,
 } from "./editor/insert-image";
+import { draftImages, migrateDraftImages } from "./editor/migrate-draft";
 import { useDraft } from "./hooks/use-draft/use-draft";
 import type { ImageOpenRequest } from "./image-insert/image-insert";
 import { ImagePanel } from "./image-panel/image-panel";
@@ -587,6 +588,35 @@ function EditorSurface({
         takeImageFiles(event.clipboardData, () => event.preventDefault()),
     },
   });
+
+  /*
+   * A draft written before #270 holds its pictures as `data:` URLs, and opening
+   * it migrates them once (#280): each picture is uploaded through the same path
+   * an insert uses, and its node's `src` is rewritten to the same-origin path the
+   * route answered. Only `src` changes, so the alt text and the width survive. A
+   * picture whose upload does not finish keeps its own bytes and the pictures
+   * after it still run; a document with none costs nothing.
+   *
+   * The pass runs here rather than in `useDraft` because each rewrite is a
+   * document change: it schedules the draft's own debounced save, so a page
+   * closed mid-migration leaves whatever the last save held — possibly a document
+   * with both kinds of source, which still opens and still draws. The rewrite
+   * carries `addToHistory: false`: it is not the visitor's edit, and an undo of it
+   * would restore base64 into a document that has already stored the bytes.
+   *
+   * The ref is what makes the pass once per mounted editor: `useEditor` hands back
+   * the same instance on every render, and a picture whose upload failed must not
+   * be retried by a later re-render. `draftImages` reads the document's `data:`
+   * sources at this moment — the draft the store restored.
+   */
+  const migrated = useRef<Editor | null>(null);
+
+  useEffect(() => {
+    if (editor === null || migrated.current === editor) return;
+
+    migrated.current = editor;
+    void migrateDraftImages(draftImages(editor));
+  }, [editor]);
 
   /*
    * The one path every entry reaches (#216, #242, #275).
