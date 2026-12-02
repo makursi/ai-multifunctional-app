@@ -1,5 +1,12 @@
 # The site makes no outbound requests
 
+> **Reopened for one Tool** (2026-12-02): the rich-text editor uploads the
+> pictures it inserts to a public store and reads them back through this
+> origin, so the site's promise is now told per page and in the READMEs. The
+> policy header is unchanged and still names no third-party host; every other
+> Tool keeps this decision whole. See
+> [`docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`](0021-the-rich-text-editor-uploads-its-pictures.md).
+
 Every Tool runs entirely in the browser and the homepage promises "No accounts, no uploads." That promise is enforced by a `Content-Security-Policy` with `connect-src 'self'` rather than left to review discipline: a future analytics script, telemetry beacon or third-party error reporter fails in the browser instead of quietly shipping. Nothing a Tool does needs to talk to a server after the page has loaded, so the policy costs nothing today.
 
 ## Consequences

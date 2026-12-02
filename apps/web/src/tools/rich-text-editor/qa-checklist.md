@@ -390,7 +390,8 @@ here re-runs it.
       selection is a link.
 - [ ] The exported HTML opens on its own from the filesystem in another browser
       profile: its tab reads the document title, the stylesheet is the file's own,
-      the nesting and the checked task item read, and nothing is requested.
+      the nesting and the checked task item read, and the file requests nothing
+      except the stored pictures' own absolute URLs.
 - [ ] The exported Markdown opens in a GFM viewer: the headings, nested lists,
       checked task item, quote, fenced code with its language, rule and link read as
       the document, and underline shows as underlined text in a viewer that renders
@@ -402,3 +403,29 @@ here re-runs it.
       row; a person reads those numbers rather than opening the menu to measure it.
 - [ ] A long code line scrolls inside its block instead of widening the canvas, and
       a checked task item's line-through and dimmed text are legible in both schemes.
+- [ ] Against a deployment with the real store — a public Vercel Blob store created
+      in the dashboard, `BLOB_STORE_ID` in the deployment's environment (the
+      platform supplies the short-lived OIDC token), `NEXT_PUBLIC_BLOB_HOST` set
+      when the build runs, and no `BLOB_FAKE` — choose a real photograph in the
+      editor. The block appears, then the picture; a reload draws it from
+      `/api/images/<pathname>`; the stored draft holds that path and no `data:` URL.
+      The browser gate runs the fake store, so this pass is the only proof that the
+      real SDK writes and reads.
+- [ ] Open a stored picture's absolute URL — the one an exported Markdown carries —
+      in a fresh incognito window with no cookie and no page around it. It loads,
+      which is what "the store is public" means for a file someone else opens.
+- [ ] Open the stored object itself and check what normalisation sent: the long edge
+      is at most 1600 pixels, a still picture is WebP, and an animated GIF is
+      untouched. The encoding is the browser's and has no unit test, so this is
+      where its output is read.
+- [ ] Export Markdown and HTML from a document holding a stored picture and open both
+      away from this site: the picture resolves through the absolute URL, and a
+      `data:` picture in an old draft still travels inside the file.
+- [ ] 替换 a picture and 删除 one, then look at the store: the document shows the new
+      bytes and loses the deleted picture, while the objects those operations
+      replaced or removed are still there. Nothing deletes, so no document can point
+      at bytes that are gone.
+- [ ] Take the network down, or stop the server, while a picture is uploading: the
+      block reaches 未完成 with 换一个文件, the document keeps the block, and choosing
+      the file again uploads it. A real dropped connection is this item; the gate's
+      abort is a dispatched event.
