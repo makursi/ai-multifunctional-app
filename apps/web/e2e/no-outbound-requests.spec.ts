@@ -12,18 +12,22 @@ import {
   downloadFromFileMenu,
   importDialog,
   importFromFileMenu,
+  imagesInCanvas,
+  insertImageFromToolbar,
   open as openRichTextEditor,
+  pngFile,
   pressAt,
   saveStatus,
   selectBodyText,
   selectionControl,
+  storedDraft,
   writeInBody,
   writeInTitle,
 } from "./rich-text-editor-page";
 import { convertInEveryFormat } from "./tool-page";
 
 /**
- * The homepage promises "No accounts, no uploads", and ADR 0005 enforces it with
+ * The homepage promised "No accounts, no uploads", and ADR 0005 enforces it with
  * a CSP rather than with review discipline: `connect-src 'self'` makes a future
  * analytics script, telemetry beacon or third-party error reporter fail in the
  * browser instead of shipping quietly.
@@ -40,6 +44,13 @@ import { convertInEveryFormat } from "./tool-page";
  * this page rather than duplicate it. The listener below is the one definition
  * of "off this origin" for every page; each test drives its own Tool through
  * that Tool's page helper.
+ *
+ * One Tool narrowed the promise rather than dropping the check (#270, #276). The
+ * Rich Text Editor now uploads a chosen picture to this App's own write route, so
+ * "nothing leaves this device" is no longer true of that page; what this file
+ * asserts for it is the sentence that is still true — every request it makes,
+ * the upload included, is same-origin, and nothing is loaded from a third party.
+ * The other Tools keep the absolute claim: no request off this origin at all.
  */
 
 type Watched = { offSite: string[]; noise: string[]; crashes: string[] };
@@ -147,8 +158,8 @@ test("the Image to PDF conversion reaches nothing off this origin, and prints no
 });
 
 /**
- * The Rich Text Editor's page, held to the same rule (#206, extended by #209,
- * #210 and #211).
+ * The Rich Text Editor's page, held to the narrower rule (#206, extended by #209,
+ * #210 and #211, narrowed by #270 and #276).
  *
  * Typing drives the editor and the draft's own write, and since #210 so does
  * exporting: the editor is a third-party tree mounted into this document, the
@@ -161,12 +172,34 @@ test("the Image to PDF conversion reaches nothing off this origin, and prints no
  * the export and import are the ones that could plausibly want to. The save status
  * is awaited rather than assumed, because a write that happened after the listener
  * had been torn down would be a request nobody watched.
+ *
+ * Since #270 the page also *uploads*: a chosen picture is read, normalised and
+ * sent to `POST /api/images` on this origin, and comes back through the read route
+ * on the same one. That is why the claim narrowed (#276): "nothing leaves this
+ * device" is no longer true of this page, and the sentence still true — every
+ * request it makes is same-origin — is what this case asserts. The upload is
+ * driven on purpose: a run that never sent one would satisfy the assertion without
+ * ever touching the path the exception is about.
  */
-test("the Rich Text Editor reaches nothing off this origin, and prints nothing", async ({
+test("the Rich Text Editor makes only same-origin requests, upload included, and prints nothing", async ({
   page,
   baseURL,
 }) => {
-  const watched = watch(page, originOf(baseURL));
+  const origin = originOf(baseURL);
+  const watched = watch(page, origin);
+
+  // The narrowed claim needs the upload to have happened, so the request is
+  // recorded as well as filtered: the assertion below can then tell a page that
+  // uploaded from one that never tried.
+  const uploads: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "POST") return;
+
+    const url = new URL(request.url());
+    if (url.origin !== origin) return;
+
+    uploads.push(url.pathname);
+  });
 
   await openRichTextEditor(page);
   await writeInTitle(page, "本地文档");
@@ -177,8 +210,8 @@ test("the Rich Text Editor reaches nothing off this origin, and prints nothing",
   await selectBodyText(page);
   // A mark is pressed so the formatting path is on this run too. Since #251 the
   // marks live in the selection toolbar, which is what renders them now; the claim
-  // here is not about formatting but about the page making no request off this
-  // origin, so the surface only has to be one a visitor really uses.
+  // here is not about formatting but about the page's requests, so the surface only
+  // has to be one a visitor really uses.
   await pressAt(page, selectionControl(page, "加粗"));
 
   // The path is awaited, not only the download event: a download that never
@@ -202,6 +235,20 @@ test("the Rich Text Editor reaches nothing off this origin, and prints nothing",
   await expect(page.getByRole("textbox", { name: "文档内容" })).toContainText("导入一句");
   await expect(saveStatus(page)).toHaveText("已保存到本机");
 
+  /*
+   * The upload is the request this page is allowed to make: the chosen file goes to
+   * this App's own write route, and the picture is drawn from the route beside it.
+   * Wait for the record to hold the picture rather than for the status word — the
+   * block's own insertion saved once already, so 已保存 could describe a draft
+   * without a picture in it.
+   */
+  await insertImageFromToolbar(page, pngFile("上传.png"));
+  await expect(imagesInCanvas(page)).toHaveCount(1);
+  await expect
+    .poll(async () => JSON.stringify((await storedDraft(page))?.document))
+    .toContain("/api/images/");
+
+  expect(uploads, "the upload went to this origin's own route").toContain("/api/images");
   expect(watched.offSite, "requests off this origin").toEqual([]);
   expect(watched.noise, "console errors and warnings").toEqual([]);
   expect(watched.crashes, "uncaught errors and unhandled rejections").toEqual([]);
