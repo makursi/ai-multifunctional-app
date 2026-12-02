@@ -1,4 +1,5 @@
 import { SNIFF_BYTES, admitImage, type AdmissionState, type ImageRefusal } from "../core/admission";
+import { IMAGE_ROUTE } from "../core/image";
 import { normaliseImage } from "./normalise-image";
 
 /**
@@ -26,9 +27,6 @@ import { normaliseImage } from "./normalise-image";
  * rule the file broke, because telling the visitor to shrink or convert a picture
  * that was never the problem is worse than saying nothing.
  */
-
-/** The write route's URL. Relative, so the request cannot leave this origin. */
-const UPLOAD_URL = "/api/images";
 
 /**
  * The statuses whose refusal is one of admission's four rules.
@@ -107,7 +105,10 @@ export async function requestUpload(
   let response: Response;
 
   try {
-    response = await (dependencies.fetch ?? globalThis.fetch)(UPLOAD_URL, {
+    // The route is relative, so the request cannot leave this origin: a relative URL
+    // names no other host, the `Origin` header a same-origin `fetch` sends is what the
+    // route checks, and the browser writes the multipart boundary itself.
+    response = await (dependencies.fetch ?? globalThis.fetch)(IMAGE_ROUTE, {
       body: form,
       method: "POST",
       signal: dependencies.signal,
