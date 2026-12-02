@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { htmlFromDocument } from "@/tools/rich-text-editor/core/html";
 
@@ -9,6 +9,10 @@ import { htmlFromDocument } from "@/tools/rich-text-editor/core/html";
  * and the escaping a browser needs. The bytes are checked as text; whether a
  * browser paints them is the gate's question, not this file's.
  */
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const text = (value: string, marks?: JSONContent["marks"]): JSONContent => ({
   text: value,
@@ -31,6 +35,12 @@ const documentOf = (...content: JSONContent[]): JSONContent => ({ content, type:
 
 /** The source an image node carries: a `data:` URL, for the reason the page has none. */
 const IMAGE_SRC = "data:image/png;base64,iVBORw0KGgo=";
+
+/** A picture the store holds, as the document stores it: the same-origin path (#272). */
+const STORED_SRC = "/api/images/photo.webp";
+
+/** The store's public host, as `core/blob-host.ts` reads it at build time (#272). */
+const PUBLIC_HOST = "store.example";
 
 const image = (attrs: Record<string, unknown> = {}): JSONContent => ({
   attrs: { alt: "", src: IMAGE_SRC, width: 100, ...attrs },
@@ -263,6 +273,23 @@ describe("the standalone HTML writer", () => {
     expect(html).toContain(
       '<img src="data:image/png;base64,a&quot;b&amp;c" alt="他说&quot;你好&quot; &amp; &lt;b&gt;"',
     );
+  });
+
+  it("writes a stored picture as the absolute public URL", () => {
+    vi.stubEnv("NEXT_PUBLIC_BLOB_HOST", PUBLIC_HOST);
+
+    const html = htmlFromDocument(documentOf(image({ alt: "照片", src: STORED_SRC })));
+
+    expect(html).toContain(`<img src="https://${PUBLIC_HOST}/photo.webp" alt="照片"`);
+  });
+
+  it("keeps the same-origin path when no public host is configured", () => {
+    vi.stubEnv("NEXT_PUBLIC_BLOB_HOST", undefined);
+
+    const html = htmlFromDocument(documentOf(image({ src: STORED_SRC })));
+
+    expect(html).toContain(`<img src="${STORED_SRC}" alt=""`);
+    expect(html).not.toContain("undefined");
   });
 
   it("writes a semantic table with a header row and a body row", () => {

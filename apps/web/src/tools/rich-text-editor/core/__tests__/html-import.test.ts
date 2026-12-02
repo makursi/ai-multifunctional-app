@@ -1,12 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MAX_IMAGE_BYTES } from "@/tools/rich-text-editor/core/admission";
 import { htmlFromDocument } from "@/tools/rich-text-editor/core/html";
 import { importHtml, sanitizeHtml } from "@/tools/rich-text-editor/core/html-import";
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 /** A real 1×1 PNG as the data URL an imported file carries. */
 const PNG_DATA_URL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+/** A picture the store holds, in the two spellings an imported file may carry (#272). */
+const STORED_SRC = "/api/images/photo.webp";
+
+/** The store's public host, as `core/blob-host.ts` reads it at build time (#272). */
+const PUBLIC_HOST = "store.example";
 
 /** A data URL whose payload is `bytes` bytes behind a PNG signature. */
 function dataUrlOf(bytes: number): string {
@@ -182,11 +192,56 @@ describe("sanitizeHtml, tables and images", () => {
   });
 
   it("drops a remote image and leaves its alt text as text", () => {
+    // The host is unset so this file's answer does not depend on the machine.
+    vi.stubEnv("NEXT_PUBLIC_BLOB_HOST", undefined);
+
     expect(sanitizeHtml('<p>前<img src="https://example.com/x.png" alt="远程照片">后</p>')).toBe(
       "<p>前远程照片后</p>",
     );
     // With no alt there is nothing left of it, which is not an empty node.
     expect(sanitizeHtml('<p>前<img src="https://example.com/x.png">后</p>')).toBe("<p>前后</p>");
+  });
+
+  it("reads a picture of ours in both spellings, stored as the document path", () => {
+    vi.stubEnv("NEXT_PUBLIC_BLOB_HOST", PUBLIC_HOST);
+
+    expect(
+      sanitizeHtml(
+        `<p><img src="https://${PUBLIC_HOST}/photo.webp" alt="照片" style="width: 50%"></p>`,
+      ),
+    ).toBe(`<p><img src="${STORED_SRC}" alt="照片" style="width: 50%"></p>`);
+    expect(sanitizeHtml(`<p><img src="${STORED_SRC}" alt="照片"></p>`)).toBe(
+      `<p><img src="${STORED_SRC}" alt="照片"></p>`,
+    );
+  });
+
+  it("keeps another host's picture as its alt text even when ours is configured", () => {
+    vi.stubEnv("NEXT_PUBLIC_BLOB_HOST", PUBLIC_HOST);
+
+    expect(
+      sanitizeHtml('<p>前<img src="https://elsewhere.example/photo.webp" alt="远程照片">后</p>'),
+    ).toBe("<p>前远程照片后</p>");
+  });
+
+  it("cannot recognise an absolute URL when no host is configured", () => {
+    vi.stubEnv("NEXT_PUBLIC_BLOB_HOST", undefined);
+
+    expect(sanitizeHtml(`<p><img src="https://${PUBLIC_HOST}/photo.webp" alt="照片"></p>`)).toBe(
+      "<p>照片</p>",
+    );
+  });
+
+  it("keeps the stored picture the HTML writer wrote, so an exported file imports again", () => {
+    vi.stubEnv("NEXT_PUBLIC_BLOB_HOST", PUBLIC_HOST);
+
+    const document = {
+      content: [{ attrs: { alt: "照片", src: STORED_SRC, width: 50 }, type: "image" }],
+      type: "doc",
+    };
+
+    expect(sanitizeHtml(htmlFromDocument(document))).toContain(
+      `<img src="${STORED_SRC}" alt="照片" style="width: 50%">`,
+    );
   });
 
   it("refuses an image over the per-file limit and answers the rule it broke", () => {

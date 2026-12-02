@@ -3,6 +3,7 @@ import type { JSONContent } from "@tiptap/react";
 import { tokens, type Scheme } from "@/lib/tokens";
 
 import { TEXT_ALIGN_ATTRIBUTE, canonicalTextAlign, headingTakesAlignment } from "./align";
+import { exportImageSrc } from "./blob-host";
 import { codeLanguageClass, codeLanguageOf } from "./code-language";
 import { codeText, documentTitle, headingLevel } from "./document";
 import { DEFAULT_IMAGE_WIDTH, asImageWidth } from "./image";
@@ -21,13 +22,15 @@ import { DEFAULT_IMAGE_WIDTH, asImageWidth } from "./image";
  * rendered as the element with that meaning, and every text run is escaped, so a
  * document that contains `<script>` is a document about `<script>`.
  *
- * An image embeds its bytes as `<img src="data:…">` and keeps the width the
- * document carries as the inline style the node stores (#219); a table becomes a
- * semantic `<table>` with a header row and a body. A highlighted run is `<mark>`,
- * and a block's alignment is a `style` on the element itself (#230); the
- * stylesheet carries the mark's fill per scheme, because the file has to open
- * away from the site that owns the token. Neither asks the file to fetch
- * anything, so the export keeps the same rule the page does.
+ * An image carries its source — the absolute public URL of a stored picture, or
+ * a `data:` URL's own bytes (#272) — and keeps the width the document carries as
+ * the inline style the node stores (#219); a table becomes a semantic `<table>`
+ * with a header row and a body. A highlighted run is `<mark>`, and a block's
+ * alignment is a `style` on the element itself (#230); the stylesheet carries
+ * the mark's fill per scheme, because the file has to open away from the site
+ * that owns the token. The one thing this file asks a reader to fetch is a
+ * stored picture, which is the point of the absolute spelling; a `data:` source
+ * still asks for nothing.
  */
 
 /** The marks with a plain element, applied innermost first. */
@@ -247,11 +250,16 @@ function alignmentStyle(node: JSONContent): string {
 }
 
 /**
- * An image as `<img>`: its bytes, its alt text and the width the Markdown writer
- * has to drop.
+ * An image as `<img>`: its source, its alt text and the width the Markdown
+ * writer has to drop.
  *
- * Both attributes are escaped, so an alt with a `"` cannot end the attribute and a
- * source with an `&` stays one value. An image with no source has nothing to
+ * The source is the export's spelling (#272): a stored picture is written as its
+ * absolute public URL, so the file still shows it away from this site, and a
+ * `data:` source keeps its own bytes. Both writers ask `core/blob-host.ts` for
+ * that one answer rather than each spelling the URL.
+ *
+ * Both attributes are escaped, so an alt with a `"` cannot end the attribute and
+ * a source with an `&` stays one value. An image with no source has nothing to
  * paint; its alt text is what remains of it, which is the same answer the import
  * gives an image it cannot draw.
  */
@@ -261,7 +269,7 @@ function renderImage(node: JSONContent): string {
 
   if (src === "") return escapeHtml(alt);
 
-  return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" style="width: ${imageWidth(node)}%">`;
+  return `<img src="${escapeHtml(exportImageSrc(src))}" alt="${escapeHtml(alt)}" style="width: ${imageWidth(node)}%">`;
 }
 
 /**

@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MAX_IMAGE_BYTES } from "@/tools/rich-text-editor/core/admission";
 import { EMPTY_DOCUMENT } from "@/tools/rich-text-editor/core/document";
@@ -8,6 +8,10 @@ import {
   documentFromMarkdown,
   importMarkdown,
 } from "@/tools/rich-text-editor/core/markdown-import";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 /**
  * The Markdown reader, in the same terms as the writer it reverses.
@@ -45,6 +49,12 @@ const tableOf = (...rows: string[][]): JSONContent => ({
 /** A real 1×1 PNG as the data URL an imported file carries. */
 const PNG_DATA_URL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+/** A picture the store holds, in the two spellings an imported file may carry (#272). */
+const STORED_SRC = "/api/images/photo.webp";
+
+/** The store's public host, as `core/blob-host.ts` reads it at build time (#272). */
+const PUBLIC_HOST = "store.example";
 
 /** A data URL whose payload is `bytes` bytes behind a PNG signature. */
 function dataUrlOf(bytes: number): string {
@@ -473,6 +483,9 @@ describe("the Markdown reader's images", () => {
   });
 
   it("keeps a remote image's alt text as text, and no image", () => {
+    // The host is unset so this file's answer does not depend on the machine.
+    vi.stubEnv("NEXT_PUBLIC_BLOB_HOST", undefined);
+
     expect(documentFromMarkdown("![远程照片](https://example.com/photo.png)")).toEqual(
       documentOf(paragraph({ text: "远程照片", type: "text" })),
     );
@@ -480,6 +493,39 @@ describe("the Markdown reader's images", () => {
     expect(documentFromMarkdown("前文 ![远程照片](https://example.com/x.png) 后文")).toEqual(
       documentOf(paragraph({ text: "前文 远程照片 后文", type: "text" })),
     );
+  });
+
+  it("reads a picture of ours in both spellings, stored as the document path", () => {
+    vi.stubEnv("NEXT_PUBLIC_BLOB_HOST", PUBLIC_HOST);
+
+    const stored = documentOf({ attrs: { alt: "照片", src: STORED_SRC }, type: "image" });
+
+    expect(documentFromMarkdown(`![照片](https://${PUBLIC_HOST}/photo.webp)`)).toEqual(stored);
+    expect(documentFromMarkdown(`![照片](${STORED_SRC})`)).toEqual(stored);
+  });
+
+  it("keeps another host's picture as its alt text even when ours is configured", () => {
+    vi.stubEnv("NEXT_PUBLIC_BLOB_HOST", PUBLIC_HOST);
+
+    expect(documentFromMarkdown("![远程照片](https://elsewhere.example/photo.webp)")).toEqual(
+      documentOf(paragraph({ text: "远程照片", type: "text" })),
+    );
+  });
+
+  it("cannot recognise an absolute URL when no host is configured", () => {
+    vi.stubEnv("NEXT_PUBLIC_BLOB_HOST", undefined);
+
+    expect(documentFromMarkdown(`![照片](https://${PUBLIC_HOST}/photo.webp)`)).toEqual(
+      documentOf(paragraph({ text: "照片", type: "text" })),
+    );
+  });
+
+  it("imports back the picture the Markdown writer wrote", () => {
+    vi.stubEnv("NEXT_PUBLIC_BLOB_HOST", PUBLIC_HOST);
+
+    const document = documentOf({ attrs: { alt: "照片", src: STORED_SRC }, type: "image" });
+
+    expect(importMarkdown(markdownFromDocument(document))).toEqual({ document, refusals: [] });
   });
 
   it("drops an image whose data URL cannot be measured to its alt text", () => {
