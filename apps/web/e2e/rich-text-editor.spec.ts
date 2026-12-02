@@ -1846,6 +1846,12 @@ test("the slash menu lists 图片, and applying it opens the same insert", async
  * draft stores — never the panel's internals. The panel is transient, so the hit-area
  * Instrument does not declare it; these presses at coordinates are what proves its
  * controls are reachable.
+ *
+ * Since #284 the picture's selection is also the proof that the *other* surface is
+ * absent: a node selection has no words, so the row of marks belongs to no state it
+ * can be in, and the panel is the only bar over the picture. Both ways into the
+ * state are asserted, because they are two different presses that used to draw the
+ * same pair of bars.
  */
 test("selecting an image shows the panel, and a text selection hides it", async ({ page }) => {
   await open(page);
@@ -1859,6 +1865,9 @@ test("selecting an image shows the panel, and a text selection hides it", async 
   // one the panel is drawn for, and a case that waited for it to be hidden here would
   // be asserting a state the page never reaches.
   await expect(imagePanel(page)).toBeVisible();
+  // The state the owner reported (#284): one bar over the picture, not two. The row
+  // of marks is not in the document at all while a node is selected.
+  await expect(selectionToolbar(page)).toHaveCount(0);
 
   /*
    * A caret somewhere else is no longer an image selection, and the panel is gone
@@ -1875,6 +1884,8 @@ test("selecting an image shows the panel, and a text selection hides it", async 
   await selectImage(page);
 
   await expect(imagePanel(page)).toBeVisible();
+  // The second way into the same state: the press itself (#284).
+  await expect(selectionToolbar(page)).toHaveCount(0);
   await expect(imagePanelControl(page, "替换")).toBeVisible();
   await expect(imagePanelControl(page, "替代文本")).toBeVisible();
   await expect(imagePanelControl(page, "删除")).toBeVisible();
@@ -1883,6 +1894,26 @@ test("selecting an image shows the panel, and a text selection hides it", async 
   }
   // 100 % is the width a fresh image already has, so its preset says so.
   await expect(widthPreset(page, 100)).toHaveAttribute("aria-checked", "true");
+});
+
+/**
+ * The other atom the same rule covers (#284).
+ *
+ * An upload block is a node too, and the insert leaves it selected — which is how
+ * the formatting row came to sit on the block's own 换一个文件 button (measured at
+ * 375×667 in #270's round). The selected class is asserted first, so the absence
+ * below is read in the state this case claims to be in rather than beside a caret,
+ * which would make the assertion pass without proving anything.
+ */
+test("a refused upload block draws no formatting row either", async ({ page }) => {
+  await open(page);
+  await bodyParagraph(page).click();
+
+  await insertImageFromToolbar(page, notAnImage());
+  const refused = uploadBlocks(page).first();
+  await expect(refused).toBeVisible();
+  await expect(refused).toHaveClass(/ProseMirror-selectednode/);
+  await expect(selectionToolbar(page)).toHaveCount(0);
 });
 
 test("each width preset writes the image's own style and the stored width", async ({ page }) => {

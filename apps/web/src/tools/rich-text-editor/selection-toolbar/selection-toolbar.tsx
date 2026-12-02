@@ -1,5 +1,6 @@
 "use client";
 
+import { NodeSelection } from "@tiptap/pm/state";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
@@ -62,10 +63,20 @@ import { pinnedRowBand } from "../pinned-row/pinned-row";
  * all this needs — draw, measure, place — and the hit-area Instrument holds the
  * "does not cover the selection" claim (`selection-toolbar-clearance`).
  *
- * The row is only in the document while a selection is not empty, or while the link
- * request's field is open at a caret. That is not a detail: `.touch-target` is the
- * hit-area Instrument's marker, and a row of buttons that always exists but is
- * `visibility: hidden` would be measured as controls that answer nowhere.
+ * The row is only in the document while *text* is selected — a non-empty selection
+ * that is not a node selection — or while the link request's field is open at a
+ * caret. "Text" is the load-bearing word since #284: a selected node is a
+ * `NodeSelection`, which is never empty, and it is the state that had this row draw
+ * six marks with nothing to act on beside the picture's own panel. The panel is that
+ * selection's surface; the marks belong to words. The exclusion is the node
+ * selection's rather than the picture's, because an upload block selected is the
+ * same state — it draws its own 换一个文件 so a refusal can be answered — and the
+ * block handle's commands make the same selection on a rule or a table for one
+ * transaction.
+ *
+ * That is not a detail: `.touch-target` is the hit-area Instrument's marker, and a
+ * row of buttons that always exists but is `visibility: hidden` would be measured as
+ * controls that answer nowhere.
  */
 /** The selection's viewport rectangle, for a selection that may span lines. */
 function selectionBox(editor: Editor, from: number, to: number): SelectionBox {
@@ -110,11 +121,22 @@ export function SelectionToolbar({
   const state = useEditorCommandState(editor);
   const selection = useEditorState({
     editor,
-    selector: ({ editor: current }) => ({
-      empty: current.state.selection.empty,
-      from: current.state.selection.from,
-      to: current.state.selection.to,
-    }),
+    selector: ({ editor: current }) => {
+      const { selection: currentSelection } = current.state;
+
+      return {
+        empty: currentSelection.empty,
+        from: currentSelection.from,
+        /*
+         * A `NodeSelection` names one node — a picture, an upload block — and it is
+         * never empty, because the node occupies a range. It is the state the row has
+         * no subject for (#284): inline marks live on text, so the row is not drawn at
+         * all, and the picture's own panel is that selection's surface.
+         */
+        nodeSelected: currentSelection instanceof NodeSelection,
+        to: currentSelection.to,
+      };
+    },
   });
   /*
    * The link-only state (#253) is derived, not stored: the request says whether the
@@ -122,11 +144,17 @@ export function SelectionToolbar({
    * field was last closed at. A press therefore opens the row, closing its field
    * dismisses that press, and the next press is a new count — no effect, and no
    * state that a second request has to remember to clear.
+   *
+   * A press with a node selected is recorded and mounts nothing (#284): `atCaret` is
+   * false, so there is no link-only row, and the row itself is not drawn for a node
+   * selection. A link is a mark on text, so the field this press used to open could
+   * not have written anything to an atom — a control with no subject, in the row this
+   * change takes off the picture.
    */
   const [dismissed, setDismissed] = useState(0);
   const linkOnly = linkRequest.atCaret && linkRequest.count > dismissed && selection.empty;
 
-  const visible = !selection.empty || linkOnly;
+  const visible = (!selection.empty && !selection.nodeSelected) || linkOnly;
 
   // The row's own box, measured after it is drawn and before the browser paints it.
   const barRef = useRef<HTMLDivElement>(null);

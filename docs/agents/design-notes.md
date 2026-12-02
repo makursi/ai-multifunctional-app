@@ -567,3 +567,39 @@ Four facts framed the tree, and every branch below hangs off one of them:
 - **A second normaliser on the server** (client for big files, `putImage` for the rest). Two answers to "what does the stored picture look like".
 - **`export { POST } from …` as the route file.** Next finds handlers by module export; the wrapper is the shape the installed docs show, and the clever version buys nothing.
 - **Hand-drawn block markup, or `lucide-react` for its icons.** `docs/adr/0018-one-component-layer.md` names the Primitive layer, and `docs/adr/0009-phosphor-icons-through-iconify.md` names the icon path.
+
+---
+
+# Rich Text Editor — a node selection's only surface (2026-12-02)
+
+## The question
+
+The owner used the built page and reported one state: pressing a picture draws two floating bars around it — the picture's own 图片操作 panel and the 选中文本的格式 row — one above and one below when the picture sits near the top of the viewport, on top of each other lower down. The row had no subject there, and on a phone the two bars competed for the same thumb.
+
+The session's real question was narrower than "remove a bar": **when a selection is a node rather than words, which surface owns it — and what was the sentence already in `core/layers.ts` supposed to mean?** That file had recorded that the page's two selection surfaces never appear for the same selection; #218 made the sentence false and nothing re-read it. The tree settled over one round of four questions the same day; its spec is #284, and the change is one branch and one pull request.
+
+## Settled branches
+
+1. **The predicate is the selection's kind, not the picture's.** A `NodeSelection` draws no format row: that is a picture, an upload block, and — only inside the block handle's commands, for one transaction — a rule or a table. Inline marks live on text, so the row has no subject for a node selection; and one condition on the model's own fact covers the next atom the schema grows, where "not an image" would have to be extended every time. The image panel is that selection's surface, and neither component learns about the other.
+2. **`Ctrl/⌘+K` on a node selection opens nothing.** The request is still recorded (the counter is unchanged) but the link-only state is caret-only by construction, and a link is a mark on text: the address field this press used to open could not have written anything to an atom. A dead control is the class this Tool keeps out, so the press is silent and the rule file says why.
+3. **The Gate is the proof, at both ways into the state, and once on another atom.** The existing image-panel case already reaches a selected picture twice — the insert leaves the node selected, and a press selects it later — and both ends now assert the panel is drawn and the row is not in the document at all. A second case puts a file the rules refuse into the document, which leaves the upload block selected, reads the block's `ProseMirror-selectednode` class first and only then the row's absence — so what is proved is the predicate itself (the node selection's, not the picture's). No new seam, and no pure function: the condition's inputs are two booleans, matching the row's existing derived link-only state, which has no unit test either.
+4. **The instrument's workaround retired with its cause.** The upload hook used to send a real right-arrow before reading an upload block's 换一个文件, because the row sat exactly on that button at 375×667 and the walk read 1×1 (measured in #270's round). With the row no longer drawn for a node selection, the press and its helper are gone: leaving them would mask a regression of this rule instead of exposing it, which is the one thing a workaround must not do.
+5. **The layer sentence was amended, not deleted.** `core/layers.ts` says the two selection surfaces never co-occur; the note now records that between #218 and #284 they did, and that this change makes the old sentence true of them again. The handle remains the surface that legitimately shares the page with the row.
+6. **Nothing geometric moved.** The same placement functions, the same band, the same eight-pixel gap and the same layer: the overlap disappeared because one of the two surfaces is no longer drawn, not because either was re-placed. The two clearance Claims keep their predicates, and their readings are unchanged.
+7. **One commit, one reason.** The rule file, the README (three places), the QA checklist, the layer comment, the instruments document and this note land with the code, because a rule whose file still says "a non-empty selection" is a rule the next session re-derives wrongly.
+
+## Open branches
+
+- **The upload block is asserted; a rule or a table is not, and cannot easily be.** The upload block's case above is a Gate case now, and the block's own 换一个文件 still has its instrument reading. A rule cannot be node-selected by a pointer press: its box is a one-pixel border, and a press at its centre rounds into the gap, where ProseMirror puts a `GapCursor` — recorded because the first attempt at gating the general rule tried exactly that and the selected class never appeared. The rule's and the table's node selections exist only inside the block handle's commands, for one transaction, so they are not states a visitor dwells in and are covered by the same predicate rather than by their own case.
+- **A link on a picture does not exist and is not asked for.** If it ever is, it is a node attribute and its own panel control, not this row — the marks are not the place a link on an atom would live.
+- **`Ctrl/⌘+K` on a node is silent, and it is a person's check.** A Gate case would have to assert an absence straight after a keypress, and that assertion passes before the page has had a chance to draw anything — the wrong shape for the tier. The QA checklist carries it as an unmarked item, and the rule file says why the press cannot do anything. If a writer ever wants feedback from that press, the place is a sentence owned by the key's request, not a surface that would put a dead field back on the picture.
+
+## Rejected branches, and why
+
+- **Hide only for pictures.** It couples the row to the panel's own test, and the next atom the schema grows — an upload block joined the Tool after the panel did, which is exactly how this defect arrived — repeats it one release later.
+- **Keep the row and drop the marks, leaving the link action.** That is exactly the state `Ctrl/⌘+K` made: a field that cannot write to an atom, dressed as the answer to a press.
+- **Draw the row disabled for a node selection.** This Tool's rule is against a disabled control with no reason; 重试 and 表格 are the precedents, and both are absent or absent-and-one-state rather than disabled.
+- **A pure "should the row be drawn" function with its own unit test.** Its whole input is two booleans derived from one selection; the existing link-only derivation has carried the same shape, untested, since #253, and the Gate holds the behaviour a visitor can see.
+- **Coupling through `useSelectedImage`, or a `hidden` prop from the page.** The page would then know a surface's internals, and the row's own rule would live in two files instead of one.
+- **An instrument Claim that the row is absent for a node selection.** Existence is behaviour, and the tier rule gives that to the Gate; the instrument owns where a surface is drawn once it exists.
+- **Deleting the `core/layers.ts` sentence instead of amending it.** The invariant is still worth stating, and the amendment records the window in which it was false so the next reader does not re-litigate it.

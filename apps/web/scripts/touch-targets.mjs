@@ -343,8 +343,9 @@ const PAGES = [
      * `<button>`, and the gate presses it at its coordinates after refusing a write.
      *
      * #208's two surfaces are transient in the same way: the slash menu exists only
-     * between typing `/` and applying a row, and the selection toolbar only while a
-     * selection is not empty (it is not in the document at all otherwise). The gate
+     * between typing `/` and applying a row, and the selection toolbar only while
+     * text is selected (it is not in the document at all otherwise — a node
+     * selection draws its own surface, or none, since #284). The gate
      * presses them at their coordinates, and #251's `slash` hook reaches the menu's
      * rows with the same walk as every other control; nothing here names them,
      * because a name in this list is a control that must be there on load.
@@ -2058,15 +2059,14 @@ async function measureUploadBlock(client, page) {
   await waitForElement(client, upload.button);
 
   /*
-   * The insertion can leave the new block as a node selection, and the floating
-   * toolbar is drawn from any non-empty selection: at 375×667 its 高亮 button sat
-   * exactly on the block's own button (measured), so the walk read 1x1 for a
-   * control that is 44px. A real right-arrow is the gesture that collapses it — the
-   * editor's own keymap moves the caret out of the atom and updates the state the
-   * toolbar renders from, while a DOM range is not always adopted (`selectTextOnce`
-   * records the same measurement) and a press can land on the toolbar itself.
+   * No key is sent before the reading since #284: the insert can leave the new block
+   * as a node selection, and the formatting row used to be drawn for any non-empty
+   * selection — at 375×667 its 高亮 button sat exactly on this block's own button and
+   * the walk read 1x1 (measured). The row is not drawn for a node selection any
+   * more, so nothing covers the button and this claim reads the state the insert
+   * leaves. A right-arrow here would hide a regression of that rule instead of
+   * proving it: what the walk now measures is whether anything sits on the control.
    */
-  await pressArrowRight(client);
 
   const reading = JSON.parse(await client.evaluate(UPLOAD_CONTROL(upload)));
 
@@ -2543,30 +2543,6 @@ async function pressEnter(client) {
     nativeVirtualKeyCode: 13,
     type: "keyUp",
     windowsVirtualKeyCode: 13,
-  });
-}
-
-/**
- * One right-arrow, through CDP's own input.
- *
- * Used to collapse a node selection the editor was left with: the key goes through
- * the editor's own keymap, so the selection the toolbar renders from changes even
- * when a DOM range set from outside would not be adopted.
- */
-async function pressArrowRight(client) {
-  await client.send("Input.dispatchKeyEvent", {
-    code: "ArrowRight",
-    key: "ArrowRight",
-    nativeVirtualKeyCode: 39,
-    type: "keyDown",
-    windowsVirtualKeyCode: 39,
-  });
-  await client.send("Input.dispatchKeyEvent", {
-    code: "ArrowRight",
-    key: "ArrowRight",
-    nativeVirtualKeyCode: 39,
-    type: "keyUp",
-    windowsVirtualKeyCode: 39,
   });
 }
 
