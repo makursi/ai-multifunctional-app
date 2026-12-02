@@ -1,7 +1,8 @@
 /**
  * The image node's shared rules: the width it may be drawn at, what remains of an
- * image that cannot be drawn (#216, #220), where an inserted picture lands
- * (#242), and the three spellings of a stored picture (#272).
+ * image that cannot be drawn (#216, #220), where an inserted picture lands or which
+ * block a chosen file fills (#242, #275), and the three spellings of a stored
+ * picture (#272).
  *
  * The first two used to live twice. The node (`editor/image-extension.ts`) parsed
  * and rendered the percentage, and the HTML writer (`core/html.ts`) clamped the same
@@ -36,21 +37,25 @@ export const IMAGE_ROUTE = "/api/images";
 const PUBLIC_SCHEME = "https://";
 
 /**
- * Where an inserted picture goes (#242).
+ * Where an inserted picture goes (#242, #275).
  *
  * It is a decision rather than a position, and the type is what says so: `above` is
  * a named top-level block the image becomes the predecessor of, which is 在上方插入's
  * row and nothing else, while `caret` is the visitor's own selection, which is the
- * toolbar's button, a drop and a paste. The picker's file arrives after the system
- * dialog, so the request that opened it has to carry the decision across that gap;
- * a bare `number | null` left the two meanings in a doc comment, where "before this
+ * toolbar's button, a drop and a paste. `replace` is the block a chosen file fills
+ * instead of preceding — 换一个文件's request — and it names the same kind of
+ * top-level position for the same reason: the picker's file arrives after the system
+ * dialog, so the request that opened it has to carry the decision across that gap.
+ * A bare `number | null` left the meanings in a doc comment, where "before this
  * block" and "not asked yet" were the same value and a call site could pass either.
  */
 export type ImageDestination =
   /** The image is inserted directly before the top-level block that starts at `pos`. */
   | { readonly kind: "above"; readonly pos: number }
   /** The image is inserted at the visitor's selection, as every other path inserts. */
-  | { readonly kind: "caret" };
+  | { readonly kind: "caret" }
+  /** The upload block that starts at `pos` is the one this file fills. */
+  | { readonly kind: "replace"; readonly pos: number };
 
 /** The narrowest a picture may be drawn, in percent of the measure. */
 const MIN_IMAGE_WIDTH = 1;

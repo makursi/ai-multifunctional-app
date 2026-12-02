@@ -6,7 +6,7 @@ import { TableKit } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extensions";
 import { EditorContent, useEditor, type JSONContent } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
-import { type DragEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type DragEvent, useCallback, useEffect, useReducer, useRef, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
@@ -20,15 +20,19 @@ import type { ImageDestination } from "./core/image";
 import type { SaveStatus } from "./core/save";
 import { Alignment } from "./editor/align-extension";
 import { ImageNode } from "./editor/image-extension";
+import { ImageUploadNode } from "./editor/image-upload-extension";
 import {
   imageFiles,
   insertImageFile,
   replaceImageFile,
+  uploadBlockPosition,
+  uploadEntries,
   type ImageReplacement,
 } from "./editor/insert-image";
 import { useDraft } from "./hooks/use-draft/use-draft";
 import type { ImageOpenRequest } from "./image-insert/image-insert";
 import { ImagePanel } from "./image-panel/image-panel";
+import { UploadStateProvider, type UploadEntry } from "./image-upload/upload-state";
 import { PinnedRow } from "./pinned-row/pinned-row";
 import { SelectionToolbar, type LinkRequest } from "./selection-toolbar/selection-toolbar";
 import { SlashMenuExtension } from "./slash-menu/slash-menu-extension";
@@ -40,6 +44,15 @@ const BODY_PLACEHOLDER = "开始写吧，输入 `/` 插入内容";
 
 /** The accessible name of the editing surface; the gate finds the editor by it. */
 const EDITOR_LABEL = "文档内容";
+
+/**
+ * The live upload map at rest: no upload, so every block reads 未完成 (#273, #275).
+ *
+ * It is one module-level value rather than a fresh map per mount because the
+ * reducer never mutates its state: an empty map is the same answer for every page,
+ * and sharing it keeps the initial render from allocating one it will discard.
+ */
+const NO_UPLOADS: ReadonlyMap<string, UploadEntry> = new Map();
 
 /**
  * The canvas's typography, and the rule that paints the two placeholders.
@@ -264,33 +277,48 @@ function EditorSurface({
   const [linkRequest, setLinkRequest] = useState<LinkRequest>({ atCaret: false, count: 0 });
 
   /*
-   * 插入图片 (#216, #242).
+   * 插入图片 (#216, #242, #275).
    *
-   * Three paths reach one insert: the toolbar's button and its file input, a drop
-   * on the canvas, and a paste carrying image files. The picker is the toolbar's,
-   * so the two menus' 图片 rows cannot open it themselves — they run no chain, and
-   * they ask for the picker through `imageRequest`, a counter for the same reason
-   * the link's `Mod-K` request is one: the second application must open it again.
+   * Every way in reaches one path: the toolbar's button and its file input, the
+   * slash menu's 图片 row, 在上方插入, a drop on the canvas, a paste carrying image
+   * files, and the upload block's 换一个文件. The picker is the toolbar's, so the
+   * menus and the block cannot open it themselves — they run no chain, and they ask
+   * for it through `imageRequest`, a counter for the same reason the link's `Mod-K`
+   * request is one: the second application must open it again.
    *
-   * The request also carries the destination 在上方插入 named (#242), because that
-   * row's image is the block's new *predecessor* rather than an insert at the caret.
-   * Nothing is written when the row is pressed: the file is what lands, and a
-   * picker the visitor dismisses therefore leaves the document exactly as it was.
+   * The request also carries the destination the entry named: 在上方插入's block
+   * (#242), the caret the three caret paths insert at, or the upload block 换一个文件
+   * wants filled (#275). Nothing is written when a row or the block's button is
+   * pressed: the file is what lands, and a picker the visitor dismisses therefore
+   * leaves the document exactly as it was.
    *
    * `notice` is the sentence a refused action shows, and `null` means the last
    * attempt was kept. It is state rather than a callback because the sentence
-   * belongs between the toolbar and the canvas, where all the insert paths can
-   * reach it — and, since #220, the import as well: an imported file's refused
-   * images are the same rule and therefore the same sentence, handed down from the
-   * file menu rather than painted in a menu that is already closed. #236's 拷贝文字
-   * joins them: a clipboard the browser refused is the same kind of answer, so it
-   * is painted on the same line rather than in a toast of its own.
+   * belongs between the toolbar and the canvas, where the import and the clipboard
+   * can reach it: an imported file's refused images are the same rule and therefore
+   * the same sentence, handed down from the file menu rather than painted in a menu
+   * that is already closed, and #236's 拷贝文字 joins them because a clipboard the
+   * browser refused is the same kind of answer. A chosen file's refusal is not here
+   * since #275: the upload block shows its own rule's sentence where the picture was
+   * going to be. A replacement's refusal has no block to show it, so it keeps this
+   * line.
    */
   const [imageRequest, setImageRequest] = useState<ImageOpenRequest>({
     count: 0,
     destination: { kind: "caret" },
   });
   const [notice, setNotice] = useState<string | null>(null);
+
+  /*
+   * The live upload map (#275): what each block in the document is doing, keyed by
+   * the identity the block carries. It is page state, not document state (#270's
+   * fifth decision), so it is a reducer beside the editor rather than a node
+   * attribute: a reload, or an undo past a finished upload, finds no entry and the
+   * block reads 未完成. `uploadEntries` is the pure transition table — inserted,
+   * staged, stored, refused, unfinished, cancelled — and the provider below is what
+   * the node view reads, because TipTap renders that view outside this tree.
+   */
+  const [uploads, dispatchUploads] = useReducer(uploadEntries, NO_UPLOADS);
 
   /*
    * The canvas card, which the block handle measures to choose its home (#229),
@@ -435,6 +463,14 @@ function EditorSurface({
        */
       ImageNode,
       /*
+       * The upload block (#273, #275). Registering it is what puts the node type in
+       * the schema; nothing writes one until `insertImageFile` does, and the node
+       * view paints the live map the provider below holds. It is registered after
+       * the image node because it is the image's waiting room: a stored file leaves
+       * this node and becomes that one, in one transaction.
+       */
+      ImageUploadNode,
+      /*
        * 高亮 (#230). One mark and no attributes: `multicolor` stays off, so the
        * mark carries no `color` and renders as a plain `<mark>`. The fill is the
        * site's token, which is what makes the document's meaning "highlighted"
@@ -553,34 +589,38 @@ function EditorSurface({
   });
 
   /*
-   * The one insert the three image paths share (#216), plus 在上方插入's (#242).
+   * The one path every entry reaches (#216, #242, #275).
    *
-   * The rules and the command are `editor/insert-image.ts`'s; what this callback
-   * owns is the answer: a kept file clears any sentence left by the last one, and a
-   * refused one paints the sentence that says which rule it broke.
+   * The rules, the block and the upload are `editor/insert-image.ts`'s; what this
+   * callback owns is the wiring: the live map's dispatch, and the sentence line. A
+   * chosen file's refusal is the block's own now — the block paints the rule's
+   * sentence where the picture was going to be — so this line is cleared rather than
+   * repainted: the attempt is the visitor's answer to whatever sentence was there.
    *
-   * `destination` is the named block's position when the picker was opened for
-   * 在上方插入 and the caret for the three paths that insert at the visitor's
-   * selection. It comes from the request rather than from the selection: the picker
-   * is what the visitor answers after the dialog, and a position read then would be
-   * a second answer to a question the press already answered.
+   * `destination` is the block's position when the picker was opened for 在上方插入
+   * or for the block's own 换一个文件, and the caret for every path that inserts at
+   * the visitor's selection. It comes from the request rather than from the
+   * selection: the picker is what the visitor answers after the dialog, and a
+   * position read then would be a second answer to a question the press already
+   * answered.
    *
-   * It returns a promise because its callers have to be able to wait for the node
-   * to land: a drop of several files admits the second one against a document the
-   * first one has already changed (see the drop and paste handlers above).
+   * It returns a promise because its callers have to be able to wait for the upload:
+   * a drop of several files admits the second one against a document the first one
+   * has already changed (see the drop and paste handlers above).
    */
   const insertImage = useCallback(
     async (file: File, destination: ImageDestination = { kind: "caret" }) => {
       if (editor === null) return;
 
-      /*
-       * A rejected read (a file the browser will not hand back) draws no sentence:
-       * it is not one of the four rules and has nothing the visitor could act on, so
-       * the canvas stays as it was and the previous sentence is cleared.
-       */
-      const refusal = await insertImageFile(editor, file, destination).catch(() => null);
+      setNotice(null);
 
-      setNotice(refusal === null ? null : IMAGE_REFUSAL_TEXT[refusal]);
+      try {
+        await insertImageFile(editor, file, destination, dispatchUploads);
+      } catch {
+        // A position that no longer exists — the block 在上方插入 named was deleted
+        // while the picker was open, say — has nowhere to put the block. Nothing was
+        // written, so there is nothing to paint and nothing to take back.
+      }
     },
     [editor],
   );
@@ -590,13 +630,34 @@ function EditorSurface({
   }, [insertImage]);
 
   /*
-   * 替换 in the image panel (#218).
+   * 换一个文件 (#275): the block wants another file, and the picker belongs to the
+   * toolbar. The block hands over its identity rather than a position — the map is
+   * keyed by identity, and the block may have moved since it was rendered — so the
+   * position is read from the document here, when the picker is asked for, and
+   * travels with the request the way 在上方插入's does.
+   */
+  const chooseAnotherFile = useCallback(
+    (identity: string) => {
+      if (editor === null) return;
+
+      const pos = uploadBlockPosition(editor.state.doc, identity);
+      if (pos === null) return;
+
+      requestImagePicker({ kind: "replace", pos });
+    },
+    [editor, requestImagePicker],
+  );
+
+  /*
+   * 替换 in the image panel (#218, #275).
    *
-   * The panel's own control, the same read-and-admit path as the insert, and the same
-   * answer: a kept file clears the sentence the last refusal left, a refused one
-   * paints its rule's sentence between the toolbar and the canvas. The difference
-   * from `insertImage` is only which image the file lands on, and that is
-   * `editor/insert-image.ts`'s — this callback owns the answer, not the rule.
+   * The panel's own control and the one replacement path: the file is admitted and
+   * uploaded through the same pipeline as an insert, and only the stored path is
+   * written back — through `updateAttributes`, which merges, so the alt text and the
+   * width the visitor wrote stay as they are. A refusal paints its rule's sentence
+   * between the toolbar and the canvas, because a replacement has no block to show
+   * it; an upload that did not finish leaves the old picture untouched and says
+   * nothing, which is the same answer a file the browser would not read gives.
    */
   const replaceImage = useCallback(
     (image: ImageReplacement, file: File) => {
@@ -612,8 +673,9 @@ function EditorSurface({
 
   /*
    * The import's refused images are the same four sentences, so they arrive as a
-   * rule id and are painted as text: the one line above is every refusal's home,
-   * whether a file was inserted, replaced, imported or a clipboard write refused.
+   * rule id and are painted as text: the one line above is the import's, the
+   * clipboard's and a replacement's home, because a replacement has no block to
+   * carry the sentence and the other two never had a picture to place.
    */
   const announceImageRefusal = (refusal: ImageRefusal | null) => {
     setNotice(refusal === null ? null : IMAGE_REFUSAL_TEXT[refusal]);
@@ -688,83 +750,91 @@ function EditorSurface({
      * the wrapper's bottom edge, which is the card's own bottom because the wrapper
      * adds no box. The placeholder above is the card's measured width and height, so
      * the canvas does not move when the editor arrives.
+     *
+     * The upload map's provider wraps the whole surface (#275). It has to be above
+     * `EditorContent`, not beside it: TipTap renders a block's node view through a
+     * portal under that component, so a provider over the editor is the only place
+     * the block can read what its upload is doing. The provider is mounted whether
+     * or not the editor exists, so the tree's shape does not change when it arrives.
      */
-    <div className="mx-auto mt-10 w-full max-w-[960px] sm:mt-12">
-      {editor === null ? (
+    <UploadStateProvider entries={uploads} onChooseAnotherFile={chooseAnotherFile}>
+      <div className="mx-auto mt-10 w-full max-w-[960px] sm:mt-12">
+        {editor === null ? (
+          <div
+            aria-hidden
+            className="mx-auto h-[60px] w-[324px] max-w-full rounded-lg border border-border bg-background"
+          />
+        ) : (
+          <>
+            <PinnedRow rowRef={pinnedRow}>
+              <EditorToolbar
+                editor={editor}
+                imageRequest={imageRequest}
+                onClear={handleClear}
+                onImportRefusal={announceImageRefusal}
+                onInsertImage={insertImage}
+                onRetry={onRetry}
+                saveStatus={saveStatus}
+              />
+            </PinnedRow>
+            {notice === null ? null : (
+              /*
+               * The refusal sentence sits between the toolbar and the canvas, where
+               * the action that produced it is, and it is an `Alert` because the site
+               * already presents what a file was refused for that way
+               * (image-converter's lists). One line, not a toast: a sentence the
+               * visitor has to dismiss is a modal chore for an action that did not
+               * happen, and the next attempt — which is the visitor's next move —
+               * replaces this one. Since #236 a clipboard refusal is the second
+               * sentence painted here, because it is the same kind of answer.
+               */
+              <Alert className="mt-3" variant="destructive">
+                <AlertDescription>{notice}</AlertDescription>
+              </Alert>
+            )}
+            {/*
+             * The selection toolbar is a fixed-position row placed from the
+             * selection's own rectangle, so its place in this tree is only where it
+             * is rendered: nothing about it is drawn between the toolbar and the
+             * canvas. The image panel (#218) is the other selection surface: it is
+             * drawn only while the selection is an image, and it is placed from the
+             * picture's own box, so it sits here for the same reason.
+             */}
+            <SelectionToolbar editor={editor} linkRequest={linkRequest} pinnedRow={pinnedRow} />
+            <ImagePanel editor={editor} onReplaceImage={replaceImage} pinnedRow={pinnedRow} />
+          </>
+        )}
+
         <div
-          aria-hidden
-          className="mx-auto h-[60px] w-[324px] max-w-full rounded-lg border border-border bg-background"
-        />
-      ) : (
-        <>
-          <PinnedRow rowRef={pinnedRow}>
-            <EditorToolbar
-              editor={editor}
-              imageRequest={imageRequest}
-              onClear={handleClear}
-              onImportRefusal={announceImageRefusal}
-              onInsertImage={insertImage}
-              onRetry={onRetry}
-              saveStatus={saveStatus}
-            />
-          </PinnedRow>
-          {notice === null ? null : (
-            /*
-             * The refusal sentence sits between the toolbar and the canvas, where
-             * the action that produced it is, and it is an `Alert` because the site
-             * already presents what a file was refused for that way
-             * (image-converter's lists). One line, not a toast: a sentence the
-             * visitor has to dismiss is a modal chore for an action that did not
-             * happen, and the next attempt — which is the visitor's next move —
-             * replaces this one. Since #236 a clipboard refusal is the second
-             * sentence painted here, because it is the same kind of answer.
-             */
-            <Alert className="mt-3" variant="destructive">
-              <AlertDescription>{notice}</AlertDescription>
-            </Alert>
-          )}
-          {/*
-           * The selection toolbar is a fixed-position row placed from the
-           * selection's own rectangle, so its place in this tree is only where it
-           * is rendered: nothing about it is drawn between the toolbar and the
-           * canvas. The image panel (#218) is the other selection surface: it is
-           * drawn only while the selection is an image, and it is placed from the
-           * picture's own box, so it sits here for the same reason.
-           */}
-          <SelectionToolbar editor={editor} linkRequest={linkRequest} pinnedRow={pinnedRow} />
-          <ImagePanel editor={editor} onReplaceImage={replaceImage} pinnedRow={pinnedRow} />
-        </>
-      )}
+          className="mx-auto mt-6 w-full max-w-[720px] rounded-lg border border-border bg-background p-5 focus-within:border-ring"
+          data-slot="rich-text-canvas"
+          onDragOver={handleCanvasDragOver}
+          onDrop={handleCanvasDrop}
+          ref={canvas}
+          style={inset ? { paddingLeft: BLOCK_HANDLE_INSET } : undefined}
+        >
+          <EditorContent editor={editor} />
+        </div>
 
-      <div
-        className="mx-auto mt-6 w-full max-w-[720px] rounded-lg border border-border bg-background p-5 focus-within:border-ring"
-        data-slot="rich-text-canvas"
-        onDragOver={handleCanvasDragOver}
-        onDrop={handleCanvasDrop}
-        ref={canvas}
-        style={inset ? { paddingLeft: BLOCK_HANDLE_INSET } : undefined}
-      >
-        <EditorContent editor={editor} />
+        {/*
+         * 块手柄 (#229) is mounted after the card on purpose. It measures the named
+         * block's rectangle on its first layout pass, and the editor's DOM is
+         * attached to the card by `EditorContent`'s own mount, which happens in the
+         * same commit: a handle rendered before the card would measure a detached
+         * block and be drawn in the wrong place until the next render. Its place in
+         * the tree has no visual meaning — it is `position: fixed` and placed from
+         * the block it names.
+         */}
+        {editor === null ? null : (
+          <BlockHandle
+            canvas={canvas}
+            editor={editor}
+            onClipboardResult={announceClipboardResult}
+            onImageRequest={requestImagePicker}
+            pinnedRow={pinnedRow}
+          />
+        )}
       </div>
-
-      {/*
-       * 块手柄 (#229) is mounted after the card on purpose. It measures the named
-       * block's rectangle on its first layout pass, and the editor's DOM is
-       * attached to the card by `EditorContent`'s own mount, which happens in the
-       * same commit: a handle rendered before the card would measure a detached
-       * block and be drawn in the wrong place until the next render. Its place in
-       * the tree has no visual meaning — it is `position: fixed` and placed from
-       * the block it names.
-       */}
-      {editor === null ? null : (
-        <BlockHandle
-          canvas={canvas}
-          editor={editor}
-          onClipboardResult={announceClipboardResult}
-          onImageRequest={requestImagePicker}
-          pinnedRow={pinnedRow}
-        />
-      )}
-    </div>
+    </UploadStateProvider>
   );
 }
