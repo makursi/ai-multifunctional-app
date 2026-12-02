@@ -235,7 +235,7 @@
 - **粘贴走同一条消毒**：编辑器在 `editorProps.transformPastedHTML` 里调用 `sanitizeHtml`，ProseMirror 解析之前脚本就没了，而不是指望 schema 去拒绝它。这也是「粘贴的 HTML 被消毒」这条验收的实现。
 - **草稿非空时先问**：`isEmptyDocument`（`core/document.ts`）判断的是「有没有可失去的内容」：任何非空文本、任何 `horizontalRule` 都算；两个空块、空标题、只有空行不算。窗口是一个生成的 `AlertDialog`（`radix-ui` 的 `AlertDialog`，`alert-dialog.tsx`），标题「替换当前文档？」，说明「导入的文件会替换当前文档，取消则保持原样。」，按钮「取消」与「替换」，各 44px 并带 `.touch-target`；这四句在 `core/copy.ts`，由 Vitest 盯住措辞与标点。取消关闭弹窗、文档一个字节都不动，替换才 `setContent`。焦点、Escape 与焦点陷阱由 Radix 负责。
 - **导入的结果是一次普通改动**：`setContent` 默认发出 update，所以 #209 的防抖保存照常工作；导入后的文档可编辑、可继续排版、导出规则完全一样，没有任何「导入模式」标志。
-- 导入与粘贴都**不请求任何 origin**，也不新增依赖；文件读取用 `File.text()`，解析是纯函数。
+- 导入、以及粘贴 HTML，都**不请求任何 origin**，也不新增依赖；文件读取用 `File.text()`，解析是纯函数。**粘贴图片文件不走这条**：它和另外四条入口一样走同一条上传（#275），请求只发往本站的 `/api/images`，图片的字节因此会上传到本站的存储；导入的那份文件自己仍然不发出一个字节。
 
 ## 图片
 

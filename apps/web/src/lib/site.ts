@@ -10,7 +10,18 @@ const fallbackUrl = "http://localhost:3000";
 
 export const siteName = "马库斯的大书箱";
 
-export const siteDescription = "一批单一用途的浏览器小工具。不需要账号，文件不会离开你的设备。";
+/**
+ * What the site is, in one sentence, for the homepage and the default metadata.
+ *
+ * It names the editor's exception because this sentence is the front door's: the
+ * site promises that files stay on the device, and one Tool now uploads the
+ * pictures it inserts. A description that kept the unqualified promise would be
+ * false on every share card of a page that inherits it, which is the same class
+ * of lie a design document is not allowed to tell (`docs/adr/0021-…`). The footer
+ * states the same exception on the one page it applies to, in the same words.
+ */
+export const siteDescription =
+  "一批单一用途的浏览器小工具。不需要账号；文件在这台设备上处理，只有富文本编辑器的图片会上传到本站的存储。";
 
 /**
  * Canonical origin, falling back to localhost so dev needs no configuration.
