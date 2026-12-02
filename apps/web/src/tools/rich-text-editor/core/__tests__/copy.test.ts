@@ -217,21 +217,22 @@ describe("the import confirmation copy", () => {
 });
 
 /**
- * The four sentences an image is refused with (#216).
+ * The three sentences an image is refused with (#216, #270).
  *
  * A refusal has to name the rule it broke, because the visitor's next move depends
  * on which one it was: a resized file fixes 过大, a different screenshot fixes 类型,
- * and a full document fixes neither. So the four are held apart here, with the
+ * and a full document fixes neither. So the three are held apart here, with the
  * limits the rules actually enforce spelled out — the numbers exist in two places
  * (the admission module and these sentences) and only one of them can be wrong
- * without this test noticing.
+ * without this test noticing. The retired byte total has no sentence and no rule
+ * to disagree with.
  */
 describe("the image refusal copy", () => {
-  it("has one different sentence for each of the four rules", () => {
+  it("has one different sentence for each of the three rules", () => {
     const sentences = Object.values(IMAGE_REFUSAL_TEXT);
 
-    expect(sentences).toHaveLength(4);
-    expect(new Set(sentences).size).toBe(4);
+    expect(sentences).toHaveLength(3);
+    expect(new Set(sentences).size).toBe(3);
   });
 
   it("names the formats it takes and the two per-file limits", () => {
@@ -243,9 +244,8 @@ describe("the image refusal copy", () => {
     expect(IMAGE_REFUSAL_TEXT.size).toContain("2 MB");
   });
 
-  it("says what the document's two limits are", () => {
+  it("says what the document's one limit is", () => {
     expect(IMAGE_REFUSAL_TEXT.count).toContain("十张");
-    expect(IMAGE_REFUSAL_TEXT.total).toContain("40 MB");
   });
 
   it("is a sentence: full-width stop, no dash, no Latin mark at the end", () => {

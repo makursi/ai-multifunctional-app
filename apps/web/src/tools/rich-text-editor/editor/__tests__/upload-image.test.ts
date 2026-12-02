@@ -10,7 +10,7 @@ import { uploadImageFile, requestUpload } from "@/tools/rich-text-editor/editor/
  * been normalised by the browser half, and `requestUpload` only has to put them in
  * one multipart part named `file`, send them to this origin, and turn the route's
  * answer into the three states the block can paint — stored, refused by one of
- * admission's four rules, or unfinished. The `fetch` is injected exactly so these
+ * admission's three rules, or unfinished. The `fetch` is injected exactly so these
  * tests open no socket: the assertions are about the request that would leave and
  * the answer that would come back, not about a server this machine has to run.
  *
@@ -155,7 +155,7 @@ describe("uploadImageFile", () => {
       type: "text/plain",
     });
 
-    const outcome = await uploadImageFile(file, { count: 0, totalBytes: 0 }, { fetch });
+    const outcome = await uploadImageFile(file, { count: 0 }, { fetch });
 
     expect(outcome).toEqual({ kind: "refused", refusal: "type" });
     // The refusal came from the sixteen-byte head, not from the server: no request
@@ -199,7 +199,7 @@ describe("the stage each phase reports", () => {
 
     const outcome = await uploadImageFile(
       pngFile(),
-      { count: 0, totalBytes: 0 },
+      { count: 0 },
       {
         fetch,
         onStage: (stage) => stages.push(stage),
@@ -218,7 +218,7 @@ describe("the stage each phase reports", () => {
 
     await uploadImageFile(
       file,
-      { count: 0, totalBytes: 0 },
+      { count: 0 },
       {
         fetch,
         onStage: (stage) => stages.push(stage),

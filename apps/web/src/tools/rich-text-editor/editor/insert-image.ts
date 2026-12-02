@@ -10,8 +10,8 @@ import {
 } from "../core/admission";
 import { IMAGE_ALT_FALLBACK } from "../core/copy";
 import { DEFAULT_IMAGE_WIDTH, type ImageDestination } from "../core/image";
-import { IMAGE_UPLOAD_NODE, newUploadIdentity, type UploadStage } from "../core/upload-block";
-import type { UploadEntry } from "../image-upload/upload-state";
+import { IMAGE_UPLOAD_NODE, newUploadIdentity, uploadBlockIdentity } from "../core/upload-block";
+import type { UploadEntryAction } from "../core/upload-entries";
 import { insertionPointAfterSelectedNode } from "./insertion-point";
 import { uploadImageFile, type UploadOutcome } from "./upload-image";
 
@@ -48,7 +48,7 @@ import { uploadImageFile, type UploadOutcome } from "./upload-image";
  * uploads through the same pipeline while keeping the alt text and width the
  * visitor wrote.
  *
- * A refusal is one of admission's four rules and the block owns its sentence. An
+ * A refusal is one of admission's three rules and the block owns its sentence. An
  * unfinished upload is everything the visitor cannot act on differently — an
  * aborted request, a dropped connection, a 5xx, a 400 or 403 — and its only next
  * step is the same as a block restored after a reload: choose the file again.
@@ -89,79 +89,12 @@ function altFromName(name: string): string {
 }
 
 /**
- * One change to the live upload map (#275).
- *
- * The six transitions are named rather than folded into "busy" and "gone" because
- * each is a different answer to the visitor and the tests pin them apart: `stored`
- * ends with a picture, `refused` ends with the rule's sentence, and `unfinished` and
- * `cancelled` end with the fourth state. A `cancelled` action is the abort signal's
- * event rather than a button's: the block's control only aborts, and the listener
- * this module attaches turns that into the entry's removal.
+ * The live map's entry type and transition table are `core/upload-entries.ts`'s;
+ * this module only dispatches actions into it. Both live in core because the table
+ * is pure and Node-tested — keeping it here made the editor layer import its entry
+ * type from a React context component, an upward dependency that had no reason to
+ * exist.
  */
-export type UploadEntryAction =
-  | { readonly kind: "inserted"; readonly identity: string; readonly abort: AbortController }
-  | { readonly kind: "staged"; readonly identity: string; readonly stage: UploadStage }
-  | { readonly kind: "stored"; readonly identity: string }
-  | { readonly kind: "refused"; readonly identity: string; readonly refusal: ImageRefusal }
-  | { readonly kind: "unfinished"; readonly identity: string }
-  | { readonly kind: "cancelled"; readonly identity: string };
-
-/**
- * The live map after one transition.
- *
- * Pure, and the state it returns is a new map when anything changed: the provider
- * renders from this value, so a mutated map would leave the block showing the
- * previous stage. Only `inserted` creates an entry; every other action names a block
- * the map already holds and is a no-op when it does not. That is what keeps a late
- * stage from resurrecting a cancelled upload — and a refusal that lands after the
- * visitor cancelled the same file from flipping the block back to its sentence.
- */
-export function uploadEntries(
-  entries: ReadonlyMap<string, UploadEntry>,
-  action: UploadEntryAction,
-): ReadonlyMap<string, UploadEntry> {
-  if (action.kind === "inserted") {
-    const next = new Map(entries);
-    next.set(action.identity, { abort: action.abort, kind: "busy", stage: "reading" });
-    return next;
-  }
-
-  if (!entries.has(action.identity)) return entries;
-
-  if (action.kind === "staged") {
-    const entry = entries.get(action.identity);
-    if (entry?.kind !== "busy") return entries;
-
-    const next = new Map(entries);
-    next.set(action.identity, { ...entry, stage: action.stage });
-    return next;
-  }
-
-  if (action.kind === "refused") {
-    const next = new Map(entries);
-    next.set(action.identity, { kind: "refused", refusal: action.refusal });
-    return next;
-  }
-
-  const next = new Map(entries);
-  next.delete(action.identity);
-
-  return next;
-}
-
-/**
- * The identity a block carries, or the empty string for one that has none.
- *
- * The node's attribute has no schema default (#273), so a hand-edited draft can
- * reach the editor without one. The block view reads that as the empty identity and
- * shows 未完成; matching the same way here is what lets its 换一个文件 still find the
- * block instead of pressing a control that answers nowhere.
- */
-function blockIdentity(node: ProseMirrorNode): string {
-  const id: unknown = node.attrs.id;
-
-  return typeof id === "string" ? id : "";
-}
 
 /**
  * Where the block carrying `identity` starts, or `null` when the document holds no
@@ -177,7 +110,9 @@ export function uploadBlockPosition(document: ProseMirrorNode, identity: string)
 
   document.descendants((node, pos) => {
     if (found !== null) return false;
-    if (node.type.name !== IMAGE_UPLOAD_NODE || blockIdentity(node) !== identity) return true;
+    if (node.type.name !== IMAGE_UPLOAD_NODE || uploadBlockIdentity(node.attrs) !== identity) {
+      return true;
+    }
 
     found = pos;
 
@@ -202,13 +137,12 @@ function uploadBlockAt(document: ProseMirrorNode, pos: number): ProseMirrorNode 
  * with the file it is reserved for: nine pictures and a block have room for the
  * tenth, and measuring the file against the block's own reservation would refuse it.
  * Every other reservation stays counted — a second block is another picture's place,
- * and that is exactly what the ceiling is for. The block contributes no bytes, so
- * the total is the document's own.
+ * and that is exactly what the ceiling is for.
  */
 function usageForChosenFile(document: JSONContent): AdmissionState {
   const usage = imageUsage(document);
 
-  return { count: Math.max(0, usage.count - 1), totalBytes: usage.totalBytes };
+  return { count: Math.max(0, usage.count - 1) };
 }
 
 /** The attributes a stored picture takes from the file the visitor chose. */
@@ -288,7 +222,7 @@ export async function insertImageFile(
     const block = uploadBlockAt(editor.state.doc, destination.pos);
     if (block === null) return;
 
-    identity = blockIdentity(block);
+    identity = uploadBlockIdentity(block.attrs);
   } else {
     identity = newUploadIdentity();
 
@@ -350,8 +284,6 @@ export async function insertImageFile(
 export interface ImageReplacement {
   /** The node's position, which the command needs to reach it after the popover. */
   readonly pos: number;
-  /** The source it holds now, which is the bytes its replacement frees. */
-  readonly src: string;
 }
 
 /**
@@ -360,18 +292,17 @@ export interface ImageReplacement {
  *
  * `null` means the image now holds the new path, or that the upload did not finish
  * and nothing was touched: both leave the image as the visitor meant it, and neither
- * shows a sentence. A refusal is the four rules' and shows the copy layer's sentence
+ * shows a sentence. A refusal is the three rules' and shows the copy layer's sentence
  * on the line the import and the clipboard use, with the picture exactly as it was:
  * a replacement has no block to carry the sentence, because the picture it targets
  * is already in the document.
  *
  * A replacement is not a second insert: it is measured with the replaced image taken
- * out (`imageUsageAfterReplacement`), so the tenth picture can be corrected and a
- * document's byte total is not charged twice for the same place. The position is set
- * explicitly rather than trusting whatever the selection is when the file arrives:
- * opening the picker, and the OS dialog in front of it, is enough time for a focus
- * change, and a replacement that rewrote the wrong image would be a silent edit of
- * the document. The alt text and width are deliberately not passed to
+ * out (`imageUsageAfterReplacement`), so the tenth picture can be corrected. The
+ * position is set explicitly rather than trusting whatever the selection is when the
+ * file arrives: opening the picker, and the OS dialog in front of it, is enough time
+ * for a focus change, and a replacement that rewrote the wrong image would be a
+ * silent edit of the document. The alt text and width are deliberately not passed to
  * `updateAttributes` — it merges, so they keep the values the document already has.
  */
 export async function replaceImageFile(
@@ -382,10 +313,7 @@ export async function replaceImageFile(
   let outcome: UploadOutcome;
 
   try {
-    outcome = await uploadImageFile(
-      file,
-      imageUsageAfterReplacement(imageUsage(editor.getJSON()), image.src),
-    );
+    outcome = await uploadImageFile(file, imageUsageAfterReplacement(imageUsage(editor.getJSON())));
   } catch {
     return null;
   }

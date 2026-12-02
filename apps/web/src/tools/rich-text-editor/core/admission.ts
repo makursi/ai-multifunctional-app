@@ -16,12 +16,13 @@ import { IMAGE_UPLOAD_NODE } from "./upload-block";
  * declaration: both are the visitor's or the browser's guess, and a `.png` that is
  * really a PDF would otherwise be stored as an image that never renders.
  *
- * The four limits are the spec's (issue #215's Implementation Decisions), not
- * tuning: JPEG, PNG and WebP are capped at 5 MB each, GIF at 2 MB because an
- * animated file is the one image that can be enormous without looking it, ten
- * images per document, and 40 MB of image bytes in total. The total is measured on
- * the decoded bytes, not on the base64 text a data URL stores, because base64
- * inflates by a third and the spec's number is about the images.
+ * The three limits are the spec's (issue #215's Implementation Decisions, with
+ * the document-wide byte total retired by #270's fourteenth): JPEG, PNG and WebP
+ * are capped at 5 MB each, GIF at 2 MB because an animated file is the one image
+ * that can be enormous without looking it, and a document holds at most ten
+ * images. The byte total that used to bound the document is gone rather than
+ * repurposed: the document no longer holds image bytes, so it had nothing left to
+ * measure.
  */
 
 /** One megabyte, in the unit the limits are written in. */
@@ -35,9 +36,6 @@ export const MAX_GIF_BYTES = 2 * MB;
 
 /** How many images one document may hold. */
 export const MAX_IMAGES_PER_DOCUMENT = 10;
-
-/** How many image bytes one document may hold in total. */
-export const MAX_TOTAL_IMAGE_BYTES = 40 * MB;
 
 /**
  * How many bytes a sniff reads.
@@ -74,19 +72,18 @@ export interface ImageProbe {
   readonly size: number;
 }
 
-/** What a document already holds: the two limits that are about the document. */
+/** What a document already holds: the one limit that is about the document. */
 export interface AdmissionState {
   readonly count: number;
-  readonly totalBytes: number;
 }
 
 /**
  * Which rule refused a file.
  *
- * Four values, each with its own sentence in `core/copy.ts`: the visitor's next
+ * Three values, each with its own sentence in `core/copy.ts`: the visitor's next
  * move differs by rule, and "that did not work" would leave them guessing.
  */
-export type ImageRefusal = "count" | "size" | "total" | "type";
+export type ImageRefusal = "count" | "size" | "type";
 
 /** The decision: kept, with what was sniffed, or refused, with which rule. */
 export type AdmissionVerdict =
@@ -181,7 +178,7 @@ function decodeBase64(text: string): Uint8Array | null {
  * A data URL read as the file a picker would have handed over (#220).
  *
  * An imported document carries its images as `data:` URLs rather than as files, so
- * the same four limits have to be asked of a string: the head is decoded from the
+ * the same three limits have to be asked of a string: the head is decoded from the
  * first characters of the payload and the size is its own decoded length. A source
  * that is not a base64 `data:` URL answers `null` — there is no file to measure —
  * and an import turns it into its alt text instead of calling it an image.
@@ -204,10 +201,10 @@ export function dataUrlImageProbe(src: unknown): ImageProbe | null {
 /**
  * A whole document's images arriving at once: an import (#220).
  *
- * It is the same rule as an insert asked of a batch. The count and the total start
- * empty because an import replaces the document rather than adding to it, and they
- * move the way an insert's would: every image after the tenth is refused whatever
- * its size, and the total is what the admitted images' decoded bytes add up to.
+ * It is the same rule as an insert asked of a batch. The count starts empty
+ * because an import replaces the document rather than adding to it, and it moves
+ * the way an insert's would: every image after the tenth is refused whatever its
+ * size.
  *
  * `refusals` keeps the rule each refused image broke, in the order the images
  * appeared, so an importer can say the first one. A source this module cannot
@@ -222,7 +219,7 @@ export interface ImportAdmission {
 }
 
 export function importAdmission(): ImportAdmission {
-  let usage: AdmissionState = { count: 0, totalBytes: 0 };
+  let usage: AdmissionState = { count: 0 };
   const refusals: ImageRefusal[] = [];
 
   return {
@@ -234,7 +231,7 @@ export function importAdmission(): ImportAdmission {
       const verdict = admitImage(file, usage);
 
       if (verdict.kind === "admitted") {
-        usage = { count: usage.count + 1, totalBytes: usage.totalBytes + verdict.size };
+        usage = { count: usage.count + 1 };
       } else {
         refusals.push(verdict.refusal);
       }
@@ -253,36 +250,24 @@ export function importAdmission(): ImportAdmission {
  * document this file is admitted into is the one number that cannot drift, and it
  * is why undo and delete need no bookkeeping here.
  *
- * An image whose source is not a data URL counts as an image but contributes no
- * bytes: the count is about the node the document holds, while the total is about
- * what that node stores.
- *
- * An upload block counts as one image and contributes no bytes (#273). It is
- * inserted before its file is looked at, so it is the document's reservation for
- * the picture the visitor is about to have there: counting `image` nodes only
- * would admit two fast drops against a document with room for one, because
- * neither block had become a picture at the moment the second file was measured.
- * Its bytes are not counted because the document holds none yet; the bytes arrive
- * with the picture the block becomes, and then they are an image's.
+ * An upload block counts as one image (#273). It is inserted before its file is
+ * looked at, so it is the document's reservation for the picture the visitor is
+ * about to have there: counting `image` nodes only would admit two fast drops
+ * against a document with room for one, because neither block had become a picture
+ * at the moment the second file was measured.
  */
 export function imageUsage(document: JSONContent): AdmissionState {
   let count = 0;
-  let totalBytes = 0;
 
   const walk = (node: JSONContent): void => {
-    if (node.type === IMAGE_UPLOAD_NODE) {
-      count += 1;
-    } else if (node.type === "image") {
-      count += 1;
-      totalBytes += dataUrlByteLength(node.attrs?.src);
-    }
+    if (node.type === IMAGE_UPLOAD_NODE || node.type === "image") count += 1;
 
     for (const child of node.content ?? []) walk(child);
   };
 
   walk(document);
 
-  return { count, totalBytes };
+  return { count };
 }
 
 /**
@@ -291,10 +276,10 @@ export function imageUsage(document: JSONContent): AdmissionState {
  * The order of the checks is the order of the questions a visitor can answer. Is
  * this an image at all, and one of the four? Then: is there room for another image
  * in this document, which no file's contents change? Then: is this particular file
- * too big for its format? Then: is the document's total about to be exceeded? The
- * count sits before the size deliberately — a full document refuses the eleventh
- * image whatever its size, and telling the visitor to shrink the file would send
- * them to resize something that still could not be inserted.
+ * too big for its format? The count sits before the size deliberately — a full
+ * document refuses the eleventh image whatever its size, and telling the visitor
+ * to shrink the file would send them to resize something that still could not be
+ * inserted.
  */
 export function admitImage(file: ImageProbe, usage: AdmissionState): AdmissionVerdict {
   const type = sniffImageType(file.head);
@@ -304,35 +289,23 @@ export function admitImage(file: ImageProbe, usage: AdmissionState): AdmissionVe
 
   if (file.size > imageByteLimit(type)) return { kind: "refused", refusal: "size" };
 
-  if (usage.totalBytes + file.size > MAX_TOTAL_IMAGE_BYTES) {
-    return { kind: "refused", refusal: "total" };
-  }
-
   return { kind: "admitted", size: file.size, type };
 }
 
 /**
- * What a document would hold if the image at `replacedSrc` were swapped for another
- * file (#218).
+ * What a document would hold if an image it already carries were swapped for
+ * another file (#218).
  *
- * 替换 is not a second insert: the bytes replace the ones an image already holds, so
- * the document gains no image and no allocation. Measuring a replacement against the
- * document as it stands would refuse to correct the tenth picture in a full
- * document — "a document may hold ten images" is satisfied by a swap — and would
- * refuse a 4 MB file into a document whose 40 MB is partly this image's own bytes.
+ * 替换 is not a second insert: the bytes replace the ones an image already holds,
+ * so the document gains no image. Measuring a replacement against the document as
+ * it stands would refuse to correct the tenth picture in a full document — "a
+ * document may hold ten images" is satisfied by a swap — so the caller reads the
+ * document's count and takes the replaced node out of it here.
  *
- * The replaced image is taken out by its source rather than by its position: this
- * module reads the document as data and has no positions, and the source is what the
- * count and the total are both about. A source that holds no bytes (a remote URL,
- * which the CSP never draws) subtracts nothing from the total and still counts one
- * image, which is exactly how `imageUsage` counted it.
+ * The count is the whole of the answer now that the byte total is retired (#270's
+ * fourteenth decision): the bytes a replacement brings are bounded by its own
+ * file's limit, and nothing in the document is measured against a total any more.
  */
-export function imageUsageAfterReplacement(
-  usage: AdmissionState,
-  replacedSrc: unknown,
-): AdmissionState {
-  return {
-    count: Math.max(0, usage.count - 1),
-    totalBytes: Math.max(0, usage.totalBytes - dataUrlByteLength(replacedSrc)),
-  };
+export function imageUsageAfterReplacement(usage: AdmissionState): AdmissionState {
+  return { count: Math.max(0, usage.count - 1) };
 }

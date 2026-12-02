@@ -107,3 +107,19 @@ export function uploadBlockState(entry: UploadBlockEntry | undefined): UploadBlo
 export function newUploadIdentity(): string {
   return crypto.randomUUID();
 }
+
+/**
+ * The identity a block carries, or the empty string for one that has none (#273).
+ *
+ * The node's attribute has no schema default, so a hand-edited draft can reach the
+ * editor without one. The block view reads that as the empty identity and shows
+ * 未完成; the insert path matches the same way, which is what lets its 换一个文件
+ * still find the block instead of pressing a control that answers nowhere. The
+ * view and the insertion are two readers of one attribute, so the reading is here
+ * once: a second spelling would be a second answer to what a block's identity is.
+ */
+export function uploadBlockIdentity(attrs: Readonly<Record<string, unknown>> | undefined): string {
+  const id = attrs?.id;
+
+  return typeof id === "string" ? id : "";
+}

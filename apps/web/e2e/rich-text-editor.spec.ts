@@ -1672,8 +1672,9 @@ test("choosing a file uploads it, and the draft and a reload both keep the pictu
     new URL(page.url()).origin,
   );
   expect(await image.getAttribute("alt")).toBe("照片");
-  // The width is the document's own attribute, not the picture's pixels: how a
-  // share of the measure becomes a box is the hit-area instrument's.
+  // The width is the document's own attribute, not the picture's pixels: the box
+  // that share of the measure becomes is the hit-area Instrument's `image-measure`
+  // reading, which puts a stored picture against the 720px measure.
   expect(await image.getAttribute("style")).toContain("width: 100%");
 
   /*
@@ -1724,13 +1725,13 @@ test("a pasted image file is inserted", async ({ page }) => {
 });
 
 /**
- * Two of the four refusals, each with the sentence its own rule owns (#270).
+ * Two of the three refusals, each with the sentence its own rule owns (#270).
  *
  * Since #275 a chosen file's refusal is shown by the block that was waiting for it,
  * not by the notice line above the canvas: the verdict belongs where the picture was
  * going to be, and the block stays as the document's record of the choice. The
- * other two rules are the document's — the eleventh image and the retired total —
- * and the count case below is the one a fixture can reach.
+ * third rule is the document's — the eleventh image — and the count case below is
+ * the one a fixture can reach.
  */
 test("a refused file leaves its block with the rule's own sentence", async ({ page }) => {
   await open(page);
@@ -2841,7 +2842,7 @@ test.describe("the block menu's actions and 在上方插入 (#236)", () => {
     await expect(target.locator("strong")).toHaveText("第二块");
   });
 
-  test("下载图片 appears on an image, and writes the bytes a data image carries", async ({
+  test("下载图片 writes a stored picture's bytes and a data image's own bytes", async ({
     page,
   }) => {
     await open(page);
@@ -2855,15 +2856,35 @@ test.describe("the block menu's actions and 在上方插入 (#236)", () => {
     await pressAt(page, blockHandle(page));
     await expect(blockMenuItem(page, "清空表格内容")).toHaveCount(0);
     await expect(blockMenuItem(page, "下载图片")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(blockMenu(page)).toHaveCount(0);
 
     /*
-     * The download writes the bytes a `data:` URL carries, which a picture the
-     * document imported still is (#270's decision 15: a saved document keeps its
-     * bytes). A stored picture's bytes live behind `/api/images/` and this path
-     * does not fetch them, so the row's presence on one is the whole of what this
-     * case claims about a stored picture.
+     * A stored picture's bytes come through the read route (#278), so this
+     * download is the same GET the page drew the picture with: the file it writes
+     * is the bytes the route serves, not a `data:` URL and not the file the
+     * visitor chose. The filename carries the type the route answered, because
+     * normalisation may have re-encoded the picture.
+     */
+    const [storedDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      pressAt(page, blockMenuItem(page, "下载图片")),
+    ]);
+    const storedPath = await storedDownload.path();
+    if (storedPath === null) throw new Error("the stored image download produced no file to read");
+    const storedBytes = await readFile(storedPath);
+    const storedSrc = await imagesInCanvas(page).first().getAttribute("src");
+    expect(storedSrc).toMatch(/^\/api\/images\//);
+    const served = await page.request.get(new URL(storedSrc ?? "", page.url()).toString());
+    expect(served.ok(), "the read route serves the picture the document holds").toBe(true);
+    expect(storedBytes.equals(await served.body()), "the file is the route's bytes").toBe(true);
+    const storedType = (served.headers()["content-type"] ?? "").split(";")[0] ?? "";
+    const storedExtension = storedType === "image/png" ? "png" : "webp";
+    expect(storedDownload.suggestedFilename()).toBe(`照片-${todayStamp()}.${storedExtension}`);
+
+    /*
+     * The same row on a picture a document imported: a `data:` source is what a
+     * saved document written before #270 carries (#270's decision 15), and the
+     * download decodes it rather than fetching it. The two sources are one path
+     * with one answer, which is why both are asserted in one case.
      */
     const fixture = ["# 图片下载", "", `![照片](${PNG_DATA_URL})`].join("\n");
     await importFromFileMenu(page, fileOf("下载.md", "text/markdown", fixture));

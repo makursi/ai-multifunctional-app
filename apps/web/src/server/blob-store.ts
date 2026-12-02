@@ -1,6 +1,8 @@
 import "server-only";
 import { get, put } from "@vercel/blob";
 
+import type { StoredBlob } from "./stored-blob";
+
 /**
  * The real store: Vercel Blob, reached through the platform's identity.
  *
@@ -15,12 +17,6 @@ import { get, put } from "@vercel/blob";
  * is short-lived and never reaches this code. Both value names are documented in
  * `apps/web/.env.example`; neither is read here.
  */
-
-/** The bytes of one stored object, and the type the store recorded for them. */
-export interface StoredBlob {
-  readonly contentType: string;
-  readonly body: ReadableStream<Uint8Array>;
-}
 
 /** Writes one object under the pathname the write route generated. */
 export async function putBlob(

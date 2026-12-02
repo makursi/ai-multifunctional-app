@@ -22,7 +22,7 @@ three paths go through one admission and one insert. An image is kept as a `data
 the document itself — there is no upload service and the CSP draws nothing from
 another origin — so it survives a reload with the draft; #272 gives a stored
 picture its own spelling, below. JPEG, PNG and WebP up to
-5 MB, GIF up to 2 MB, at most ten images and 40 MB of image bytes per document; a
+5 MB, GIF up to 2 MB, and at most ten images per document; a
 file outside those rules is refused with the sentence for the rule it broke. The
 node carries the file's name as its alt text and a percentage width, so the picture
 fills the 720px measure without leaving it. The slash menu lists 图片 and inserts
@@ -397,7 +397,7 @@ link-control/link-control.tsx            the link action's trigger, field, 应�
 image-insert/image-insert.tsx            插入图片: the button, the hidden file input it opens, and where a menu's file belongs (above a named block, or at the caret)
 image-panel/image-panel.tsx              the panel an image gets while selected: 替换, 替代文本, 删除, and the four width presets
 image-upload/image-upload-block.tsx      the upload block's node view: the three states, the stage word, and its two controls
-image-upload/upload-state.tsx            the live uploads outside the document: the map keyed by identity, the abort handle and the "another file" callback
+image-upload/upload-state.tsx            the React context that carries the live uploads outside the document: the map keyed by identity, the abort handle and the "another file" callback (the entry type and its transitions are `core/upload-entries.ts`'s)
 table-control/table-control.tsx          the conditional 表格 control: the contextual row/column menu, drawn only while the caret is inside a table
 block-handle/block-handle.tsx            the rail: 在上方插入 and 块手柄, the 块操作 menu with its actions, its 转换为 and 对齐 columns and 代码语言's form, the insert menu, the handle's placement and hover, and the drop line's div
 value-menu/value-menu.tsx                the "current value" menu's list: the rows with `aria-current` and the arrow-key walk, the one close rule; drawn by 转换为 and 对齐 in 块操作's second column (the popover trigger half retired with 块类型 in #251)
@@ -420,13 +420,14 @@ core/selection-toolbar.ts                where the selection toolbar goes: above
 core/code-language.ts                    a code block's language: the field's one rule, the row's words and the value both writers read
 core/table.ts                            the table's rules: the one default size and the seven actions' words
 core/image-panel.ts                      the panel's rules: the four presets, the four controls' words, and where the bar sits under the pinned row's band
-core/admission.ts                        what an image may be: the sniffed type, the two per-file limits, the count and the total, and what a replacement is measured against
+core/admission.ts                        what an image may be: the sniffed type, the two per-file limits, the count, and what a replacement is measured against
 core/blob-host.ts                        the one reader of the public store host: the export's absolute URL, the import's document spelling, and the same-origin fallback
-core/upload-block.ts                     the upload block's vocabulary: the node's name, the three stages, a fresh identity, and the one state derivation
+core/upload-block.ts                     the upload block's vocabulary: the node's name, the three stages, a fresh identity, the one reading of an identity, and the one state derivation
+core/upload-entries.ts                   the live map's entry type and its six transitions: inserted, staged, stored, refused, unfinished, cancelled
 core/document.ts                         what an empty document is, whether it says anything, where its title comes from, and the two readers both writers share (code text and heading level)
 core/draft.ts                            the stored record's shape, its schema version and the guard that reads it back
 core/save.ts                             the save-state machine: the 800ms debounce, the flush, the retry and old-revision rejection
-core/copy.ts                             the save-state sentences, the retry label, the disabled history and block reasons, the clipboard refusal, the menus' sentences, the import confirmation's and the four image refusals
+core/copy.ts                             the save-state sentences, the retry label, the disabled history and block reasons, the clipboard refusal, the menus' sentences, the import confirmation's and the three image refusals
 core/markdown.ts                         ProseMirror JSON to GFM
 core/markdown-import.ts                  GFM to ProseMirror JSON
 core/html.ts                             ProseMirror JSON to a complete standalone HTML document
@@ -437,9 +438,10 @@ draft/draft-store.ts                     the hand-written IndexedDB store: open,
 hooks/use-draft/use-draft.ts             the timer, the store and React: silent restore, debounce, flush, retry, clear
 core/__tests__/commands.test.ts          the table's contract in Vitest
 core/__tests__/align.test.ts             alignment's model: its two node types, three values, and the canonical form
-core/__tests__/admission.test.ts         the image rules: each sniff, each limit, the document's count and total
+core/__tests__/admission.test.ts         the image rules: each sniff, each limit, and the document's count
 core/__tests__/image.test.ts             the image rules: the width clamp, the refused alt text, and the three spellings of a stored picture
 core/__tests__/upload-block.test.ts      the upload block's state table: no entry, each stage, each refusal, and the identity
+core/__tests__/upload-entries.test.ts    the live map's six transitions, as data
 core/__tests__/blob-host.test.ts         the host reader, its same-origin fallback and both directions, with the environment set inside the test
 core/__tests__/table.test.ts             the table's rules: the default size and the seven actions
 core/__tests__/image-panel.test.ts       the panel's rules: the four presets, its words, and where the bar goes under the band

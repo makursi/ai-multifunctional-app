@@ -2,8 +2,7 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 
-import type { ImageRefusal } from "../core/admission";
-import type { UploadStage } from "../core/upload-block";
+import type { UploadEntry } from "../core/upload-entries";
 
 /**
  * The live state of the upload blocks (#273).
@@ -16,19 +15,21 @@ import type { UploadStage } from "../core/upload-block";
  * be written down as "still uploading" anywhere the document is.
  *
  * A busy entry carries its own `AbortController`; the context's `cancel` reads it
- * and aborts. The page that produces the upload will create the controller, put
- * the entry in the map and abort it here, so the block's cancel control needs no
- * second handle and no knowledge of what an upload is.
+ * and aborts. The page creates the controller, puts the entry in the map and lets
+ * the abort reach the request, so the block's cancel control needs no second
+ * handle and no knowledge of what an upload is.
  *
  * `chooseAnotherFile` is the page's callback, called with the block's identity: the
  * block says "this one wants another file", and the page decides where a picker
- * comes from. It is a no-op until the page supplies one, because this slice builds
- * the block and not the page's file path; the insertion and the wiring are later
- * tickets.
+ * comes from. `RichTextEditor.tsx` supplies it — it finds the block by identity and
+ * opens the toolbar's file input for it — and the provider's default is a no-op for
+ * a block rendered outside that page.
+ *
+ * The entry type and the transition table that produces it are
+ * `core/upload-entries.ts`'s; this file is the React context that carries the map,
+ * not the map's definition. The React layer imports from core, never the other way
+ * round, which is what keeps the editor's pure half free of a React import.
  */
-export type UploadEntry =
-  | { readonly kind: "busy"; readonly stage: UploadStage; readonly abort: AbortController }
-  | { readonly kind: "refused"; readonly refusal: ImageRefusal };
 
 /** What a block reads from the context: the entries and the two actions it offers. */
 export interface UploadState {
@@ -54,7 +55,7 @@ const UploadStateContext = createContext<UploadState>(IDLE);
 export interface UploadStateProviderProps {
   /** The live uploads, keyed by the identity the block carries in the document. */
   readonly entries: ReadonlyMap<string, UploadEntry>;
-  /** The page's "this block wants another file" callback; a no-op until one exists. */
+  /** The page's "this block wants another file" callback; omitted only by a caller that renders a block outside the page, where it stays a no-op. */
   readonly onChooseAnotherFile?: (identity: string) => void;
   readonly children: ReactNode;
 }
@@ -68,9 +69,9 @@ export interface UploadStateProviderProps {
  * own re-render is what turns a stage change into a new row.
  *
  * The value is built on every render rather than memoised, and that is deliberate:
- * the page will update the map in whatever way it likes, and a value that kept its
- * identity across a mutated map would leave the block showing the old stage. A
- * re-render of the provider is already the page saying something changed.
+ * the page updates the map however it likes, and a value that kept its identity
+ * across a mutated map would leave the block showing the old stage. A re-render of
+ * the provider is already the page saying something changed.
  */
 export function UploadStateProvider({
   entries,

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
 import { UPLOAD_CANCEL_LABEL, UPLOAD_CHOOSE_LABEL } from "../core/copy";
-import { uploadBlockState } from "../core/upload-block";
+import { uploadBlockIdentity, uploadBlockState } from "../core/upload-block";
 import { useUploadState } from "./upload-state";
 
 /**
@@ -27,7 +27,7 @@ import { useUploadState } from "./upload-state";
  * - unfinished: the sentence that says it did not finish, and "choose another".
  *
  * Every sentence is `core/copy.ts`'s (the stage words, the two labels, the
- * unfinished sentence, and the shared four refusals), because the wording is a
+ * unfinished sentence, and the shared three refusals), because the wording is a
  * rule and this file may only choose which one to paint. Both controls are real
  * `Button`s carrying `.touch-target` on the button itself, so the hit-area
  * instrument would measure them the moment this block is on a page; the buttons
@@ -40,12 +40,13 @@ import { useUploadState } from "./upload-state";
 export function ImageUploadBlock({ node }: NodeViewProps) {
   const { cancel, chooseAnotherFile, entries } = useUploadState();
   /*
-   * The identity is the key the map is read with. The insertion writes it
-   * (`newUploadIdentity`), so the fallback only covers a hand-edited draft that
-   * reached the editor without one; such a block reads as unfinished, which is
-   * true of it, and its control still asks the page for a file.
+   * The identity is the key the map is read with, and `core/upload-block.ts` is
+   * the one reading of it: the insertion writes it with `newUploadIdentity`, and
+   * the fallback only covers a hand-edited draft that reached the editor without
+   * one. Such a block reads as unfinished, which is true of it, and its control
+   * still asks the page for a file.
    */
-  const identity = typeof node.attrs.id === "string" ? node.attrs.id : "";
+  const identity = uploadBlockIdentity(node.attrs);
   const state = uploadBlockState(entries.get(identity));
 
   return (

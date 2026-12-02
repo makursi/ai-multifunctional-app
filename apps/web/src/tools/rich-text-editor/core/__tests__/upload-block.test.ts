@@ -10,6 +10,7 @@ import {
   IMAGE_UPLOAD_NODE,
   UPLOAD_STAGES,
   newUploadIdentity,
+  uploadBlockIdentity,
   uploadBlockState,
   type UploadBlockEntry,
 } from "@/tools/rich-text-editor/core/upload-block";
@@ -25,12 +26,12 @@ import {
  * its test: there is no rendering here to be wrong, and the gate/pure split is
  * `docs/adr/0003-vitest-for-unit-tests.md`.
  *
- * The refusals are the shared four from `core/admission.ts`, not a new vocabulary
+ * The refusals are the shared three from `core/admission.ts`, not a new vocabulary
  * (#216). The block says a refusal with the same sentence an insert paints on the
  * alert line, which is what makes one refusal one sentence rather than two.
  */
 
-const REFUSALS: readonly ImageRefusal[] = ["type", "count", "size", "total"];
+const REFUSALS: readonly ImageRefusal[] = ["type", "count", "size"];
 
 describe("uploadBlockState", () => {
   it("reads a block with no entry as the unfinished state", () => {
@@ -93,5 +94,16 @@ describe("the upload block's identity", () => {
 
   it("is the node type the document's JSON carries", () => {
     expect(IMAGE_UPLOAD_NODE).toBe("imageUpload");
+  });
+
+  it("reads a block's attribute as the one identity, or nothing for a block without one", () => {
+    expect(uploadBlockIdentity({ id: "block-1" })).toBe("block-1");
+    // The attribute has no schema default, so a hand-edited draft can carry null,
+    // a number, or no attrs at all; each reads as the empty identity, which the
+    // view and the insert path both treat as 未完成.
+    expect(uploadBlockIdentity({ id: null })).toBe("");
+    expect(uploadBlockIdentity({ id: 42 })).toBe("");
+    expect(uploadBlockIdentity({})).toBe("");
+    expect(uploadBlockIdentity(undefined)).toBe("");
   });
 });
