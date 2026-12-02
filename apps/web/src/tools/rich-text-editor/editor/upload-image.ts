@@ -1,5 +1,6 @@
 import { SNIFF_BYTES, admitImage, type AdmissionState, type ImageRefusal } from "../core/admission";
 import { IMAGE_ROUTE } from "../core/image";
+import type { UploadStage } from "../core/upload-block";
 import { normaliseImage } from "./normalise-image";
 
 /**
@@ -74,6 +75,19 @@ export interface UploadDependencies {
    * same terminal state a dropped connection leaves.
    */
   readonly signal?: AbortSignal;
+  /**
+   * The stage the upload is entering, for the block that reports it (#273, #275).
+   *
+   * The pipeline knows when it moves from reading the file to normalising it and
+   * from normalising to sending, and those are exactly the three words the block
+   * paints (`core/copy.ts`'s `UPLOAD_STAGE_TEXT`, keyed by `core/upload-block.ts`'s
+   * `UPLOAD_STAGES`). The callback is the seam: this module names the stage it is
+   * in and the page decides where that is written, so the pipeline does not import
+   * React and the block does not know what an upload is. Each phase reports its own
+   * stage — `uploadImageFile` reads and normalises, `requestUpload` sends — so a
+   * direct `requestUpload` caller still gets the sending word.
+   */
+  readonly onStage?: (stage: UploadStage) => void;
 }
 
 /** The same-origin path an answer names, or `null` when it names none. */
@@ -105,6 +119,8 @@ export async function requestUpload(
   let response: Response;
 
   try {
+    dependencies.onStage?.("uploading");
+
     // The route is relative, so the request cannot leave this origin: a relative URL
     // names no other host, the `Origin` header a same-origin `fetch` sends is what the
     // route checks, and the browser writes the multipart boundary itself.
@@ -156,6 +172,8 @@ export async function uploadImageFile(
   usage: AdmissionState,
   dependencies: UploadDependencies = {},
 ): Promise<UploadOutcome> {
+  dependencies.onStage?.("reading");
+
   let head: Uint8Array;
 
   try {
@@ -169,6 +187,8 @@ export async function uploadImageFile(
   const verdict = admitImage({ head, size: file.size }, usage);
 
   if (verdict.kind === "refused") return { kind: "refused", refusal: verdict.refusal };
+
+  dependencies.onStage?.("normalising");
 
   const normalised = await normaliseImage(file, verdict.type);
 

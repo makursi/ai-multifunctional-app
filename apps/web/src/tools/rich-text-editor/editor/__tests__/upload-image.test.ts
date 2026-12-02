@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { UploadStage } from "@/tools/rich-text-editor/core/upload-block";
 import { uploadImageFile, requestUpload } from "@/tools/rich-text-editor/editor/upload-image";
 
 /**
@@ -160,5 +161,79 @@ describe("uploadImageFile", () => {
     // The refusal came from the sixteen-byte head, not from the server: no request
     // was made and nothing crossed the wire.
     expect(calls).toHaveLength(0);
+  });
+});
+
+/**
+ * The three stages the block paints (#273), reported by the half that is in them
+ * (#274, wired by #275).
+ *
+ * The block's words are `core/copy.ts`'s and the reducer is `editor/insert-image.ts`'s;
+ * what this module owns is *when* each word is true. Reading is the head coming off
+ * the disk, normalising is the picture being brought inside the upload's size, and
+ * uploading is the bytes leaving. Each phase reports its own, so a direct
+ * `requestUpload` caller still gets the sending word — and a file admission refuses
+ * never reaches normalising, which is why the block says 读取中 and then its rule's
+ * sentence rather than a stage it was never in.
+ */
+/**
+ * A file whose sixteen-byte head is a PNG's, so admission keeps it.
+ *
+ * The body is zeros: nothing in these tests decodes it, and the one that does get as
+ * far as normalising is answered by the runner's missing codec rather than by these
+ * bytes.
+ */
+function pngFile(): File {
+  const bytes = new Uint8Array(32);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+  return new File([bytes], "photo.png", { type: "image/png" });
+}
+
+describe("the stage each phase reports", () => {
+  it("names reading before the head is read and normalising after admission", async () => {
+    const stages: UploadStage[] = [];
+    // This runner has no image codec, so the normalisation that follows answers
+    // failed and the upload ends unfinished without a socket.
+    const { calls, fetch } = answering(200, { path: "/api/images/never.webp" });
+
+    const outcome = await uploadImageFile(
+      pngFile(),
+      { count: 0, totalBytes: 0 },
+      {
+        fetch,
+        onStage: (stage) => stages.push(stage),
+      },
+    );
+
+    expect(outcome).toEqual({ kind: "unfinished" });
+    expect(stages).toEqual(["reading", "normalising"]);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("names only reading when admission refuses the file before normalising", async () => {
+    const stages: UploadStage[] = [];
+    const { fetch } = answering(200, { path: "/api/images/never.webp" });
+    const file = new File(["not an image"], "notes.txt", { type: "text/plain" });
+
+    await uploadImageFile(
+      file,
+      { count: 0, totalBytes: 0 },
+      {
+        fetch,
+        onStage: (stage) => stages.push(stage),
+      },
+    );
+
+    expect(stages).toEqual(["reading"]);
+  });
+
+  it("names uploading before the request leaves", async () => {
+    const stages: UploadStage[] = [];
+    const { fetch } = answering(200, { path: "/api/images/abc.webp" });
+
+    await requestUpload(BYTES, { fetch, onStage: (stage) => stages.push(stage) });
+
+    expect(stages).toEqual(["uploading"]);
   });
 });

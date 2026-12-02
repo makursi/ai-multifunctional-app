@@ -22,19 +22,25 @@ import type { ImageDestination } from "../core/image";
  * The input is emptied after every choice so the same file picked twice runs twice:
  * a file input that keeps its value fires no `change` the second time.
  *
- * `openRequest` is the way in for the two surfaces that do not own the input: the
- * slash menu's 图片 row, and 在上方插入's (#216, #242). Since #242 the request also
- * says *where* the file it returns belongs, because 在上方插入 names a block: the
- * image it produces is that block's new predecessor rather than an insert at the
- * visitor's caret. The destination is remembered here, beside the input, because the
- * file is what arrives after the operating system's dialog — a position read at that
- * moment would be a second answer to a question the press already answered — and it
- * is spent by the pick it belongs to: a chosen file and a dismissed dialog both
- * leave the next file starting from the selection. That is the whole of #242: the
- * row writes nothing until a file exists, so a dismissal has nothing to take back.
+ * `openRequest` is the way in for the surfaces that do not own the input: the
+ * slash menu's 图片 row, 在上方插入's (#216, #242), and the upload block's 换一个文件
+ * (#275). Since #242 the request also says *where* the file it returns belongs,
+ * because 在上方插入 names a block: the image it produces is that block's new
+ * predecessor rather than an insert at the visitor's caret. #275 adds the block's
+ * own answer: 换一个文件 names the block it was pressed on, so the chosen file fills
+ * that block instead of inserting a second one beside it. The destination is
+ * remembered here, beside the input, because the file is what arrives after the
+ * operating system's dialog — a position read at that moment would be a second
+ * answer to a question the press already answered — and it is spent by the pick it
+ * belongs to: a chosen file and a dismissed dialog both leave the next file
+ * starting from the selection. That is the whole of #242: the row writes nothing
+ * until a file exists, so a dismissal has nothing to take back.
  */
 export interface ImageInsertProps {
-  /** The chosen file, and where it belongs: above the named block, or at the caret. */
+  /**
+   * The chosen file, and where it belongs: above the named block, at the caret, or
+   * into the block 换一个文件 names.
+   */
   readonly onFile: (file: File, destination: ImageDestination) => void;
   /** The request that opens the picker, and where that request's file goes. */
   readonly openRequest: ImageOpenRequest;
@@ -45,8 +51,9 @@ export interface ImageInsertProps {
  *
  * `count` is a counter rather than a boolean for the reason the link's `Mod-K`
  * request is one: the second application must open it again. `destination` is
- * `core/image.ts`'s answer to *where* the file goes — 在上方插入's named block, or the
- * visitor's selection, which is where 插入图片, a drop and a paste put a picture.
+ * `core/image.ts`'s answer to *where* the file goes — 在上方插入's named block, the
+ * visitor's selection (where 插入图片, a drop and a paste put a picture), or the
+ * upload block 换一个文件 named (#242, #275).
  */
 export interface ImageOpenRequest {
   readonly count: number;
