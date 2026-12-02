@@ -22,11 +22,13 @@
  * pasted `<script>` and an imported `<script>` are removed by one rule rather
  * than two.
  *
- * An image source is kept only when it is a `data:` URL this Tool can measure, and
- * the image then meets the same admission an inserted file does — an import is a
- * whole document, so its batch starts empty and every image after the tenth is
- * dropped whatever its size. A source that fails either test leaves its alt text,
- * which is the answer the Markdown reader gives the same file (#220).
+ * An image source is kept when it is one of the two spellings this Tool writes
+ * (#272) — the same-origin path the document stores or the absolute public URL
+ * the exports write — or a `data:` URL this Tool can measure, and the latter
+ * then meets the same admission an inserted file does — an import is a whole
+ * document, so its batch starts empty and every image after the tenth is dropped
+ * whatever its size. A source that fails leaves its alt text, which is the answer
+ * the Markdown reader gives the same file (#220).
  *
  * The parser is a forgiving tokeniser over a small tree, not a browser: an
  * unclosed tag, a stray `<` or a mismatched closing tag is text or is closed by
@@ -37,6 +39,7 @@
 
 import { importAdmission, type ImageRefusal, type ImportAdmission } from "./admission";
 import { TEXT_ALIGN_HEADING_LEVELS, canonicalTextAlign } from "./align";
+import { importImageSrc } from "./blob-host";
 import { imageAltText } from "./image";
 
 interface TextNode {
@@ -162,7 +165,7 @@ export interface HtmlImport {
  * The two travel together because an import has a sentence to show about a refused
  * image (the one `core/copy.ts` gives every refusal), and the fragment alone cannot
  * carry it. The admission starts empty: an import replaces the document, so the
- * count and the total are about the file's own images.
+ * count is about the file's own images.
  */
 export function importHtml(source: string): HtmlImport {
   const admission = importAdmission();
@@ -431,12 +434,15 @@ function transformElement(element: ElementNode, context: SanitizeContext): HtmlN
 /**
  * An `<img>` as the document's own image, or the alt text that remains of it.
  *
- * A source is kept only when it is a base64 `data:` URL this Tool can measure and
- * admit. The rejection is the same decision for both halves: a remote `https:` image
- * would be a request this site's CSP never allows and an upload service this site
- * does not have, and an image over a limit is one the document may not hold — its
- * alt text is the words that were written about it, which is what a reader can still
- * use. An image with no alt leaves nothing rather than an empty node.
+ * A source this Tool wrote is read back into the document's spelling (#272): both
+ * the same-origin path and the absolute public URL an export writes become
+ * `/api/images/<pathname>`, and a stored picture has no bytes in the document to
+ * admit. A `data:` source then meets the admission an inserted file does, and an
+ * image over a limit is one the document may not hold; a foreign `https:` image
+ * never becomes a picture at all, because the CSP draws nothing from another
+ * origin. In both refusals its alt text is the words that were written about it,
+ * which is what a reader can still use; an image with no alt leaves nothing
+ * rather than an empty node.
  *
  * `style` is not a kept attribute; the one value read from it is the percentage
  * width this Tool's own writer puts there, because that number is part of the
@@ -444,6 +450,10 @@ function transformElement(element: ElementNode, context: SanitizeContext): HtmlN
  */
 function transformImage(element: ElementNode, context: SanitizeContext): HtmlNode[] {
   const alt = element.attrs.alt ?? "";
+  const stored = importImageSrc(element.attrs.src);
+
+  if (stored !== null) return [imageElement(stored, alt, element)];
+
   const verdict = context.admission.admit(element.attrs.src);
 
   if (verdict?.kind !== "admitted") {
@@ -452,7 +462,16 @@ function transformImage(element: ElementNode, context: SanitizeContext): HtmlNod
     return text === null ? [] : [{ text, type: "text" }];
   }
 
-  const src = (element.attrs.src ?? "").trim();
+  return [imageElement((element.attrs.src ?? "").trim(), alt, element)];
+}
+
+/**
+ * The `<img>` an admitted source becomes, in the writer's own attribute order:
+ * `src`, `alt`, then the percentage width when the element declares one. The two
+ * admitted paths — this Tool's spelling and a `data:` URL — differ only in which
+ * source reaches here, so the element is assembled once.
+ */
+function imageElement(src: string, alt: string, element: ElementNode): HtmlNode {
   // `src` first, in the order the writer puts them: the two are read back by the
   // same parser, and a round trip that reorders attributes is noise in a diff.
   const attrs: Record<string, string> = { src, alt };
@@ -460,7 +479,7 @@ function transformImage(element: ElementNode, context: SanitizeContext): HtmlNod
 
   if (width !== null) attrs.style = `width: ${String(width)}%`;
 
-  return [{ attrs, children: [], tag: "img", type: "element" }];
+  return { attrs, children: [], tag: "img", type: "element" };
 }
 
 /** The percentage width an `<img>` declares, clamped to the node's own 1–100. */

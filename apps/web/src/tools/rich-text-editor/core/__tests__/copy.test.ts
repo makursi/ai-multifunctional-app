@@ -16,6 +16,10 @@ import {
   SELECTION_TOOLBAR_LABEL,
   SLASH_MENU_EMPTY,
   SLASH_MENU_LABEL,
+  UPLOAD_CANCEL_LABEL,
+  UPLOAD_CHOOSE_LABEL,
+  UPLOAD_STAGE_TEXT,
+  UPLOAD_UNFINISHED_TEXT,
 } from "@/tools/rich-text-editor/core/copy";
 
 /**
@@ -213,21 +217,22 @@ describe("the import confirmation copy", () => {
 });
 
 /**
- * The four sentences an image is refused with (#216).
+ * The three sentences an image is refused with (#216, #270).
  *
  * A refusal has to name the rule it broke, because the visitor's next move depends
  * on which one it was: a resized file fixes 过大, a different screenshot fixes 类型,
- * and a full document fixes neither. So the four are held apart here, with the
+ * and a full document fixes neither. So the three are held apart here, with the
  * limits the rules actually enforce spelled out — the numbers exist in two places
  * (the admission module and these sentences) and only one of them can be wrong
- * without this test noticing.
+ * without this test noticing. The retired byte total has no sentence and no rule
+ * to disagree with.
  */
 describe("the image refusal copy", () => {
-  it("has one different sentence for each of the four rules", () => {
+  it("has one different sentence for each of the three rules", () => {
     const sentences = Object.values(IMAGE_REFUSAL_TEXT);
 
-    expect(sentences).toHaveLength(4);
-    expect(new Set(sentences).size).toBe(4);
+    expect(sentences).toHaveLength(3);
+    expect(new Set(sentences).size).toBe(3);
   });
 
   it("names the formats it takes and the two per-file limits", () => {
@@ -239,9 +244,8 @@ describe("the image refusal copy", () => {
     expect(IMAGE_REFUSAL_TEXT.size).toContain("2 MB");
   });
 
-  it("says what the document's two limits are", () => {
+  it("says what the document's one limit is", () => {
     expect(IMAGE_REFUSAL_TEXT.count).toContain("十张");
-    expect(IMAGE_REFUSAL_TEXT.total).toContain("40 MB");
   });
 
   it("is a sentence: full-width stop, no dash, no Latin mark at the end", () => {
@@ -263,5 +267,52 @@ describe("the image refusal copy", () => {
     // description a screen reader gets, so its wording is held here.
     expect(IMAGE_ALT_FALLBACK).toBe("图片");
     expect(IMAGE_ALT_FALLBACK).not.toMatch(/[—–,.;:!?]/);
+  });
+});
+
+/**
+ * The upload block's words (#273).
+ *
+ * The block is where a visitor watches a picture being uploaded, so its three
+ * stage words carry the distinction the block exists for: "the file is being
+ * read" is not "it is being sent", and one generic 加载中 would read the same
+ * while the wait meant two different things. The two controls are named after
+ * their actions, and the unfinished sentence is the fourth state's whole face:
+ * a block that came back across a reload has no upload behind it, and saying so
+ * is what keeps "still uploading" from being a claim after the page is reopened.
+ *
+ * The sentences are held here for the reason every sentence in this layer is:
+ * the wording is a rule, and the block exists only after a file is chosen, so it
+ * is in no pre-rendered HTML for the checklist's punctuation sweep to find.
+ */
+describe("the upload block copy", () => {
+  it("names each stage in its own word", () => {
+    expect(UPLOAD_STAGE_TEXT).toEqual({
+      reading: "读取中",
+      normalising: "处理中",
+      uploading: "上传中",
+    });
+  });
+
+  it("names the two controls after what they do", () => {
+    expect(UPLOAD_CANCEL_LABEL).toBe("取消上传");
+    expect(UPLOAD_CHOOSE_LABEL).toBe("换一个文件");
+  });
+
+  it("says an unfinished block did not finish, as a sentence", () => {
+    expect(UPLOAD_UNFINISHED_TEXT).toBe("这张图片没有上传完成。");
+  });
+
+  it("carries no em dash, en dash or Chinese dash, and uses full-width marks", () => {
+    for (const sentence of [
+      ...Object.values(UPLOAD_STAGE_TEXT),
+      UPLOAD_CANCEL_LABEL,
+      UPLOAD_CHOOSE_LABEL,
+      UPLOAD_UNFINISHED_TEXT,
+    ]) {
+      expect(sentence, sentence).not.toMatch(/[—–]/);
+      expect(sentence, sentence).not.toContain("——");
+      expect(sentence, sentence).not.toMatch(/[,.;:!?]$/);
+    }
   });
 });

@@ -6,6 +6,7 @@ import {
   type ImageRefusal,
   type ImportAdmission,
 } from "./admission";
+import { importImageSrc } from "./blob-host";
 import { canonicalCodeLanguage } from "./code-language";
 import { EMPTY_DOCUMENT } from "./document";
 import { imageAltText } from "./image";
@@ -29,10 +30,11 @@ import { imageAltText } from "./image";
  * shape for an import: a reference-style link arrives as the words that were there
  * rather than as a refusal.
  *
- * Two shapes of this document are not GFM's. An image is a block node, so a data
- * image becomes a block of its own and the words around it keep their paragraphs;
- * and a table's first row is its header row, so the reader makes that row's cells
- * `tableHeader` and the rest `tableCell`. Both are what the writer reads back into.
+ * Two shapes of this document are not GFM's. An image is a block node, so an
+ * image — a stored picture's two spellings or a `data:` URL — becomes a block of
+ * its own and the words around it keep their paragraphs; and a table's first row
+ * is its header row, so the reader makes that row's cells `tableHeader` and the
+ * rest `tableCell`. Both are what the writer reads back into.
  *
  * The return value is plain JSON, with no DOM in sight: the editor hands it to
  * TipTap's own `setContent`, so the final document and its schema are TipTap's.
@@ -137,7 +139,7 @@ export interface MarkdownImport {
  * shows. Every other file is its parsed blocks, in order.
  *
  * The images are then put through the same admission an inserted file meets
- * (#220): an import is a whole document, so the count and the total start empty,
+ * (#220): an import is a whole document, so the count starts empty,
  * and an image that breaks a rule becomes its alt text — the same answer a remote
  * source gets — rather than a picture the document could not have held.
  */
@@ -164,16 +166,21 @@ export function documentFromMarkdown(source: string): JSONContent {
  * The parsed blocks with only the images a document may hold, and the rules the
  * others broke.
  *
- * A refused image becomes a paragraph of its alt text, and an image with no alt
- * text leaves nothing rather than an empty block: "the picture is not in this
- * document" and "the words about it are" are the two halves of one answer, and it
- * is the same answer for a source this Tool cannot draw at all (a remote URL never
- * becomes an image node in the first place). A table cell that held only a refused
- * image keeps the one block its schema requires.
+ * A picture this Tool stored has no bytes in the document, so there is nothing
+ * for the byte admission to measure: it stays a picture (#272). A `data:` image
+ * is the one that has bytes, and one that breaks a rule becomes a paragraph of
+ * its alt text; an image with no alt text leaves nothing rather than an empty
+ * block: "the picture is not in this document" and "the words about it are" are
+ * the two halves of one answer, and it is the same answer for a source this Tool
+ * cannot draw at all (a remote URL never becomes an image node in the first
+ * place). A table cell that held only a refused image keeps the one block its
+ * schema requires.
  */
 function admitImages(nodes: readonly JSONContent[], admission: ImportAdmission): JSONContent[] {
   return nodes.flatMap((node) => {
     if (node.type === "image") {
+      if (importImageSrc(node.attrs?.src) !== null) return [node];
+
       const verdict = admission.admit(node.attrs?.src);
 
       if (verdict?.kind === "admitted") return [node];
@@ -824,7 +831,7 @@ function trimRun(nodes: readonly JSONContent[]): JSONContent[] {
  * A line ending in two spaces or a backslash is a hard break; every other line
  * break is a space, because a soft break in Markdown renders as one. The sentence
  * itself is then read by `parseInline`, and the run is split into the blocks the
- * document can hold — a line that is only a data image is a picture rather than an
+ * document can hold — a line that is only an image is a picture rather than an
  * empty paragraph around one. A line that starts a table ends the paragraph here,
  * so a table may sit directly under prose.
  */
@@ -1234,11 +1241,15 @@ function inlineLink(source: string, index: number, marks: readonly Mark[]): Inli
 /**
  * An image: `![alt](destination)`, read as the node the document has for it.
  *
- * Only a source this Tool can measure becomes an image node — a base64 `data:` URL.
- * GFM would read a remote `https:` image as one, but the CSP draws nothing from
- * another origin and the site has no upload service, so a remote source is not a
- * picture here: the alt text is the text that remains, in the place the image stood
- * (#220's rule, and the same answer admission gives an image it refuses).
+ * A destination this Tool wrote becomes the document's own spelling (#272): both
+ * the same-origin path and the absolute public URL an export writes are stored
+ * as `/api/images/<pathname>`, which is what makes an exported file import back
+ * as the same picture. A `data:` source this Tool can measure becomes an image
+ * node carrying its bytes, as it did before; GFM would read a remote `https:`
+ * image as one, but the CSP draws nothing from another origin, so a foreign
+ * source is not a picture here: the alt text is the text that remains, in the
+ * place the image stood (#220's rule, and the same answer admission gives an
+ * image it refuses).
  *
  * The alt is a description rather than markup, so it is unescaped rather than parsed
  * as inline content: `**` in an alt is the two characters a screen reader says.
@@ -1257,6 +1268,11 @@ function inlineImage(source: string, index: number, marks: readonly Mark[]): Inl
   if (destination === null) return null;
 
   const alt = unescapeLabel(source.slice(index + 2, labelEnd));
+  const stored = importImageSrc(destination);
+
+  if (stored !== null) {
+    return { nodes: [{ attrs: { alt, src: stored }, type: "image" }], next: end + 1 };
+  }
 
   if (dataUrlImageProbe(destination) === null) {
     const remaining = imageAltText(alt);

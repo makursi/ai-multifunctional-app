@@ -32,6 +32,7 @@
     "@tiptap/react": "^3.35.0",
     "@tiptap/starter-kit": "^3.35.0",
     "@tiptap/suggestion": "^3.35.0",
+    "@vercel/blob": "^2.9.0",
     "@zumer/snapdom": "^3.1.0",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
@@ -40,7 +41,8 @@
     "next": "catalog:",
     "radix-ui": "^1.6.7",
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "server-only": "0.0.1"
   },
   "devDependencies": {
     "@iconify-json/lucide": "^1.2.136",

@@ -1,10 +1,12 @@
 # Rich Text Editor
 
-A place to write on this site: one document at a time, edited in the browser, with
-nothing requested from anywhere after the page has loaded. The canonical document is
-ProseMirror JSON, and its title is the document's own first line rather than a second
-input beside the canvas. The draft lives in this browser's IndexedDB, and the toolbar
-says what happened to it.
+A place to write on this site: one document at a time, edited in the browser. The
+canonical document is ProseMirror JSON, and its title is the document's own first line
+rather than a second input beside the canvas. The draft lives in this browser's
+IndexedDB, and the toolbar says what happened to it. A picture you insert is the one
+thing the page sends anywhere: it is uploaded to this site's own store, and both
+exports write the picture's absolute URL. The decision is in
+`docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`.
 
 This slice (#209) adds the local draft, and #210 adds the two exports. Typing
 schedules a write 800ms after the last change, and hiding the page writes
@@ -18,8 +20,9 @@ This slice (#216) adds images. 插入图片 in the row above the canvas opens a 
 picker, and a file can also be dropped on the canvas or pasted from the clipboard; all
 three paths go through one admission and one insert. An image is kept as a `data:` URL in
 the document itself — there is no upload service and the CSP draws nothing from
-another origin — so it survives a reload with the draft. JPEG, PNG and WebP up to
-5 MB, GIF up to 2 MB, at most ten images and 40 MB of image bytes per document; a
+another origin — so it survives a reload with the draft; #272 gives a stored
+picture its own spelling, below. JPEG, PNG and WebP up to
+5 MB, GIF up to 2 MB, and at most ten images per document; a
 file outside those rules is refused with the sentence for the rule it broke. The
 node carries the file's name as its alt text and a percentage width, so the picture
 fills the 720px measure without leaving it. The slash menu lists 图片 and inserts
@@ -285,11 +288,38 @@ This slice (#220) makes the import read back what the two exports write. The
 Markdown reader learns GFM pipe tables and `![alt](data:…)` images; the HTML
 sanitiser learns `<table>` with its rows and cells and `data:` images while keeping
 the same whitelist, so a remote source or an event handler is dropped by the rule
-that already dropped them. An imported image meets the same admission an inserted
-file does — the same limits, the same sentence, and its alt text where a refused
-picture would have been — so a file with a tenth picture too many is cut to ten
-rather than imported whole. Both parsers and both writers now disagree about
+that already dropped them. An imported `data:` image meets the same admission an
+inserted file does — the same limits, the same sentence, and its alt text where a
+refused picture would have been — so a file with a tenth picture too many is cut to
+ten rather than imported whole. Both parsers and both writers now disagree about
 nothing but the image's width, which is the one thing Markdown cannot carry.
+
+This slice (#272) gives a picture's `src` one meaning in three spellings. The
+document stores the same-origin path `/api/images/<pathname>`; the two exports
+write the absolute public URL `https://<host>/<pathname>`; and the two imports
+accept both, so a file exported from this Tool imports back as the same picture.
+`core/image.ts` owns the three conversions as pure functions, and
+`core/blob-host.ts` is the one module that reads the public host — when it is
+unset, an export writes the same-origin path rather than `https://undefined/…`.
+A `data:` source keeps working in both directions, which is what every picture in
+an existing draft is, and a picture from another host still imports as its alt
+text.
+
+This slice (#273) adds the block a picture is uploaded through, as a node rather
+than a view. Choosing a file inserts an atom block named `imageUpload` before
+anything is read or sent, so a refusal has somewhere to be shown and the visitor
+sees the picture's place before bytes move. The node carries one attribute, a
+random identity written when the block is inserted; the live stage (reading,
+normalising, uploading) and a refusal live in a React map outside the document,
+and one pure function in `core/upload-block.ts` turns what the map holds into what
+the block says. A block with no entry is 未完成: that is a reload, and it is also
+an undo past a finished upload, and the tool does not guess between them. Its
+words — the three stage words, the two controls, the unfinished sentence and the
+four shared refusals — are `core/copy.ts`'s. The block counts as one reservation
+against the ten-image ceiling, is stored in the draft, is dropped by both exports,
+and parses from no HTML, so a paste cannot bring one back. What inserts it, what
+reads the file and what sends it are later tickets: this slice builds the node,
+the view and the live map, and mounts neither.
 
 The row above the canvas (#207, re-cut in #251) is what a writer reaches without
 leaving the keyboard: 撤销, 重做 and 插入图片 at rest, with the save status and the
@@ -309,10 +339,13 @@ HTML document with a doctype, a charset, the document's title and an embedded
 stylesheet whose `mark` rule carries the highlight's fill. The file is named from the
 sanitised title and today's date, falling back to 文档-YYYY-MM-DD when the document
 has no title. There is no filename field: the document names itself. Since #219 both
-formats also carry an image and a table: Markdown writes `![alt](data:…)` and a GFM
-pipe table, HTML writes `<img src="data:…">` with the width and a semantic `<table>`,
+formats also carry an image and a table: Markdown writes `![alt](…)` and a GFM
+pipe table, HTML writes `<img src="…">` with the width and a semantic `<table>`,
 and the image's width and a block's alignment are the two things only Markdown has to
-drop.
+drop. Since #272 a stored picture's destination is its absolute public URL, so the
+downloaded file still shows it away from this site; a `data:` picture is still
+written as itself, and with no public host configured the destination is the
+same-origin path.
 
 Everything the four surfaces can do comes from one table in the Tool's pure core
 (`core/commands.ts`): the slash menu offers its block rows, the floating toolbar its
@@ -363,6 +396,8 @@ command-toggle/command-toggle.tsx        one command as a toggle, the pressed st
 link-control/link-control.tsx            the link action's trigger, field, 应用 and 移除
 image-insert/image-insert.tsx            插入图片: the button, the hidden file input it opens, and where a menu's file belongs (above a named block, or at the caret)
 image-panel/image-panel.tsx              the panel an image gets while selected: 替换, 替代文本, 删除, and the four width presets
+image-upload/image-upload-block.tsx      the upload block's node view: the three states, the stage word, and its two controls
+image-upload/upload-state.tsx            the React context that carries the live uploads outside the document: the map keyed by identity, the abort handle and the "another file" callback (the entry type and its transitions are `core/upload-entries.ts`'s)
 table-control/table-control.tsx          the conditional 表格 control: the contextual row/column menu, drawn only while the caret is inside a table
 block-handle/block-handle.tsx            the rail: 在上方插入 and 块手柄, the 块操作 menu with its actions, its 转换为 and 对齐 columns and 代码语言's form, the insert menu, the handle's placement and hover, and the drop line's div
 value-menu/value-menu.tsx                the "current value" menu's list: the rows with `aria-current` and the arrow-key walk, the one close rule; drawn by 转换为 and 对齐 in 块操作's second column (the popover trigger half retired with 块类型 in #251)
@@ -372,7 +407,9 @@ editor/download.ts                       the one blob-and-anchor download: the t
 editor/align-extension.ts                TextAlign configured for the two node types and three values, with its four key bindings removed
 editor/block-drag.ts                     the decoration that dims the block a drag is moving
 editor/image-extension.ts                the image node: base64 allowed, width as a percentage, clamped to the measure
+editor/image-upload-extension.ts         the upload block's node: an atom with one identity, no content, no HTML parse rule, and the React node view
 editor/insert-image.ts                   the one insert the toolbar, a drop, a paste and 在上方插入's row share, and the one replacement 替换 uses
+editor/migrate-draft.ts                  the pass that uploads a legacy draft's data: pictures when it opens: which pictures, which file, one at a time, and the transaction that rewrites a source without entering the history
 hooks/use-block-drag/use-block-drag.ts   the drag gesture on 块手柄: the press, the 4px threshold, pointer capture, Escape, the dimmed source and the drop line's view
 hooks/use-editor-command-state/…         the state at the cursor, read through TipTap's selector
 hooks/use-selected-image/…               the image the selection is on, as the panel needs it
@@ -384,11 +421,14 @@ core/selection-toolbar.ts                where the selection toolbar goes: above
 core/code-language.ts                    a code block's language: the field's one rule, the row's words and the value both writers read
 core/table.ts                            the table's rules: the one default size and the seven actions' words
 core/image-panel.ts                      the panel's rules: the four presets, the four controls' words, and where the bar sits under the pinned row's band
-core/admission.ts                        what an image may be: the sniffed type, the two per-file limits, the count and the total, and what a replacement is measured against
+core/admission.ts                        what an image may be: the sniffed type, the two per-file limits, the count, and what a replacement is measured against
+core/blob-host.ts                        the one reader of the public store host: the export's absolute URL, the import's document spelling, and the same-origin fallback
+core/upload-block.ts                     the upload block's vocabulary: the node's name, the three stages, a fresh identity, the one reading of an identity, and the one state derivation
+core/upload-entries.ts                   the live map's entry type and its six transitions: inserted, staged, stored, refused, unfinished, cancelled
 core/document.ts                         what an empty document is, whether it says anything, where its title comes from, and the two readers both writers share (code text and heading level)
 core/draft.ts                            the stored record's shape, its schema version and the guard that reads it back
 core/save.ts                             the save-state machine: the 800ms debounce, the flush, the retry and old-revision rejection
-core/copy.ts                             the save-state sentences, the retry label, the disabled history and block reasons, the clipboard refusal, the menus' sentences, the import confirmation's and the four image refusals
+core/copy.ts                             the save-state sentences, the retry label, the disabled history and block reasons, the clipboard refusal, the menus' sentences, the import confirmation's and the three image refusals
 core/markdown.ts                         ProseMirror JSON to GFM
 core/markdown-import.ts                  GFM to ProseMirror JSON
 core/html.ts                             ProseMirror JSON to a complete standalone HTML document
@@ -399,7 +439,11 @@ draft/draft-store.ts                     the hand-written IndexedDB store: open,
 hooks/use-draft/use-draft.ts             the timer, the store and React: silent restore, debounce, flush, retry, clear
 core/__tests__/commands.test.ts          the table's contract in Vitest
 core/__tests__/align.test.ts             alignment's model: its two node types, three values, and the canonical form
-core/__tests__/admission.test.ts         the image rules: each sniff, each limit, the document's count and total
+core/__tests__/admission.test.ts         the image rules: each sniff, each limit, and the document's count
+core/__tests__/image.test.ts             the image rules: the width clamp, the refused alt text, and the three spellings of a stored picture
+core/__tests__/upload-block.test.ts      the upload block's state table: no entry, each stage, each refusal, and the identity
+core/__tests__/upload-entries.test.ts    the live map's six transitions, as data
+core/__tests__/blob-host.test.ts         the host reader, its same-origin fallback and both directions, with the environment set inside the test
 core/__tests__/table.test.ts             the table's rules: the default size and the seven actions
 core/__tests__/image-panel.test.ts       the panel's rules: the four presets, its words, and where the bar goes under the band
 core/__tests__/selection-toolbar.test.ts the selection row's placement: the words' side, the band, and the viewport's edges

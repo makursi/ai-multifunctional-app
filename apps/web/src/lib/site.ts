@@ -10,7 +10,18 @@ const fallbackUrl = "http://localhost:3000";
 
 export const siteName = "马库斯的大书箱";
 
-export const siteDescription = "一批单一用途的浏览器小工具。不需要账号，文件不会离开你的设备。";
+/**
+ * What the site is, in one sentence, for the homepage and the default metadata.
+ *
+ * It describes the site and stops there. The promise about files belongs to the
+ * footer, which tells the truth for the page it is on — the rich-text editor's
+ * footer names the one exception, every other page states the promise whole. A
+ * description that restated the promise would state it twice on the homepage, in
+ * two versions, and the lower sentence would deny the upper one; the one-promise
+ * rule is `apps/web/docs/design/copy.md`'s, and the decision behind the footer's
+ * per-page wording is `docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`.
+ */
+export const siteDescription = "一批单一用途的浏览器小工具。打开就能用。";
 
 /**
  * Canonical origin, falling back to localhost so dev needs no configuration.

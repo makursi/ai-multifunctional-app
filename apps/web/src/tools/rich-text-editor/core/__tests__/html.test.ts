@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { htmlFromDocument } from "@/tools/rich-text-editor/core/html";
 
@@ -9,6 +9,10 @@ import { htmlFromDocument } from "@/tools/rich-text-editor/core/html";
  * and the escaping a browser needs. The bytes are checked as text; whether a
  * browser paints them is the gate's question, not this file's.
  */
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 const text = (value: string, marks?: JSONContent["marks"]): JSONContent => ({
   text: value,
@@ -32,9 +36,21 @@ const documentOf = (...content: JSONContent[]): JSONContent => ({ content, type:
 /** The source an image node carries: a `data:` URL, for the reason the page has none. */
 const IMAGE_SRC = "data:image/png;base64,iVBORw0KGgo=";
 
+/** A picture the store holds, as the document stores it: the same-origin path (#272). */
+const STORED_SRC = "/api/images/photo.webp";
+
+/** The store's public host, as `core/blob-host.ts` reads it at build time (#272). */
+const PUBLIC_HOST = "store.example";
+
 const image = (attrs: Record<string, unknown> = {}): JSONContent => ({
   attrs: { alt: "", src: IMAGE_SRC, width: 100, ...attrs },
   type: "image",
+});
+
+/** A block whose picture is not there yet: an identity and no content (#273). */
+const imageUpload = (): JSONContent => ({
+  attrs: { id: "upload-1" },
+  type: "imageUpload",
 });
 
 const cell = (type: "tableCell" | "tableHeader", ...content: JSONContent[]): JSONContent => ({
@@ -263,6 +279,43 @@ describe("the standalone HTML writer", () => {
     expect(html).toContain(
       '<img src="data:image/png;base64,a&quot;b&amp;c" alt="他说&quot;你好&quot; &amp; &lt;b&gt;"',
     );
+  });
+
+  it("writes a stored picture as the absolute public URL", () => {
+    vi.stubEnv("NEXT_PUBLIC_BLOB_HOST", PUBLIC_HOST);
+
+    const html = htmlFromDocument(documentOf(image({ alt: "照片", src: STORED_SRC })));
+
+    expect(html).toContain(`<img src="https://${PUBLIC_HOST}/photo.webp" alt="照片"`);
+  });
+
+  it("keeps the same-origin path when no public host is configured", () => {
+    vi.stubEnv("NEXT_PUBLIC_BLOB_HOST", undefined);
+
+    const html = htmlFromDocument(documentOf(image({ src: STORED_SRC })));
+
+    expect(html).toContain(`<img src="${STORED_SRC}" alt=""`);
+    expect(html).not.toContain("undefined");
+  });
+
+  /**
+   * The upload block is dropped, not written (#273).
+   *
+   * The writer recurses into children and an atom has none, so the block writes
+   * `""`. The test pins it rather than trusting the shape: an export must never
+   * carry an unfinished upload, and neither the identity nor a marker element may
+   * reach the file. The drop is also the reason a reloaded pasted file cannot
+   * bring a block back — the file has nothing of one in it.
+   */
+  it("drops an upload block, leaving neither the node nor its identity", () => {
+    const html = htmlFromDocument(
+      documentOf(heading(1, text("标题")), imageUpload(), paragraph(text("正文"))),
+    );
+
+    expect(html).toContain("<h1>标题</h1>\n<p>正文</p>");
+    expect(html).not.toContain("upload-1");
+    expect(html).not.toContain("data-image-upload");
+    expect(html).not.toContain("imageUpload");
   });
 
   it("writes a semantic table with a header row and a body row", () => {

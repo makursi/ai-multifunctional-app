@@ -4,11 +4,11 @@
 
 [![CI](https://github.com/makursi/toolbox/actions/workflows/ci.yml/badge.svg)](https://github.com/makursi/toolbox/actions/workflows/ci.yml)
 
-一批单一用途的浏览器小工具，部署在 [toolbox-woad.vercel.app](https://toolbox-woad.vercel.app)。每个 Tool 都完整地跑在你的浏览器里：不需要账号，交给它的文件不会离开你的设备。站点对外叫「马库斯的大书箱」；仓库与它的 packages 是 `toolbox` 与 `@toolbox/*`。
+一批单一用途的浏览器小工具，部署在 [toolbox-woad.vercel.app](https://toolbox-woad.vercel.app)。不需要账号，每个 Tool 都在页面里干活，交给它的文件留在你的设备上。唯一的例外是富文本编辑器：你插入的图片会上传到本站自己的存储，导出的文件因此在别处也能显示（[决定记录](docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md)）。站点对外叫「马库斯的大书箱」；仓库与它的 packages 是 `toolbox` 与 `@toolbox/*`。
 
 ![首页：站点名、一句话说明，以及每个 Tool 一张卡片](docs/assets/homepage.png)
 
-_首页，目前有三个 Tool。_
+_首页。_
 
 ## 状态
 
@@ -55,13 +55,14 @@ pnpm --filter @toolbox/web exec playwright install chromium
 
 ## 用法
 
-打开 [toolbox-woad.vercel.app](https://toolbox-woad.vercel.app)，挑一个 Tool。每个 Tool 都在页面里干活，结果落到一次下载里；不上传任何东西。现在有三个：
+打开 [toolbox-woad.vercel.app](https://toolbox-woad.vercel.app)，挑一个 Tool。每个 Tool 都在页面里干活，结果落到一次下载里。只有富文本编辑器上传的图片会离开你的设备，它们去的是本站自己的存储。现在有四个：
 
-| 工具         | 路由                     | 做什么                                                     |
-| ------------ | ------------------------ | ---------------------------------------------------------- |
-| 图片格式转换 | `/tools/image-converter` | 在 PNG、JPEG、WebP、AVIF 与 BMP 之间批量互转。             |
-| 封面生成器   | `/tools/cover-generator` | 自由组合文字、图标与背景，导出 1:1、4:3、16:9、21:9 封面。 |
-| 图片转 PDF   | `/tools/image-to-pdf`    | 把图片按顺序合成一个 PDF，每页一张。                       |
+| 工具         | 路由                      | 做什么                                                     |
+| ------------ | ------------------------- | ---------------------------------------------------------- |
+| 图片格式转换 | `/tools/image-converter`  | 在 PNG、JPEG、WebP、AVIF 与 BMP 之间批量互转。             |
+| 封面生成器   | `/tools/cover-generator`  | 自由组合文字、图标与背景，导出 1:1、4:3、16:9、21:9 封面。 |
+| 图片转 PDF   | `/tools/image-to-pdf`     | 把图片按顺序合成一个 PDF，每页一张。                       |
+| 富文本编辑器 | `/tools/rich-text-editor` | 写一份带标题与段落的文档，排版后导出带走。                 |
 
 ## 配置
 

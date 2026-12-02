@@ -63,14 +63,19 @@ here re-runs it.
 - [ ] **▣** 链接 sets, edits and removes a link on selected text, and `Mod-K` with a
       caret and nothing selected opens the address field at the caret; with the caret
       inside an existing link the field arrives holding that link's address (#253).
-- [ ] **▣** 插入图片 opens the file picker; the chosen PNG becomes an image node whose
-      `src` is a `data:` URL, whose alt is the file's name, and that fills the
-      measure without overflowing it; a reload brings the same picture back.
-- [ ] **▣** A dropped image and a pasted image file each insert through the same
-      admission and the same insert.
-- [ ] **▣** A file that is not an image, one byte over 5 MB, and an eleventh image
-      are each refused with their own sentence between the toolbar and the canvas,
-      and a file the rules take clears it.
+- [ ] **▣** 插入图片 opens the file picker; the chosen PNG first appears as an upload
+      block reading 上传中 with a 取消上传 control, then becomes a picture whose `src`
+      is the same-origin `/api/images/<pathname>` and whose alt is the file's name,
+      drawn at 100 % of the measure; the stored draft holds that path and no `data:`
+      URL, and a reload brings the same picture back.
+- [ ] **▣** A dropped image and a pasted image file each go through the same upload
+      path and land as pictures whose `src` is the same-origin path and whose alt is
+      the file's name.
+- [ ] **▣** A file that is not an image and one over its format's size ceiling each
+      leave an upload block carrying that rule's own sentence and 换一个文件, with no
+      picture added and nothing on the shared refusal line; an eleventh image leaves
+      a block reading 一份文档最多放十张图片; a file the rules take becomes its own
+      picture while the refused blocks stay in the document.
 - [ ] **▣** `/图片` lists 图片 in the slash menu, and Enter opens the same picker.
 - [ ] **▣** Pressing an image shows the panel, and a caret in the title takes it away;
       its four controls are 替换, 替代文本, 删除 and 宽度 25 % / 50 % / 75 % / 100 %.
@@ -79,9 +84,9 @@ here re-runs it.
 - [ ] **▣** 替代文本 opens holding the current alt, sets it, and both the draft and a
       reload keep the new sentence.
 - [ ] **▣** 删除 removes the node and 撤销 brings it back with its bytes and its alt.
-- [ ] **▣** 替换 swaps the bytes and keeps the alt and the width; a refused
-      replacement shows its rule's sentence and changes nothing, and the document
-      still holds one image.
+- [ ] **▣** 替换 replaces the picture's bytes and keeps the alt and the width; a
+      refused replacement shows its rule's sentence on the shared refusal line and
+      changes nothing, and the document still holds one image.
 - [ ] **▣** At 390px pressing an image still opens the panel and its three actions are
       reachable; that it is drawn inside the viewport, clear of the picture, and below
       the pinned row is the hit-area instrument's `image-panel-clearance`.
@@ -98,10 +103,11 @@ here re-runs it.
       the block's words on the clipboard, and a refused write paints
       浏览器拒绝了剪贴板写入，请手动选中文字复制。 on the image refusal line with the
       document unchanged.
-- [ ] **▣** 下载图片 appears only for an image and downloads the node's own `data:`
-      bytes; 清空表格内容 appears only for a table, empties every cell while the
-      frame and the row/column count stay, and one 撤销 restores the contents; a
-      paragraph carries neither row.
+- [ ] **▣** 下载图片 appears only for an image — a stored picture carries the row — and
+      on a `data:` picture that an old draft holds, it writes exactly those bytes
+      under `<alt>-YYYY-MM-DD.<ext>`; a paragraph carries neither node row. 清空表格内容
+      appears only for a table, empties every cell while the frame and the
+      row/column count stay, and one 撤销 restores the contents.
 - [ ] **▣** 在上方插入 is a 44×44 real button carrying `.touch-target`; it opens the
       same 插入内容 menu `/` opens (the fifteen block commands in the same 转换为
       and 插入 groups), the arrow keys move
@@ -199,10 +205,11 @@ here re-runs it.
       `<title>-YYYY-MM-DD.html`.
 - [ ] **▣** An untitled document's exports are named `文档-YYYY-MM-DD.<ext>`, and the
       HTML file's `<title>` is 无标题.
-- [ ] **▣** A document holding an image and a table exports in both formats: the
-      Markdown file inlines the image and writes the table as GFM pipes, the HTML
-      file carries the image's width and a semantic `<table>`, and the width is the
-      one thing the Markdown file drops.
+- [ ] **▣** A document holding a stored picture and a table exports in both formats:
+      the Markdown file writes the picture as the store's absolute URL and the table
+      as GFM pipes, the HTML file writes the same absolute URL, the image's width
+      and a semantic `<table>`, and the width is the one thing the Markdown file
+      drops. Neither file carries a `data:` URL or base64 bytes.
 - [ ] **▣** 导入 a Markdown file through the file menu produces the fixture's
       headings, paragraph and its marks, nested lists, checked and unchecked task
       items, quote, fenced code with its language, link and rule; the imported
@@ -234,9 +241,10 @@ here re-runs it.
       are the instrument's `pinned-toolbar-row`.
 - [ ] **▣** The homepage card links to `/tools/rich-text-editor`, and the sitemap
       lists the route.
-- [ ] **▣** The page makes no request off this origin while typing, formatting,
-      saving, exporting both formats and importing a file, writes no console error or
-      warning, and raises no uncaught error.
+- [ ] **▣** The page makes only same-origin requests — the upload's POST to
+      `/api/images` and the read route included — while typing, formatting, saving,
+      exporting both formats, importing a file and inserting a picture, writes no
+      console error or warning, and raises no uncaught error.
 
 ## A person must still check
 
@@ -390,7 +398,8 @@ here re-runs it.
       selection is a link.
 - [ ] The exported HTML opens on its own from the filesystem in another browser
       profile: its tab reads the document title, the stylesheet is the file's own,
-      the nesting and the checked task item read, and nothing is requested.
+      the nesting and the checked task item read, and the file requests nothing
+      except the stored pictures' own absolute URLs.
 - [ ] The exported Markdown opens in a GFM viewer: the headings, nested lists,
       checked task item, quote, fenced code with its language, rule and link read as
       the document, and underline shows as underlined text in a viewer that renders
@@ -402,3 +411,51 @@ here re-runs it.
       row; a person reads those numbers rather than opening the menu to measure it.
 - [ ] A long code line scrolls inside its block instead of widening the canvas, and
       a checked task item's line-through and dimmed text are legible in both schemes.
+- [ ] Against a deployment with the real store — a public Vercel Blob store created
+      in the dashboard, `BLOB_STORE_ID` in the deployment's environment (the
+      platform supplies the short-lived OIDC token), `NEXT_PUBLIC_BLOB_HOST` set
+      when the build runs, and no `BLOB_FAKE` — choose a real photograph in the
+      editor. The block appears, then the picture; a reload draws it from
+      `/api/images/<pathname>`; the stored draft holds that path and no `data:` URL.
+      The browser gate runs the fake store, so this pass is the only proof that the
+      real SDK writes and reads.
+- [ ] Open a stored picture's absolute URL — the one an exported Markdown carries —
+      in a fresh incognito window with no cookie and no page around it. It loads,
+      which is what "the store is public" means for a file someone else opens.
+- [ ] Open the stored object itself and check what normalisation sent: the long edge
+      is at most 1600 pixels, a still picture is WebP, and an animated GIF is
+      untouched. The encoding is the browser's and has no unit test, so this is
+      where its output is read.
+- [ ] Export Markdown and HTML from a document holding a stored picture and open both
+      away from this site: the picture resolves through the absolute URL, and a
+      `data:` picture in an old draft still travels inside the file.
+- [ ] 下载图片 on a stored picture writes a file whose bytes are the ones
+      `/api/images/<pathname>` serves and whose name is the alt text, the day and the
+      stored type's extension. The gate presses the row on a stored picture but reads
+      the bytes of an imported `data:` one, so this half is a person's.
+- [ ] 替换 a picture and 删除 one, then look at the store: the document shows the new
+      bytes and loses the deleted picture, while the objects those operations
+      replaced or removed are still there. Nothing deletes, so no document can point
+      at bytes that are gone.
+- [ ] Take the network down, or stop the server, while a picture is uploading: the
+      block reaches 未完成 with 换一个文件, the document keeps the block, and choosing
+      the file again uploads it. A real dropped connection is this item; the gate's
+      abort is a dispatched event.
+- [ ] With a production build and the fake store (`BLOB_FAKE=1`), start the server
+      with `BLOB_INVENTORY_TOKEN` unset: `GET /api/images/inventory` answers 404 with
+      an empty body and the two hardening headers — the same answer a missing
+      picture gets — whatever `Authorization` the request carries. Start it again
+      with the token set: no header and a wrong token are that same 404, and the
+      right one answers the JSON summary with a `no-store` cache header. The fake's
+      directory holds the objects earlier runs left there, so read the numbers as
+      totals, not as an expected count.
+- [ ] Against a deployment with the real store and `BLOB_INVENTORY_TOKEN` set, curl
+      the inventory before and after uploading one picture: `count` grows by one,
+      `totalBytes` grows by the normalised file's size, and the new object falls in
+      the `day` bucket. The token is a secret sent over HTTPS; no page links the
+      route and the sitemap does not list it, which is checked by reading both.
+- [ ] The inventory is sight, not a deleter: nothing in the editor calls it, and
+      nothing anywhere in the repository deletes a stored object. If the operator
+      deletes an old object outside this App, a draft that still points at it loses
+      that picture on its next render — so an object's age alone is not proof it is
+      orphaned, and deletion stays the operator's decision.

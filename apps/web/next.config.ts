@@ -55,6 +55,19 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: [{ key: "Content-Security-Policy", value: contentSecurityPolicy }],
       },
+      /*
+       * The read route serves user-uploaded bytes from this origin, and it sets
+       * `default-src 'none'` itself. That header alone would not reach the wire:
+       * when two rules set the same key the later one wins, so without this entry
+       * the global policy above would be the one the browser reads — a policy
+       * written for pages, on a response that is a picture. The handler still sets
+       * the header (the unit test pins it); this entry is what makes the served
+       * response agree with the test.
+       */
+      {
+        source: "/api/images/:path*",
+        headers: [{ key: "Content-Security-Policy", value: "default-src 'none'" }],
+      },
     ];
   },
 };

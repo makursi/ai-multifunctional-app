@@ -22,6 +22,9 @@
  *
  * `CDP_PORT` overrides the debugging port.
  */
+import { writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { connect } from "./cdp.mjs";
@@ -505,6 +508,21 @@ const PAGES = [
       picture: '[data-slot="rich-text-canvas"] img',
       row: '[data-slot="rich-text-toolbar"]',
     },
+    upload: {
+      /*
+       * The block a chosen file is uploaded through (#270 user story 31). It is
+       * not on the page as it loads: it exists between choosing a file and the
+       * upload answering, and the refused state is the deterministic one — a text
+       * file fails admission after the sixteen-byte sniff, so the block stays
+       * with the rule's sentence and its 换一个文件 button. The canvas holds no
+       * other `.touch-target` control, so this selector names the block's only
+       * button and nothing else. The undo is the page's own control, pressed to
+       * put the document back.
+       */
+      button: '[data-slot="rich-text-canvas"] .touch-target',
+      input: '[aria-label="插入图片"] + input[type=file]',
+      undo: '[aria-label="撤销"]',
+    },
     reading: {
       // The site's own content column, the canvas card inside it, and the editable
       // area inside the card (#238 row 4). The editable area is named by the
@@ -560,6 +578,18 @@ const PAGES = [
 const FIXTURE = fileURLToPath(
   new URL("../public/tools/image-converter/cover.jpg", import.meta.url),
 );
+
+/**
+ * The file the refused-block reading drops (#270 user story 31).
+ *
+ * Admission refuses on the first sixteen bytes, so a text file named like an
+ * image is the cheapest deterministic refusal there is: no timing, no network,
+ * no store write, and the same answer at every width. It lives in the OS
+ * temporary directory, which is where this repository keeps a scratch file, and
+ * its bytes — not its name — are what the sniffer reads.
+ */
+const REFUSED_FILE = join(tmpdir(), "toolbox-touch-targets-refused.png");
+writeFileSync(REFUSED_FILE, "这不是一张图片。");
 
 /**
  * How a control is named — in one place, because two expressions need the exact
@@ -1186,6 +1216,55 @@ const IMAGE_PANEL = (image) => `(() => {
 assertNoDanglingInterpolation("IMAGE_PANEL", IMAGE_PANEL({ panel: "", picture: "", row: "" }));
 
 /**
+ * The upload block's one control, read in the refused state (#270 user story 31).
+ *
+ * The block is not on the page as it loads — it exists between choosing a file
+ * and the upload answering — so it is not in the page's `controls` list. The
+ * `hit-areas` hook reaches the refused state (a text file admission refuses after
+ * the sixteen-byte sniff) and this expression is the reading taken in it: the
+ * button's own hit area with the walk every other control gets, and the words the
+ * block is showing, so the report says which state the control was measured in.
+ *
+ * The button is landed on whole pixels before it is walked, the way `MEASURE`
+ * lands every control: a row's top is a fraction, and the walk answers in whole
+ * pixels (#91). No backticks in here: the expression is itself a template literal
+ * (#108).
+ */
+const UPLOAD_CONTROL = (upload) => {
+  const expression = `(() => {
+  const label = ${LABEL};
+${WALK}
+  const button = document.querySelector(${JSON.stringify(upload.button)});
+  if (button === null) return JSON.stringify({ missing: '换一个文件' });
+  button.scrollIntoView({ block: 'center' });
+  const before = button.getBoundingClientRect();
+  window.scrollBy(0, before.top - Math.round(before.top));
+  const block = button.closest('.node-imageUpload');
+  const rect = button.getBoundingClientRect();
+  const hit = document.elementFromPoint(
+    Math.round(rect.left + rect.width / 2),
+    Math.round(rect.top + rect.height / 2),
+  );
+  return JSON.stringify({
+    at: { left: Math.round(rect.left), top: Math.round(rect.top) },
+    blocks: document.querySelectorAll('[data-slot="rich-text-canvas"] .node-imageUpload').length,
+    control: read(button),
+    hit:
+      hit === null
+        ? null
+        : hit.tagName +
+          (hit.getAttribute('aria-label') ? '/' + hit.getAttribute('aria-label') : '') +
+          (hit === button ? ' (the button)' : ' (not the button)'),
+    scrollY: Math.round(window.scrollY),
+    sentence: block === null ? '' : (block.textContent || '').replace(/\\s+/g, ' ').trim(),
+    viewport: { height: window.innerHeight, width: window.innerWidth },
+  });
+})()`;
+  assertNoDanglingInterpolation("UPLOAD_CONTROL", expression);
+  return expression;
+};
+
+/**
  * The rail's boxes, the box of the block it names, and the viewport (#229, #236).
  *
  * The block is taken from the caret, not from the handle's top. The handle names
@@ -1559,6 +1638,52 @@ const READING_MEASURE = (reading) => {
   return expression;
 };
 
+/**
+ * The picture the document stores, and the reading measure it is drawn in (#270).
+ *
+ * The insert case used to assert this in the gate and its comment handed the
+ * geometry to this Instrument, which declared no image: the picture's box against
+ * the 720px measure is a drawing property, so it belongs here, where the box is
+ * read off the rendered page rather than asserted as an expectation. The picture
+ * is the one `selectImageOnce` puts in the document — a stored JPEG, normalised
+ * and served by the read route — and the measure is the same editable area
+ * `reading-measure` reads.
+ *
+ * Three boxes in one expression for the reason the clearance claims read theirs
+ * that way: the picture is placed from the editable's box, and two evaluations
+ * could catch the page between the picture's arrival and the layout around it.
+ *
+ * No backticks in here: the expression is itself a template literal (#108).
+ */
+const IMAGE_MEASURE = (page) => {
+  const expression = `(() => {
+  const picture = document.querySelector(${JSON.stringify(page.image.picture)});
+  const editable = document.querySelector(${JSON.stringify(page.reading.editable)});
+  const card = document.querySelector(${JSON.stringify(page.reading.card)});
+  if (picture === null) return JSON.stringify({ missing: 'picture' });
+  if (editable === null) return JSON.stringify({ missing: 'editor' });
+  if (card === null) return JSON.stringify({ missing: 'canvas' });
+  const box = (el) => {
+    const rect = el.getBoundingClientRect();
+    return {
+      bottom: Math.round(rect.bottom),
+      height: Math.round(rect.height),
+      left: Math.round(rect.left),
+      right: Math.round(rect.right),
+      top: Math.round(rect.top),
+      width: Math.round(rect.width),
+    };
+  };
+  return JSON.stringify({
+    card: box(card),
+    editable: box(editable),
+    picture: box(picture),
+  });
+})()`;
+  assertNoDanglingInterpolation("IMAGE_MEASURE", expression);
+  return expression;
+};
+
 /** A check's whole output is its result, which is the one place a console is right. */
 function report(line) {
   // oxlint-disable-next-line no-console -- see above.
@@ -1902,6 +2027,70 @@ async function placeCaretInBody(client) {
   })()`);
 
   if (placed !== true) throw new Error("the page has no body paragraph to put a caret in");
+}
+
+/**
+ * Reach the refused-upload state the way a visitor does, read the block's control,
+ * and put the document back (#270 user story 31).
+ *
+ * The block appears before any decision is made about the file, and a refused file
+ * leaves it in place with its rule's sentence and its 换一个文件 button, so the
+ * state is deterministic: the file is a text file, admission refuses it after the
+ * sixteen-byte sniff, and nothing waits on the network or the store. The button is
+ * waited for by its own selector rather than by a sleep, so a block that never
+ * arrived is a `missing` answer the claim reports instead of a state the reading
+ * assumed.
+ *
+ * The insertion is one transaction and a refusal changes nothing in the document,
+ * so one press of the page's own 撤销 takes the block back out. The write that
+ * press starts is waited for, because the draft is what the next case's page
+ * restores: a refused block left in it would count against the ten-image ceiling
+ * the next case's own picture has to fit under. A cleanup that could not be
+ * confirmed is a `missing` answer too — a claim that leaves the page changed is a
+ * claim the next reading inherits.
+ */
+async function measureUploadBlock(client, page) {
+  const upload = page.upload;
+  const scrollY = Math.round(await client.evaluate("window.scrollY"));
+
+  await placeCaretInBody(client);
+  await client.setFile(upload.input, [REFUSED_FILE]);
+  await waitForElement(client, upload.button);
+
+  /*
+   * The insertion can leave the new block as a node selection, and the floating
+   * toolbar is drawn from any non-empty selection: at 375×667 its 高亮 button sat
+   * exactly on the block's own button (measured), so the walk read 1x1 for a
+   * control that is 44px. A real right-arrow is the gesture that collapses it — the
+   * editor's own keymap moves the caret out of the atom and updates the state the
+   * toolbar renders from, while a DOM range is not always adopted (`selectTextOnce`
+   * records the same measurement) and a press can land on the toolbar itself.
+   */
+  await pressArrowRight(client);
+
+  const reading = JSON.parse(await client.evaluate(UPLOAD_CONTROL(upload)));
+
+  await clickOnce(client, upload.undo);
+  await waitForGone(client, upload.button);
+
+  const gone =
+    (await client.evaluate(`document.querySelector(${JSON.stringify(upload.button)}) === null`)) ===
+    true;
+
+  if (!gone) return { missing: "the undo that should have taken the refused block back out" };
+
+  // The undo is a change, so the status goes 未保存 and then 已保存到本机 after the
+  // debounce. Waiting for the second alone could read the first state's leftover
+  // word and return before the write landed.
+  await waitForSaveStatus(client, "未保存");
+  await waitForSaveStatus(client, "已保存到本机");
+
+  // Pressing a control in the pinned row can have scrolled the page to it; put the
+  // scroll back the way the file-menu and slash hooks do, so the next claim reads
+  // the page it expected.
+  await client.evaluate(`window.scrollTo(0, ${scrollY})`);
+
+  return reading;
 }
 
 /** Wait until a selector matches, without deciding what the page should have said. */
@@ -2354,6 +2543,30 @@ async function pressEnter(client) {
     nativeVirtualKeyCode: 13,
     type: "keyUp",
     windowsVirtualKeyCode: 13,
+  });
+}
+
+/**
+ * One right-arrow, through CDP's own input.
+ *
+ * Used to collapse a node selection the editor was left with: the key goes through
+ * the editor's own keymap, so the selection the toolbar renders from changes even
+ * when a DOM range set from outside would not be adopted.
+ */
+async function pressArrowRight(client) {
+  await client.send("Input.dispatchKeyEvent", {
+    code: "ArrowRight",
+    key: "ArrowRight",
+    nativeVirtualKeyCode: 39,
+    type: "keyDown",
+    windowsVirtualKeyCode: 39,
+  });
+  await client.send("Input.dispatchKeyEvent", {
+    code: "ArrowRight",
+    key: "ArrowRight",
+    nativeVirtualKeyCode: 39,
+    type: "keyUp",
+    windowsVirtualKeyCode: 39,
   });
 }
 
@@ -3566,18 +3779,82 @@ const CLAIMS = [
     },
   },
   {
+    name: "image-measure",
+    about: "the picture the document stores is drawn inside the 720px reading measure",
+    falsification: { injection: true },
+    per: "page",
+    // The picture only exists after an upload, so this claim reaches that state
+    // itself with the hook the image-panel claim already owns: the toolbar's file
+    // input takes the shared fixture, and the insert deliberately leaves the new
+    // node as a `NodeSelection`. A stored picture is normalised and uploaded
+    // through the write route and drawn back through the read route, which is why
+    // the Instrument runs against the fake store (#278).
+    only: (ctx) => ctx.page.image !== undefined && ctx.page.reading !== undefined,
+    prepare: async (ctx) => {
+      ctx.reset();
+      await selectImageOnce(ctx.client, ctx.page.image);
+      /*
+       * The picture is reached and the panel is put away again: the insert leaves
+       * the new node selected, and the panel is placed from the picture's box — at
+       * the narrow widths it covers the title, which is the block the next claim
+       * presses to make its selection (measured: the press landed on the panel's
+       * 100% preset). A caret in the body is the visitor's own way out of the
+       * image selection, and the picture's box does not depend on being selected.
+       */
+      await placeCaretInBody(ctx.client);
+    },
+    read: (ctx) => ctx.read("imageMeasure", IMAGE_MEASURE(ctx.page)),
+    judge: (reading) => {
+      if (reading.missing !== undefined) {
+        return [
+          {
+            ok: false,
+            line: `  FAIL  the picture's measure has no ${reading.missing} to read — the page never drew the picture this claim is about`,
+          },
+        ];
+      }
+      const { card, editable, picture } = reading;
+      // The product document's number, read against the page rather than taken as
+      // given (the same 720 `reading-measure` holds the card to). A picture at the
+      // default 100% is exactly the editable's width, and the measure is the
+      // editable area, not the card: the card's p-5 and hairline are the inset.
+      const declared = 720;
+      const drawn = picture.width > 0 && picture.height > 0;
+      const withinMeasure = picture.width <= declared + 1;
+      const inside = picture.left >= editable.left - 1 && picture.right <= editable.right + 1;
+      const problems = [
+        drawn ? null : "the picture has no box to read",
+        withinMeasure
+          ? null
+          : `the picture is ${picture.width}px wide, past the declared ${declared}px`,
+        inside ? null : "the picture is drawn outside the editable area's measure",
+      ].filter((problem) => problem !== null);
+      const ok = problems.length === 0;
+      return [
+        {
+          ok,
+          line: `  ${ok ? "PASS" : "FAIL"}  the picture is drawn ${picture.width}x${picture.height} inside the editable's ${editable.width}px measure of a ${card.width}px card — picture ${picture.left}..${picture.right}, editable ${editable.left}..${editable.right}; the declared measure is ${declared}${
+            ok ? "" : ` — ${problems.join("; ")}`
+          }`,
+        },
+      ];
+    },
+  },
+  {
     name: "hit-areas",
     about: `every .touch-target control answers at ${MIN}+ on both axes`,
     falsification: { injection: true },
     per: "section",
-    // The page's own list is the reading. Three more readings are taken with a
+    // The page's own list is the reading. Four more readings are taken with a
     // surface the page as it loads cannot show, and they are read after the list,
     // never instead of it: a page that declares a file menu is read once more with
     // that menu open (#238 row 3), a page that declares the conditional 表格 control
-    // is read once more in the in-table state that control exists in (#250), and a
-    // page that declares the slash menu is read once more with `/` typed and the
-    // menu open (#251). Opening a menu or inserting a table changes the page, and
-    // the list is a reading of the page this claim was handed.
+    // is read once more in the in-table state that control exists in (#250), a page
+    // that declares the slash menu is read once more with `/` typed and the menu
+    // open (#251), and a page that declares the upload block is read once more in
+    // the refused state a text file leaves it in (#270). Opening a menu, inserting
+    // a table or choosing a file changes the page, and the list is a reading of the
+    // page this claim was handed.
     read: async (ctx) => {
       const measured = await ctx.read("measure", MEASURE);
       const extra = {};
@@ -3590,6 +3867,9 @@ const CLAIMS = [
       }
       if (ctx.page.slash !== undefined) {
         extra.slash = await measureSlashMenu(ctx.client, ctx.page.slash, ctx.page.row);
+      }
+      if (ctx.page.upload !== undefined) {
+        extra.upload = await measureUploadBlock(ctx.client, ctx.page);
       }
 
       return Object.keys(extra).length === 0 ? measured : { ...measured, ...extra };
@@ -3665,6 +3945,26 @@ const CLAIMS = [
             });
           }
           lines.push(...menuLines);
+        }
+      }
+
+      if (measured.upload !== undefined) {
+        const upload = measured.upload;
+        if (upload.missing !== undefined) {
+          lines.push({
+            ok: false,
+            line: `  FAIL  the upload block's control could not be read — ${upload.missing} did not arrive`,
+          });
+        } else {
+          const line = hitAreaLine(upload.control);
+          lines.push({
+            ...line,
+            line: `${line.line} — in the block a refused file left behind, which says ${upload.sentence}${
+              line.ok
+                ? ""
+                : ` [button at ${upload.at.left},${upload.at.top} in a ${upload.viewport.width}x${upload.viewport.height} viewport at scroll ${upload.scrollY}; ${upload.blocks} block(s) on the page; the centre answers ${upload.hit}]`
+            }`,
+          });
         }
       }
 
@@ -4690,6 +4990,25 @@ const FALSIFY = [
     property: "height",
     selector: '[role="menu"][aria-label="插入内容"] [role="menuitem"]',
     value: "40px",
+  },
+  {
+    case: { height: 900, width: 390 },
+    claim: "hit-areas",
+    note: "the upload block's control (#270 user story 31): the block exists only after a file is chosen, and the hook reaches the refused state with a text file, so an unlayered rule lands on the button while it is there. The button's box and its overlay are both taken to 30px — a rule on the box alone would prove nothing, because `.touch-target`'s overlay would keep answering at 44 — so the walk reads 31 and the block's line goes red while the page's own controls stay green",
+    page: "rich-text-editor",
+    property: "height",
+    selector:
+      '[data-slot="rich-text-canvas"] .touch-target, [data-slot="rich-text-canvas"] .touch-target::after',
+    value: "30px",
+  },
+  {
+    case: { height: 900, width: 1024 },
+    claim: "image-measure",
+    note: "the picture's own box against the 720px measure (#270): `min-width` is what makes it stick, because the node's `max-w-full` would clamp a plain `width: 900px` back into the editable. At 1024 the editable is 678px, so a 900px picture is past the declared measure and past the editable's right edge, and only this claim's line moves",
+    page: "rich-text-editor",
+    property: "min-width",
+    selector: '[data-slot="rich-text-canvas"] img',
+    value: "900px !important",
   },
   {
     case: { height: 667, width: 375 },
