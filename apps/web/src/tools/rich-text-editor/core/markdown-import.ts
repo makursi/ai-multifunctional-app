@@ -139,7 +139,7 @@ export interface MarkdownImport {
  * shows. Every other file is its parsed blocks, in order.
  *
  * The images are then put through the same admission an inserted file meets
- * (#220): an import is a whole document, so the count and the total start empty,
+ * (#220): an import is a whole document, so the count starts empty,
  * and an image that breaks a rule becomes its alt text — the same answer a remote
  * source gets — rather than a picture the document could not have held.
  */

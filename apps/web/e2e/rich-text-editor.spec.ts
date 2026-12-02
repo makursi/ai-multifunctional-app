@@ -1724,13 +1724,13 @@ test("a pasted image file is inserted", async ({ page }) => {
 });
 
 /**
- * Two of the four refusals, each with the sentence its own rule owns (#270).
+ * Two of the three refusals, each with the sentence its own rule owns (#270).
  *
  * Since #275 a chosen file's refusal is shown by the block that was waiting for it,
  * not by the notice line above the canvas: the verdict belongs where the picture was
  * going to be, and the block stays as the document's record of the choice. The
- * other two rules are the document's — the eleventh image and the retired total —
- * and the count case below is the one a fixture can reach.
+ * third rule is the document's — the eleventh image — and the count case below is
+ * the one a fixture can reach.
  */
 test("a refused file leaves its block with the rule's own sentence", async ({ page }) => {
   await open(page);

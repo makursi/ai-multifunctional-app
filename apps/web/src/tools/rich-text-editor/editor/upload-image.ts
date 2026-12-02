@@ -30,7 +30,7 @@ import { normaliseImage } from "./normalise-image";
  */
 
 /**
- * The statuses whose refusal is one of admission's four rules.
+ * The statuses whose refusal is one of admission's three rules.
  *
  * 413 is a file over its format's ceiling and 415 is not one of the four formats,
  * and both already have a sentence in `core/copy.ts`. 400 (no file part) and 403

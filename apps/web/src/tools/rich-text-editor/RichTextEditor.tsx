@@ -398,10 +398,10 @@ function EditorSurface({
    * text or a moved node is not swallowed.
    *
    * The files are awaited one at a time, not fired together: admission counts the
-   * images and bytes the document already holds, and two files in one event are two
+   * images the document already holds, and two files in one event are two
    * candidates against one state. Inserting both before either landed would compute
    * both admissions from the state before the first node exists, so a drop of two
-   * could put the document over the ten-image or 40 MB limit while each file alone
+   * could put the document over the ten-image limit while each file alone
    * passed it. Awaiting an insert is what makes the next admission see its node.
    */
   const takeImageFiles = (data: DataTransfer | null, preventDefault: () => void): boolean => {
@@ -672,7 +672,7 @@ function EditorSurface({
   );
 
   /*
-   * The import's refused images are the same four sentences, so they arrive as a
+   * The import's refused images are the same three sentences, so they arrive as a
    * rule id and are painted as text: the one line above is the import's, the
    * clipboard's and a replacement's home, because a replacement has no block to
    * carry the sentence and the other two never had a picture to place.

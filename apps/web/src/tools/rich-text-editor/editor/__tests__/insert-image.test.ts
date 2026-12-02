@@ -80,12 +80,7 @@ describe("uploadEntries", () => {
   });
 
   it("keeps the rule that refused the file, so the block can paint its sentence", () => {
-    for (const rule of [
-      "type",
-      "count",
-      "size",
-      "total",
-    ] as const satisfies readonly ImageRefusal[]) {
+    for (const rule of ["type", "count", "size"] as const satisfies readonly ImageRefusal[]) {
       const entries = refused(rule);
 
       expect(entries.get(IDENTITY)).toEqual({ kind: "refused", refusal: rule });

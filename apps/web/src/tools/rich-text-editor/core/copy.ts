@@ -161,7 +161,7 @@ export const IMPORT_CANCEL_LABEL = "取消";
 export const IMPORT_CONFIRM_LABEL = "替换";
 
 /**
- * The four sentences an image is refused with (#216).
+ * The three sentences an image is refused with (#216, #270).
  *
  * Admission decides which rule was broken, and these say it: a refusal that does
  * not name the rule leaves the visitor to guess whether the fix is a smaller file,
@@ -171,15 +171,16 @@ export const IMPORT_CONFIRM_LABEL = "替换";
  *
  * The limits are written out, not derived from `core/admission.ts`, so a number
  * changed in one place and not the other is a red test rather than a sentence that
- * promises 5 MB while the rule takes 2.
+ * promises 5 MB while the rule takes 2. The document-wide byte total's sentence is
+ * gone with the rule (#270's fourteenth decision): a sentence for a limit that no
+ * longer refuses anything would be the same lie in the copy layer.
  *
- * `satisfies Record<ImageRefusal, string>` is what makes a fifth rule with no
+ * `satisfies Record<ImageRefusal, string>` is what makes a fourth rule with no
  * sentence a `tsc` error, the same way `SAVE_STATUS_TEXT` covers every save state.
  */
 export const IMAGE_REFUSAL_TEXT = {
   count: "一份文档最多放十张图片。",
   size: "图片太大了：JPEG、PNG、WebP 不超过 5 MB，GIF 不超过 2 MB。",
-  total: "文档里的图片总共不能超过 40 MB。",
   type: "只支持 JPEG、PNG、WebP 和 GIF 图片。",
 } as const satisfies Record<ImageRefusal, string>;
 

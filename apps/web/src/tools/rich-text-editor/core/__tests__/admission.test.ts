@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_IMAGE_BYTES,
   MAX_IMAGES_PER_DOCUMENT,
-  MAX_TOTAL_IMAGE_BYTES,
   type AdmissionState,
   type ImageProbe,
   admitImage,
@@ -23,7 +22,9 @@ import {
  * refused it" — and none of them needs a DOM, a `File` or a browser. The limits
  * are exercised at their own edge (exactly the limit is admitted, one byte over is
  * refused) because an off-by-one here is a file the visitor cannot insert and
- * cannot explain.
+ * cannot explain. The document-wide byte total is not here because it no longer
+ * exists (#270's fourteenth decision): a document is bounded by its count, and the
+ * bytes it holds are bounded per file.
  *
  * The images below are the shortest heads that carry each format's signature: the
  * sniffer's contract is about the first bytes, so a real photograph and a
@@ -46,8 +47,8 @@ const TEXT = new TextEncoder().encode("this is not an image at all");
 
 const probe = (head: Uint8Array, size: number): ImageProbe => ({ head, size });
 
-/** A document with nothing in it: no images to count, no bytes to add up. */
-const EMPTY: AdmissionState = { count: 0, totalBytes: 0 };
+/** A document with nothing in it: no images to count. */
+const EMPTY: AdmissionState = { count: 0 };
 
 /** A data URL holding `bytes` zero bytes, so its decoded length is predictable. */
 function dataUrlOf(bytes: number): string {
@@ -118,45 +119,28 @@ describe("admitImage", () => {
   });
 
   it("refuses an eleventh image, and admits the tenth", () => {
-    expect(admitImage(probe(PNG, 1024), { count: MAX_IMAGES_PER_DOCUMENT, totalBytes: 0 })).toEqual(
-      { kind: "refused", refusal: "count" },
+    expect(admitImage(probe(PNG, 1024), { count: MAX_IMAGES_PER_DOCUMENT })).toEqual({
+      kind: "refused",
+      refusal: "count",
+    });
+    expect(admitImage(probe(PNG, 1024), { count: MAX_IMAGES_PER_DOCUMENT - 1 }).kind).toBe(
+      "admitted",
     );
-    expect(
-      admitImage(probe(PNG, 1024), { count: MAX_IMAGES_PER_DOCUMENT - 1, totalBytes: 0 }).kind,
-    ).toBe("admitted");
   });
 
-  it("refuses an image that would take the document over 40 MB, and admits one that lands on it", () => {
-    expect(
-      admitImage(probe(PNG, 4 * MB), {
-        count: 8,
-        totalBytes: MAX_TOTAL_IMAGE_BYTES - 4 * MB,
-      }).kind,
-    ).toBe("admitted");
-
-    expect(
-      admitImage(probe(PNG, MAX_IMAGE_BYTES), {
-        count: 8,
-        totalBytes: MAX_TOTAL_IMAGE_BYTES - 4 * MB,
-      }),
-    ).toEqual({ kind: "refused", refusal: "total" });
-  });
-
-  it("checks the document's limits as each image arrives, not the file's name", () => {
+  it("checks the document's limit as each image arrives, not the file's name", () => {
     // Same bytes, same size, the only difference is what the document already holds:
     // so the refusal is about the document and not about the file.
-    const state: AdmissionState = { count: 0, totalBytes: 0 };
+    const state: AdmissionState = { count: 0 };
     const file = probe(PNG, 1024);
 
     expect(admitImage(file, state).kind).toBe("admitted");
-    expect(admitImage(file, { count: state.count + 10, totalBytes: state.totalBytes }).kind).toBe(
-      "refused",
-    );
+    expect(admitImage(file, { count: state.count + 10 }).kind).toBe("refused");
   });
 });
 
 describe("imageUsage", () => {
-  it("counts the images in the document and adds up what their data URLs hold", () => {
+  it("counts the images in the document", () => {
     const document: JSONContent = {
       content: [
         { attrs: { level: 1 }, content: [{ text: "标题", type: "text" }], type: "heading" },
@@ -167,25 +151,18 @@ describe("imageUsage", () => {
       type: "doc",
     };
 
-    expect(imageUsage(document)).toEqual({ count: 2, totalBytes: 5000 });
+    expect(imageUsage(document)).toEqual({ count: 2 });
   });
 
-  it("measures the decoded bytes rather than the base64 string's length, padding included", () => {
-    expect(imageUsage({ content: [image(dataUrlOf(1))], type: "doc" }).totalBytes).toBe(1);
-    expect(imageUsage({ content: [image(dataUrlOf(2))], type: "doc" }).totalBytes).toBe(2);
-    expect(imageUsage({ content: [image(dataUrlOf(3))], type: "doc" }).totalBytes).toBe(3);
-  });
-
-  it("counts an image whose source is not a data URL but adds no bytes for it", () => {
+  it("counts an image whose source is not a data URL", () => {
     // A remote image cannot render behind the CSP, but the count is about the node
-    // the document holds, and a node that reports no size must not make the total
-    // wrong by counting its URL's characters.
+    // the document holds, and the node is still one picture's place.
     expect(
       imageUsage({
         content: [image("https://example.com/photo.png"), image(dataUrlOf(10))],
         type: "doc",
       }),
-    ).toEqual({ count: 2, totalBytes: 10 });
+    ).toEqual({ count: 2 });
   });
 
   it("finds no images in a document of text", () => {
@@ -194,7 +171,7 @@ describe("imageUsage", () => {
         content: [{ content: [{ text: "只有字。", type: "text" }], type: "paragraph" }],
         type: "doc",
       }),
-    ).toEqual({ count: 0, totalBytes: 0 });
+    ).toEqual({ count: 0 });
   });
 });
 
@@ -204,17 +181,14 @@ describe("imageUsage", () => {
  * The block joins the document before the file's head is read, so a document is
  * at its ceiling the moment the blocks are in it: counting `image` nodes only
  * would let two fast drops each be admitted against a document that is about to
- * hold two pictures and has room for none. So a block counts as one of the ten
- * and spends none of the total — there are no bytes in the document yet; the
- * bytes arrive with the picture the block becomes.
+ * hold two pictures and has room for none. So a block counts as one of the ten.
  */
 describe("an upload block in the document", () => {
   const block: JSONContent = { attrs: { id: "upload-1" }, type: "imageUpload" };
 
-  it("counts as one reservation and contributes no bytes", () => {
+  it("counts as one reservation", () => {
     expect(imageUsage({ content: [image(dataUrlOf(10)), block], type: "doc" })).toEqual({
       count: 2,
-      totalBytes: 10,
     });
   });
 
@@ -234,50 +208,30 @@ describe("an upload block in the document", () => {
       refusal: "count",
     });
   });
-
-  it("spends nothing of the byte total", () => {
-    expect(imageUsage({ content: [block, block], type: "doc" })).toEqual({
-      count: 2,
-      totalBytes: 0,
-    });
-  });
 });
 
 /**
  * What a replacement is measured against (#218).
  *
  * 替换 swaps the bytes of an image the document already holds, so the image being
- * replaced is not one more image and its bytes are not one more allocation: a full
- * ten-image document must still be able to correct a picture. Reading the document's
- * usage and taking the replaced node out of it is that rule, and it is here rather
- * than in the insert module so it can be held without a browser.
+ * replaced is not one more image: a full ten-image document must still be able to
+ * correct a picture. Reading the document's usage and taking the replaced node out
+ * of it is that rule, and it is here rather than in the insert module so it can be
+ * held without a browser.
  */
 describe("imageUsageAfterReplacement", () => {
   it("counts the replaced image out, so a full document can still swap one", () => {
-    const replaced: AdmissionState = { count: MAX_IMAGES_PER_DOCUMENT, totalBytes: 5000 };
-    const usage = imageUsageAfterReplacement(replaced, dataUrlOf(1000));
+    const replaced: AdmissionState = { count: MAX_IMAGES_PER_DOCUMENT };
+    const usage = imageUsageAfterReplacement(replaced);
 
-    expect(usage).toEqual({ count: MAX_IMAGES_PER_DOCUMENT - 1, totalBytes: 4000 });
+    expect(usage).toEqual({ count: MAX_IMAGES_PER_DOCUMENT - 1 });
     // The eleventh image is refused, but replacing one of the ten is not an
     // eleventh: the file that swaps in is still admitted.
     expect(admitImage(probe(PNG, 1024), usage).kind).toBe("admitted");
   });
 
-  it("frees the bytes the replaced image held, so the total is about what is kept", () => {
-    const usage = imageUsageAfterReplacement(
-      { count: 2, totalBytes: MAX_TOTAL_IMAGE_BYTES },
-      dataUrlOf(4 * MB),
-    );
-
-    expect(usage.totalBytes).toBe(MAX_TOTAL_IMAGE_BYTES - 4 * MB);
-    // 36 MB kept plus this 4 MB file lands on the limit rather than over it.
-    expect(admitImage(probe(PNG, 4 * MB), usage).kind).toBe("admitted");
-  });
-
-  it("never goes below zero for a source that holds no bytes of its own", () => {
-    expect(
-      imageUsageAfterReplacement({ count: 0, totalBytes: 0 }, "https://example.com/photo.png"),
-    ).toEqual({ count: 0, totalBytes: 0 });
+  it("never goes below zero", () => {
+    expect(imageUsageAfterReplacement({ count: 0 })).toEqual({ count: 0 });
   });
 });
 
@@ -319,10 +273,10 @@ describe("dataUrlImageProbe", () => {
 /**
  * A whole document's images arriving at once (#220).
  *
- * The same rule as an insert, asked of a batch: the count and the total start empty
- * because an import replaces the document, and every image after the tenth is
- * refused whatever its size. The refusals accumulate in the order the images
- * appeared, which is what lets the import show the first one as its sentence.
+ * The same rule as an insert, asked of a batch: the count starts empty because an
+ * import replaces the document, and every image after the tenth is refused whatever
+ * its size. The refusals accumulate in the order the images appeared, which is what
+ * lets the import show the first one as its sentence.
  */
 describe("importAdmission", () => {
   const PNG_1X1 =

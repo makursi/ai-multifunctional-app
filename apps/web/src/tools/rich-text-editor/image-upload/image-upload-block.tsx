@@ -27,7 +27,7 @@ import { useUploadState } from "./upload-state";
  * - unfinished: the sentence that says it did not finish, and "choose another".
  *
  * Every sentence is `core/copy.ts`'s (the stage words, the two labels, the
- * unfinished sentence, and the shared four refusals), because the wording is a
+ * unfinished sentence, and the shared three refusals), because the wording is a
  * rule and this file may only choose which one to paint. Both controls are real
  * `Button`s carrying `.touch-target` on the button itself, so the hit-area
  * instrument would measure them the moment this block is on a page; the buttons

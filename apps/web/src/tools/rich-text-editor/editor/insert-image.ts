@@ -48,7 +48,7 @@ import { uploadImageFile, type UploadOutcome } from "./upload-image";
  * uploads through the same pipeline while keeping the alt text and width the
  * visitor wrote.
  *
- * A refusal is one of admission's four rules and the block owns its sentence. An
+ * A refusal is one of admission's three rules and the block owns its sentence. An
  * unfinished upload is everything the visitor cannot act on differently — an
  * aborted request, a dropped connection, a 5xx, a 400 or 403 — and its only next
  * step is the same as a block restored after a reload: choose the file again.
@@ -202,13 +202,12 @@ function uploadBlockAt(document: ProseMirrorNode, pos: number): ProseMirrorNode 
  * with the file it is reserved for: nine pictures and a block have room for the
  * tenth, and measuring the file against the block's own reservation would refuse it.
  * Every other reservation stays counted — a second block is another picture's place,
- * and that is exactly what the ceiling is for. The block contributes no bytes, so
- * the total is the document's own.
+ * and that is exactly what the ceiling is for.
  */
 function usageForChosenFile(document: JSONContent): AdmissionState {
   const usage = imageUsage(document);
 
-  return { count: Math.max(0, usage.count - 1), totalBytes: usage.totalBytes };
+  return { count: Math.max(0, usage.count - 1) };
 }
 
 /** The attributes a stored picture takes from the file the visitor chose. */
@@ -350,8 +349,6 @@ export async function insertImageFile(
 export interface ImageReplacement {
   /** The node's position, which the command needs to reach it after the popover. */
   readonly pos: number;
-  /** The source it holds now, which is the bytes its replacement frees. */
-  readonly src: string;
 }
 
 /**
@@ -360,18 +357,17 @@ export interface ImageReplacement {
  *
  * `null` means the image now holds the new path, or that the upload did not finish
  * and nothing was touched: both leave the image as the visitor meant it, and neither
- * shows a sentence. A refusal is the four rules' and shows the copy layer's sentence
+ * shows a sentence. A refusal is the three rules' and shows the copy layer's sentence
  * on the line the import and the clipboard use, with the picture exactly as it was:
  * a replacement has no block to carry the sentence, because the picture it targets
  * is already in the document.
  *
  * A replacement is not a second insert: it is measured with the replaced image taken
- * out (`imageUsageAfterReplacement`), so the tenth picture can be corrected and a
- * document's byte total is not charged twice for the same place. The position is set
- * explicitly rather than trusting whatever the selection is when the file arrives:
- * opening the picker, and the OS dialog in front of it, is enough time for a focus
- * change, and a replacement that rewrote the wrong image would be a silent edit of
- * the document. The alt text and width are deliberately not passed to
+ * out (`imageUsageAfterReplacement`), so the tenth picture can be corrected. The
+ * position is set explicitly rather than trusting whatever the selection is when the
+ * file arrives: opening the picker, and the OS dialog in front of it, is enough time
+ * for a focus change, and a replacement that rewrote the wrong image would be a
+ * silent edit of the document. The alt text and width are deliberately not passed to
  * `updateAttributes` — it merges, so they keep the values the document already has.
  */
 export async function replaceImageFile(
@@ -382,10 +378,7 @@ export async function replaceImageFile(
   let outcome: UploadOutcome;
 
   try {
-    outcome = await uploadImageFile(
-      file,
-      imageUsageAfterReplacement(imageUsage(editor.getJSON()), image.src),
-    );
+    outcome = await uploadImageFile(file, imageUsageAfterReplacement(imageUsage(editor.getJSON())));
   } catch {
     return null;
   }

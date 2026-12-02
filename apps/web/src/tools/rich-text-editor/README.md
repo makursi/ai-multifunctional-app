@@ -22,7 +22,7 @@ three paths go through one admission and one insert. An image is kept as a `data
 the document itself — there is no upload service and the CSP draws nothing from
 another origin — so it survives a reload with the draft; #272 gives a stored
 picture its own spelling, below. JPEG, PNG and WebP up to
-5 MB, GIF up to 2 MB, at most ten images and 40 MB of image bytes per document; a
+5 MB, GIF up to 2 MB, and at most ten images per document; a
 file outside those rules is refused with the sentence for the rule it broke. The
 node carries the file's name as its alt text and a percentage width, so the picture
 fills the 720px measure without leaving it. The slash menu lists 图片 and inserts
@@ -420,7 +420,7 @@ core/selection-toolbar.ts                where the selection toolbar goes: above
 core/code-language.ts                    a code block's language: the field's one rule, the row's words and the value both writers read
 core/table.ts                            the table's rules: the one default size and the seven actions' words
 core/image-panel.ts                      the panel's rules: the four presets, the four controls' words, and where the bar sits under the pinned row's band
-core/admission.ts                        what an image may be: the sniffed type, the two per-file limits, the count and the total, and what a replacement is measured against
+core/admission.ts                        what an image may be: the sniffed type, the two per-file limits, the count, and what a replacement is measured against
 core/blob-host.ts                        the one reader of the public store host: the export's absolute URL, the import's document spelling, and the same-origin fallback
 core/upload-block.ts                     the upload block's vocabulary: the node's name, the three stages, a fresh identity, and the one state derivation
 core/document.ts                         what an empty document is, whether it says anything, where its title comes from, and the two readers both writers share (code text and heading level)
@@ -437,7 +437,7 @@ draft/draft-store.ts                     the hand-written IndexedDB store: open,
 hooks/use-draft/use-draft.ts             the timer, the store and React: silent restore, debounce, flush, retry, clear
 core/__tests__/commands.test.ts          the table's contract in Vitest
 core/__tests__/align.test.ts             alignment's model: its two node types, three values, and the canonical form
-core/__tests__/admission.test.ts         the image rules: each sniff, each limit, the document's count and total
+core/__tests__/admission.test.ts         the image rules: each sniff, each limit, and the document's count
 core/__tests__/image.test.ts             the image rules: the width clamp, the refused alt text, and the three spellings of a stored picture
 core/__tests__/upload-block.test.ts      the upload block's state table: no entry, each stage, each refusal, and the identity
 core/__tests__/blob-host.test.ts         the host reader, its same-origin fallback and both directions, with the environment set inside the test

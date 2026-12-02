@@ -25,12 +25,12 @@ import {
  * its test: there is no rendering here to be wrong, and the gate/pure split is
  * `docs/adr/0003-vitest-for-unit-tests.md`.
  *
- * The refusals are the shared four from `core/admission.ts`, not a new vocabulary
+ * The refusals are the shared three from `core/admission.ts`, not a new vocabulary
  * (#216). The block says a refusal with the same sentence an insert paints on the
  * alert line, which is what makes one refusal one sentence rather than two.
  */
 
-const REFUSALS: readonly ImageRefusal[] = ["type", "count", "size", "total"];
+const REFUSALS: readonly ImageRefusal[] = ["type", "count", "size"];
 
 describe("uploadBlockState", () => {
   it("reads a block with no entry as the unfinished state", () => {

@@ -165,7 +165,7 @@ export interface HtmlImport {
  * The two travel together because an import has a sentence to show about a refused
  * image (the one `core/copy.ts` gives every refusal), and the fragment alone cannot
  * carry it. The admission starts empty: an import replaces the document, so the
- * count and the total are about the file's own images.
+ * count is about the file's own images.
  */
 export function importHtml(source: string): HtmlImport {
   const admission = importAdmission();
