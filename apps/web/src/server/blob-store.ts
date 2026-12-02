@@ -1,6 +1,7 @@
 import "server-only";
-import { get, put } from "@vercel/blob";
+import { get, list, put } from "@vercel/blob";
 
+import type { StoredObject } from "./image-inventory";
 import type { StoredBlob } from "./stored-blob";
 
 /**
@@ -43,4 +44,35 @@ export async function getBlob(pathname: string): Promise<StoredBlob | null> {
   if (result === null || result.statusCode !== 200) return null;
 
   return { contentType: result.blob.contentType, body: result.stream };
+}
+
+/**
+ * Lists every object in the store, as the three facts the inventory needs.
+ *
+ * The SDK pages: one `list` answers at most 1,000 objects and carries a cursor
+ * for the rest, so a store that has outgrown a page is still counted in full.
+ * The SDK's own blob shape is mapped here and never leaves this file — the
+ * seam's caller learns a pathname, a size and an upload time, not an SDK object.
+ */
+export async function listBlobs(): Promise<readonly StoredObject[]> {
+  const objects: StoredObject[] = [];
+  let cursor: string | undefined;
+
+  while (true) {
+    const page = await list(cursor === undefined ? undefined : { cursor });
+
+    for (const blob of page.blobs) {
+      objects.push({
+        pathname: blob.pathname,
+        size: blob.size,
+        uploadedAt: blob.uploadedAt,
+      });
+    }
+
+    // A `hasMore` without a cursor cannot be followed; stopping with what the
+    // store did answer is the only honest answer to a malformed page.
+    if (!page.hasMore || page.cursor === undefined) return objects;
+
+    cursor = page.cursor;
+  }
 }

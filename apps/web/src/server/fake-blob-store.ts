@@ -1,8 +1,10 @@
 import "server-only";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import type { Dirent } from "node:fs";
+import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 
+import type { StoredObject } from "./image-inventory";
 import { contentTypeForPathname } from "./image-type";
 import type { StoredBlob } from "./stored-blob";
 
@@ -76,4 +78,46 @@ export async function getFakeBlob(pathname: string): Promise<StoredBlob | null> 
   }
 
   return { contentType, body: streamOf(bytes) };
+}
+
+/**
+ * Every object in the fake store, as the inventory's minimal facts.
+ *
+ * It walks the directory rather than remembering writes in a map for the same
+ * reason the fake itself is a directory: the route modules may not share memory,
+ * and the gate runs a separate process. A write never rewrites a pathname, so a
+ * file's modification time is its upload time, and its size is the bytes it was
+ * written with.
+ *
+ * An absent root means no write has happened yet, which is an empty store rather
+ * than a failure.
+ */
+export async function listFakeBlobs(): Promise<readonly StoredObject[]> {
+  let entries: Dirent[];
+
+  try {
+    entries = await readdir(FAKE_ROOT, { recursive: true, withFileTypes: true });
+  } catch (error) {
+    if (isErrnoException(error) && error.code === "ENOENT") return [];
+
+    throw error;
+  }
+
+  const objects: StoredObject[] = [];
+
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+
+    const path = join(entry.parentPath, entry.name);
+    const stats = await stat(path);
+
+    objects.push({
+      // A pathname is slash-separated in the store, whatever the OS separator is.
+      pathname: relative(FAKE_ROOT, path).split(sep).join("/"),
+      size: stats.size,
+      uploadedAt: stats.mtime,
+    });
+  }
+
+  return objects;
 }

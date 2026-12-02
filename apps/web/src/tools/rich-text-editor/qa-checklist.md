@@ -441,3 +441,21 @@ here re-runs it.
       block reaches 未完成 with 换一个文件, the document keeps the block, and choosing
       the file again uploads it. A real dropped connection is this item; the gate's
       abort is a dispatched event.
+- [ ] With a production build and the fake store (`BLOB_FAKE=1`), start the server
+      with `BLOB_INVENTORY_TOKEN` unset: `GET /api/images/inventory` answers 404 with
+      an empty body and the two hardening headers — the same answer a missing
+      picture gets — whatever `Authorization` the request carries. Start it again
+      with the token set: no header and a wrong token are that same 404, and the
+      right one answers the JSON summary with a `no-store` cache header. The fake's
+      directory holds the objects earlier runs left there, so read the numbers as
+      totals, not as an expected count.
+- [ ] Against a deployment with the real store and `BLOB_INVENTORY_TOKEN` set, curl
+      the inventory before and after uploading one picture: `count` grows by one,
+      `totalBytes` grows by the normalised file's size, and the new object falls in
+      the `day` bucket. The token is a secret sent over HTTPS; no page links the
+      route and the sitemap does not list it, which is checked by reading both.
+- [ ] The inventory is sight, not a deleter: nothing in the editor calls it, and
+      nothing anywhere in the repository deletes a stored object. If the operator
+      deletes an old object outside this App, a draft that still points at it loses
+      that picture on its next render — so an object's age alone is not proof it is
+      orphaned, and deletion stays the operator's decision.
