@@ -47,6 +47,12 @@ const image = (attrs: Record<string, unknown> = {}): JSONContent => ({
   type: "image",
 });
 
+/** A block whose picture is not there yet: an identity and no content (#273). */
+const imageUpload = (): JSONContent => ({
+  attrs: { id: "upload-1" },
+  type: "imageUpload",
+});
+
 const cell = (type: "tableCell" | "tableHeader", ...content: JSONContent[]): JSONContent => ({
   content,
   type,
@@ -290,6 +296,26 @@ describe("the standalone HTML writer", () => {
 
     expect(html).toContain(`<img src="${STORED_SRC}" alt=""`);
     expect(html).not.toContain("undefined");
+  });
+
+  /**
+   * The upload block is dropped, not written (#273).
+   *
+   * The writer recurses into children and an atom has none, so the block writes
+   * `""`. The test pins it rather than trusting the shape: an export must never
+   * carry an unfinished upload, and neither the identity nor a marker element may
+   * reach the file. The drop is also the reason a reloaded pasted file cannot
+   * bring a block back — the file has nothing of one in it.
+   */
+  it("drops an upload block, leaving neither the node nor its identity", () => {
+    const html = htmlFromDocument(
+      documentOf(heading(1, text("标题")), imageUpload(), paragraph(text("正文"))),
+    );
+
+    expect(html).toContain("<h1>标题</h1>\n<p>正文</p>");
+    expect(html).not.toContain("upload-1");
+    expect(html).not.toContain("data-image-upload");
+    expect(html).not.toContain("imageUpload");
   });
 
   it("writes a semantic table with a header row and a body row", () => {

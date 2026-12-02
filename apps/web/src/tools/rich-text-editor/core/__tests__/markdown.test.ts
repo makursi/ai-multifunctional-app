@@ -54,6 +54,12 @@ const image = (attrs: Record<string, unknown> = {}): JSONContent => ({
   type: "image",
 });
 
+/** A block whose picture is not there yet: an identity and no content (#273). */
+const imageUpload = (): JSONContent => ({
+  attrs: { id: "upload-1" },
+  type: "imageUpload",
+});
+
 const cell = (type: "tableCell" | "tableHeader", ...content: JSONContent[]): JSONContent => ({
   content,
   type,
@@ -355,6 +361,36 @@ describe("the Markdown writer", () => {
     expect(markdownFromDocument(documentOf(image({ src: STORED_SRC })))).toBe(
       `![](${STORED_SRC})\n`,
     );
+  });
+
+  /**
+   * The upload block is dropped, not written (#273).
+   *
+   * The writer recurses into a node's children and an atom has none, so the block
+   * writes `""` and the document around it closes up. That is the wanted answer —
+   * the block is a picture that is not there, and an export cannot carry an
+   * upload — but it is an accident of shape rather than a rule the writer states,
+   * so the test pins it: a future branch that gives the node a text form would
+   * redden here before an export shipped an unfinished upload.
+   */
+  it("drops an upload block and closes the document around it", () => {
+    const block = imageUpload();
+
+    expect(markdownFromDocument(documentOf(block))).toBe("");
+    expect(
+      markdownFromDocument(documentOf(paragraph(text("前文")), block, paragraph(text("后文")))),
+    ).toBe("前文\n\n后文\n");
+  });
+
+  it("drops an upload block inside a container too", () => {
+    expect(
+      markdownFromDocument(
+        documentOf({
+          content: [imageUpload(), paragraph(text("引用"))],
+          type: "blockquote",
+        }),
+      ),
+    ).toBe("> 引用\n");
   });
 
   it("writes a table as a GFM pipe table with the first row as the header", () => {

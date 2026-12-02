@@ -303,6 +303,22 @@ A `data:` source keeps working in both directions, which is what every picture i
 an existing draft is, and a picture from another host still imports as its alt
 text.
 
+This slice (#273) adds the block a picture is uploaded through, as a node rather
+than a view. Choosing a file inserts an atom block named `imageUpload` before
+anything is read or sent, so a refusal has somewhere to be shown and the visitor
+sees the picture's place before bytes move. The node carries one attribute, a
+random identity written when the block is inserted; the live stage (reading,
+normalising, uploading) and a refusal live in a React map outside the document,
+and one pure function in `core/upload-block.ts` turns what the map holds into what
+the block says. A block with no entry is 未完成: that is a reload, and it is also
+an undo past a finished upload, and the tool does not guess between them. Its
+words — the three stage words, the two controls, the unfinished sentence and the
+four shared refusals — are `core/copy.ts`'s. The block counts as one reservation
+against the ten-image ceiling, is stored in the draft, is dropped by both exports,
+and parses from no HTML, so a paste cannot bring one back. What inserts it, what
+reads the file and what sends it are later tickets: this slice builds the node,
+the view and the live map, and mounts neither.
+
 The row above the canvas (#207, re-cut in #251) is what a writer reaches without
 leaving the keyboard: 撤销, 重做 and 插入图片 at rest, with the save status and the
 文件 menu at the right end and 表格 appearing only while the caret is inside a table.
@@ -378,6 +394,8 @@ command-toggle/command-toggle.tsx        one command as a toggle, the pressed st
 link-control/link-control.tsx            the link action's trigger, field, 应用 and 移除
 image-insert/image-insert.tsx            插入图片: the button, the hidden file input it opens, and where a menu's file belongs (above a named block, or at the caret)
 image-panel/image-panel.tsx              the panel an image gets while selected: 替换, 替代文本, 删除, and the four width presets
+image-upload/image-upload-block.tsx      the upload block's node view: the three states, the stage word, and its two controls
+image-upload/upload-state.tsx            the live uploads outside the document: the map keyed by identity, the abort handle and the "another file" callback
 table-control/table-control.tsx          the conditional 表格 control: the contextual row/column menu, drawn only while the caret is inside a table
 block-handle/block-handle.tsx            the rail: 在上方插入 and 块手柄, the 块操作 menu with its actions, its 转换为 and 对齐 columns and 代码语言's form, the insert menu, the handle's placement and hover, and the drop line's div
 value-menu/value-menu.tsx                the "current value" menu's list: the rows with `aria-current` and the arrow-key walk, the one close rule; drawn by 转换为 and 对齐 in 块操作's second column (the popover trigger half retired with 块类型 in #251)
@@ -387,6 +405,7 @@ editor/download.ts                       the one blob-and-anchor download: the t
 editor/align-extension.ts                TextAlign configured for the two node types and three values, with its four key bindings removed
 editor/block-drag.ts                     the decoration that dims the block a drag is moving
 editor/image-extension.ts                the image node: base64 allowed, width as a percentage, clamped to the measure
+editor/image-upload-extension.ts         the upload block's node: an atom with one identity, no content, no HTML parse rule, and the React node view
 editor/insert-image.ts                   the one insert the toolbar, a drop, a paste and 在上方插入's row share, and the one replacement 替换 uses
 hooks/use-block-drag/use-block-drag.ts   the drag gesture on 块手柄: the press, the 4px threshold, pointer capture, Escape, the dimmed source and the drop line's view
 hooks/use-editor-command-state/…         the state at the cursor, read through TipTap's selector
@@ -401,6 +420,7 @@ core/table.ts                            the table's rules: the one default size
 core/image-panel.ts                      the panel's rules: the four presets, the four controls' words, and where the bar sits under the pinned row's band
 core/admission.ts                        what an image may be: the sniffed type, the two per-file limits, the count and the total, and what a replacement is measured against
 core/blob-host.ts                        the one reader of the public store host: the export's absolute URL, the import's document spelling, and the same-origin fallback
+core/upload-block.ts                     the upload block's vocabulary: the node's name, the three stages, a fresh identity, and the one state derivation
 core/document.ts                         what an empty document is, whether it says anything, where its title comes from, and the two readers both writers share (code text and heading level)
 core/draft.ts                            the stored record's shape, its schema version and the guard that reads it back
 core/save.ts                             the save-state machine: the 800ms debounce, the flush, the retry and old-revision rejection
@@ -417,6 +437,7 @@ core/__tests__/commands.test.ts          the table's contract in Vitest
 core/__tests__/align.test.ts             alignment's model: its two node types, three values, and the canonical form
 core/__tests__/admission.test.ts         the image rules: each sniff, each limit, the document's count and total
 core/__tests__/image.test.ts             the image rules: the width clamp, the refused alt text, and the three spellings of a stored picture
+core/__tests__/upload-block.test.ts      the upload block's state table: no entry, each stage, each refusal, and the identity
 core/__tests__/blob-host.test.ts         the host reader, its same-origin fallback and both directions, with the environment set inside the test
 core/__tests__/table.test.ts             the table's rules: the default size and the seven actions
 core/__tests__/image-panel.test.ts       the panel's rules: the four presets, its words, and where the bar goes under the band
