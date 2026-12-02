@@ -50,7 +50,11 @@ function hasContent(node: JSONContent): boolean {
   // placed is exactly what an import would silently replace, and it is a leaf, so
   // no walk below would find anything to count.
   if (node.type === "image") return true;
-
+  // An upload block is the reverse (#273): a picture that is not there yet, so a
+  // document holding only one is still empty and an import asks nothing. It needs
+  // no branch of its own — a leaf with no words already answers false here — and
+  // this sentence is what keeps a future "every leaf is content" rule from
+  // quietly making a pending upload something an import would lose.
   return (node.content ?? []).some(hasContent);
 }
 

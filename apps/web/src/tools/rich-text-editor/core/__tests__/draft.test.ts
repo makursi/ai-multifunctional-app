@@ -5,6 +5,7 @@ import {
   isStoredDraft,
   type StoredDraft,
 } from "@/tools/rich-text-editor/core/draft";
+import { IMAGE_UPLOAD_NODE } from "@/tools/rich-text-editor/core/upload-block";
 
 /**
  * The one record's shape.
@@ -32,6 +33,29 @@ const DRAFT: StoredDraft = {
 describe("a stored draft", () => {
   it("accepts the record this build writes", () => {
     expect(isStoredDraft(DRAFT)).toBe(true);
+  });
+
+  /**
+   * The upload block is part of the document (#273).
+   *
+   * The guard checks that the record holds a document, not what the document
+   * contains, so a block inside one is accepted without a new rule — which is the
+   * point: the block is persisted so that a reload can show it as unfinished,
+   * and a validator that refused it would turn that into a lost draft instead.
+   */
+  it("accepts a document carrying an upload block", () => {
+    expect(
+      isStoredDraft({
+        ...DRAFT,
+        document: {
+          content: [
+            ...(DRAFT.document.content ?? []),
+            { attrs: { id: "upload-1" }, type: IMAGE_UPLOAD_NODE },
+          ],
+          type: "doc",
+        },
+      }),
+    ).toBe(true);
   });
 
   it("refuses a record from a different schema", () => {

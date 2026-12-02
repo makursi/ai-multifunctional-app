@@ -117,6 +117,26 @@ describe("sanitizeHtml", () => {
     );
   });
 
+  /**
+   * A copy cannot paste a block back (#273).
+   *
+   * The upload block has an identity and no HTML form: the draft store's JSON is
+   * the only way one comes back. The marker attribute a rendered block could
+   * carry is not on the sanitiser's whitelist, so a copy of it arrives as its
+   * words; and the node declares no `parseHTML` rule at all, which is the half a
+   * TipTap parser would need and the half this Node test cannot run (the parser
+   * wants a DOM). Together those two are the claim: no HTML parses into one.
+   */
+  it("cannot resurrect an upload block from the markup a copy would carry", () => {
+    const sanitized = sanitizeHtml(
+      '<div data-image-upload data-upload-id="upload-1"><span>读取中</span>换一个文件</div>',
+    );
+
+    expect(sanitized).toBe("读取中换一个文件");
+    expect(sanitized).not.toContain("data-image-upload");
+    expect(sanitized).not.toContain("upload-1");
+  });
+
   it("keeps a nested list's structure", () => {
     expect(sanitizeHtml("<ul><li>第一项<ul><li>嵌套项</li></ul></li></ul>")).toBe(
       "<ul><li>第一项<ul><li>嵌套项</li></ul></li></ul>",

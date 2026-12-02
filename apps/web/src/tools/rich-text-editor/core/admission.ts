@@ -1,5 +1,7 @@
 import type { JSONContent } from "@tiptap/react";
 
+import { IMAGE_UPLOAD_NODE } from "./upload-block";
+
 /**
  * What an image has to be before it can join the document (#216).
  *
@@ -254,13 +256,23 @@ export function importAdmission(): ImportAdmission {
  * An image whose source is not a data URL counts as an image but contributes no
  * bytes: the count is about the node the document holds, while the total is about
  * what that node stores.
+ *
+ * An upload block counts as one image and contributes no bytes (#273). It is
+ * inserted before its file is looked at, so it is the document's reservation for
+ * the picture the visitor is about to have there: counting `image` nodes only
+ * would admit two fast drops against a document with room for one, because
+ * neither block had become a picture at the moment the second file was measured.
+ * Its bytes are not counted because the document holds none yet; the bytes arrive
+ * with the picture the block becomes, and then they are an image's.
  */
 export function imageUsage(document: JSONContent): AdmissionState {
   let count = 0;
   let totalBytes = 0;
 
   const walk = (node: JSONContent): void => {
-    if (node.type === "image") {
+    if (node.type === IMAGE_UPLOAD_NODE) {
+      count += 1;
+    } else if (node.type === "image") {
       count += 1;
       totalBytes += dataUrlByteLength(node.attrs?.src);
     }

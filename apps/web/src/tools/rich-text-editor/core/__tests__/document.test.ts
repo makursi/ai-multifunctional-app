@@ -6,6 +6,7 @@ import {
   documentTitle,
   isEmptyDocument,
 } from "@/tools/rich-text-editor/core/document";
+import { IMAGE_UPLOAD_NODE } from "@/tools/rich-text-editor/core/upload-block";
 
 /**
  * The document's title and its emptiness (#211).
@@ -103,5 +104,32 @@ describe("an image in the document", () => {
       ),
     ).toBe(false);
     expect(isEmptyDocument(documentOf(image))).toBe(false);
+  });
+});
+
+/**
+ * An upload block is not content (#273).
+ *
+ * The reverse of the image case, and the same question underneath: would an
+ * import lose something the visitor placed? A block is a picture that is not
+ * there yet — a chosen file the page never finished sending — so a document
+ * holding nothing but one is as empty as the document before the choice, and the
+ * import asks no question. The walk answers this by not counting a leaf as
+ * content; the spec names the rule, and this test is what keeps a future leaf
+ * rule from quietly making the block content.
+ */
+describe("an upload block in the document", () => {
+  const block: JSONContent = { attrs: { id: "upload-1" }, type: IMAGE_UPLOAD_NODE };
+
+  it("does not count as content on its own", () => {
+    expect(isEmptyDocument(documentOf(block))).toBe(true);
+  });
+
+  it("does not count beside the starting empty blocks", () => {
+    expect(
+      isEmptyDocument(
+        documentOf({ attrs: { level: 1 }, type: "heading" }, block, { type: "paragraph" }),
+      ),
+    ).toBe(true);
   });
 });

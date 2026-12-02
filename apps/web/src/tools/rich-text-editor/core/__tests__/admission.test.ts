@@ -199,6 +199,51 @@ describe("imageUsage", () => {
 });
 
 /**
+ * A block is a reservation before its file is a picture (#273).
+ *
+ * The block joins the document before the file's head is read, so a document is
+ * at its ceiling the moment the blocks are in it: counting `image` nodes only
+ * would let two fast drops each be admitted against a document that is about to
+ * hold two pictures and has room for none. So a block counts as one of the ten
+ * and spends none of the total — there are no bytes in the document yet; the
+ * bytes arrive with the picture the block becomes.
+ */
+describe("an upload block in the document", () => {
+  const block: JSONContent = { attrs: { id: "upload-1" }, type: "imageUpload" };
+
+  it("counts as one reservation and contributes no bytes", () => {
+    expect(imageUsage({ content: [image(dataUrlOf(10)), block], type: "doc" })).toEqual({
+      count: 2,
+      totalBytes: 10,
+    });
+  });
+
+  it("fills the ten-image ceiling with pictures beside it", () => {
+    const full: JSONContent = {
+      content: Array.from({ length: MAX_IMAGES_PER_DOCUMENT - 1 }, () =>
+        image(dataUrlOf(1)),
+      ).concat(block),
+      type: "doc",
+    };
+
+    expect(imageUsage(full).count).toBe(MAX_IMAGES_PER_DOCUMENT);
+    // The eleventh image is refused whatever its size: the block already holds
+    // the last reservation the document has.
+    expect(admitImage(probe(PNG, 1024), imageUsage(full))).toEqual({
+      kind: "refused",
+      refusal: "count",
+    });
+  });
+
+  it("spends nothing of the byte total", () => {
+    expect(imageUsage({ content: [block, block], type: "doc" })).toEqual({
+      count: 2,
+      totalBytes: 0,
+    });
+  });
+});
+
+/**
  * What a replacement is measured against (#218).
  *
  * 替换 swaps the bytes of an image the document already holds, so the image being

@@ -1,6 +1,7 @@
 import type { ImageRefusal } from "./admission";
 import type { BlockDisabledReasonId } from "./block";
 import type { SaveStatus } from "./save";
+import type { UploadStage } from "./upload-block";
 
 /**
  * The sentences the save status shows, in the Tool's pure copy layer.
@@ -202,3 +203,42 @@ export const IMAGE_INSERT_LABEL = "插入图片";
  * field — which is why it lives here rather than in the module that inserts.
  */
 export const IMAGE_ALT_FALLBACK = "图片";
+
+/**
+ * What an upload block says while it is working (#273).
+ *
+ * Three stages, three words, because the wait is not one wait: reading the file
+ * from the disk, normalising it to what may be uploaded, and sending it are stages
+ * a slow connection makes visibly different, and one generic 加载中 would say
+ * nothing about which one the visitor is in. They are status words rather than
+ * sentences for the reason 未保存 and 保存中 are: the block is a status line, and a
+ * full stop there would read as something that has happened rather than something
+ * that is happening.
+ *
+ * `satisfies Record<UploadStage, string>` is what makes a fourth stage with no
+ * word a `tsc` error, the same way `SAVE_STATUS_TEXT` covers every save state.
+ */
+export const UPLOAD_STAGE_TEXT = {
+  reading: "读取中",
+  normalising: "处理中",
+  uploading: "上传中",
+} as const satisfies Record<UploadStage, string>;
+
+/** The busy block's one control: it stops the upload the block is reporting. */
+export const UPLOAD_CANCEL_LABEL = "取消上传";
+
+/**
+ * The block's sentence when no upload is behind it (#273).
+ *
+ * It is a sentence and not the word 未完成, because a status word on its own reads
+ * as the current state of a live thing: the block is not loading, it is a picture
+ * that is not there. The sentence says which picture and what happened to it, and
+ * the control beside it is the way out. The state is named 未完成 rather than
+ * 已中断 in the model (`core/upload-block.ts`): after a reload and after an undo
+ * past a finished upload the tool cannot tell the two apart, and this sentence is
+ * true in both cases.
+ */
+export const UPLOAD_UNFINISHED_TEXT = "这张图片没有上传完成。";
+
+/** The unfinished and refused block's control: hand this block another file. */
+export const UPLOAD_CHOOSE_LABEL = "换一个文件";
