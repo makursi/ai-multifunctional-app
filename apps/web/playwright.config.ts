@@ -48,6 +48,16 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   reporter: [["list"]],
 
+  /*
+   * Two workers, not one per core. The page places its floating layers in a pass
+   * after the click that opens them, so a run with a worker per core measured
+   * failures whose only cause was the click arriving before that pass — the same
+   * family `apps/web/docs/design/log.md` records, and the same argument the
+   * `expect` timeout below makes for AVIF. The gate is meant to race the page, not
+   * the machine's core count, and a CI runner has the two cores this asks for.
+   */
+  workers: 2,
+
   use: {
     baseURL: BASE_URL,
     viewport: { width: 1280, height: 900 },
