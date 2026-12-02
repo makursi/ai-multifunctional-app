@@ -5,7 +5,8 @@
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env", ".env.*"],
       "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**", "dist/**"],
-      "env": ["SITE_URL"]
+      "env": ["SITE_URL"],
+      "passThroughEnv": ["BLOB_FAKE", "BLOB_STORE_ID"]
     },
     "dev": {
       "cache": false,
@@ -13,7 +14,8 @@
     },
     "start": {
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "passThroughEnv": ["BLOB_FAKE", "BLOB_STORE_ID"]
     },
     "lint": {},
     "typecheck": {},
