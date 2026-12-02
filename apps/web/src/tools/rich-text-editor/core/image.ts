@@ -22,8 +22,15 @@
 /** The width a freshly inserted image takes: the whole of the reading measure. */
 export const DEFAULT_IMAGE_WIDTH = 100;
 
-/** The same-origin route every stored picture is read through (#272). */
-const IMAGE_ROUTE = "/api/images";
+/**
+ * The same-origin route every stored picture is read through (#272), and the
+ * collection URL the write route answers on.
+ *
+ * It is exported so the browser's upload path can name the endpoint without
+ * spelling the prefix a second time: the route, the document path and the
+ * request are one location with three uses.
+ */
+export const IMAGE_ROUTE = "/api/images";
 
 /** The scheme the absolute spelling uses: the store's public URL is always HTTPS. */
 const PUBLIC_SCHEME = "https://";
