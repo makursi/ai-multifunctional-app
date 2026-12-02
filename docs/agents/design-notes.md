@@ -503,3 +503,67 @@ The tree settled over three rounds the same day. Its spec is **#265**, and the s
 - **A fixed pixel cap with no viewport guard.** 352px does not fit a 400px-tall window.
 - **Letting `SlashMenu` hard-code its own cap.** The 在上方插入 popover already owns its height through Radix, so a fixed cap in the shared component would nest a second scroller inside the first.
 - **Treating the block menu's card as a subject.** Its rows are at the floor, its card already caps at the available height, and the owner's answer to the scope question excluded it.
+
+---
+
+# Image upload — Vercel Blob, one placeholder block and one read route (2026-12-02)
+
+## The question
+
+The owner wants the rich-text editor's images "optimised", following `nuxt-ui-templates/editor`: Vercel Blob, a custom TipTap node, one Next.js route handler and one proxy route, with the App's **first server-side code** written against the installed Next.js documentation. The spec it produced is **#270**.
+
+Four facts framed the tree, and every branch below hangs off one of them:
+
+- Today a picture **is** a base64 `data:` URL in the document JSON: the draft record in IndexedDB holds it, both exporters write it out, and the ten-image / 40 MB ceilings exist to keep the browser's storage from filling.
+- The footer promises 文件只在这台设备上处理，不上传，也不需要账号, and `docs/adr/0005-no-outbound-requests.md` says a Tool that genuinely needs a server call **reopens the decision** rather than adding an exception to the header.
+- The policy is `img-src 'self' blob: data:` with `connect-src 'self'`, and `e2e/no-outbound-requests.spec.ts` asserts the editor reaches nothing off this origin.
+- The reference project is Nuxt + NuxtHub and has **no page-level CSP at all**; on Vercel it stores the blob URL and its `/images/[...pathname]` route is only the fallback for drivers with no public URL. What was asked for here — a public store read _through_ this origin — is not something the reference does.
+
+## Settled branches
+
+1. **The objective is the export, not the draft.** Success is "the exported Markdown carries short URLs and the document JSON carries no base64". Shareable documents, a document list and accounts are a different tree.
+2. **The promise is reopened by a decision record, scoped to this Tool** (`ADR 0021`): what the site promises, what the header still enforces, and what the store's public access costs. The footer sentence and the README change with it; the no-outbound gate keeps its absolute claim for every other Tool and narrows this one to "same-origin only".
+3. **The policy header does not move.** No third-party host is named; the read route is the exception, and it is an exception with an edge (one file, one path prefix).
+4. **Trust model: the server re-decides.** The client's sniff is a hint. The endpoint re-checks the magic bytes, the per-file ceiling and the content type, refuses a foreign `Origin`, and stores under a random suffix. Residual risk (a public bucket usable as an image host) is accepted and written down; the platform's own quota is the backstop.
+5. **The document stays local; the pictures do not.** Drafts stay in IndexedDB, images become remote objects, and the asymmetry is said out loud in the interface rather than papered over. Signed URLs are rejected: expiry would turn a saved draft into broken pictures.
+6. **The store is public, and that is irreversible.** Private was rejected because the exports must stay portable — a private object can only be read through a function, so every exported picture would work only while this site serves it — and because every render would then cost a function call.
+7. **The browser talks only to this origin.** Upload is `POST` to our route, which calls the store server-side. Client-direct upload was rejected on three counts: it needs `connect-src https://vercel.com`, it needs a long-lived static token (`handleUpload` does not accept OIDC), and `onUploadCompleted` needs a publicly reachable callback.
+8. **The document holds a path, not a location**: `src` becomes `/api/images/<pathname>`. One module owns the three spellings — document path, absolute export URL, and the import that accepts both — because the copy-and-paste round trip goes through `getHTML()`, and a second spelling in the JSON would need a second mapping in the parser.
+9. **Normalisation happens in the browser, before the upload**: long edge ≤ 1600px, re-encoded to WebP, the original kept when the re-encode is not smaller, GIF untouched. It is what makes the request fit the platform's 4.5 MB body limit, and it is why the admitted ceiling stays at 5 MB instead of dropping to 4 MB — the wire carries the normalised bytes.
+10. **The block comes first** (the reference's shape): a placeholder atom is inserted the moment a file is chosen, dropped or pasted, before admission and before normalisation, so a refusal has a place in the document to be shown, with the rule's own sentence and a way to choose again.
+11. **The placeholder is persisted.** It is part of the document JSON, so the draft writer stores it, the draft validator accepts it, both writers drop it (they recurse into children; an atom has none), and it parses from no HTML so a paste cannot resurrect a dead one.
+12. **The live state lives outside the document**: a map keyed by the block's identity holds the stage and the abort controller. A block with no entry is the fourth state — 未完成 — which is what a reload shows and what an undo past a finished upload shows. The word is chosen to be honest in both cases.
+13. **The block is composed from the Primitive layer**, never hand-drawn: `Spinner` is added through the generator, `Button` already carries the hit-area class, and icons stay literal Phosphor class names compiled at build time (no `lucide-react`).
+14. **One read route**: streams the object, `Cache-Control: public, max-age=31536000, immutable` (pathnames are random and never rewritten), image content types only, `nosniff` and `default-src 'none'` on the response because it is user content served from our origin, 404 for a missing object or a non-image pathname.
+15. **One write route**: multipart with one part named `file`; 403 foreign origin, 400 no file, 415 not an image, 413 too large; answers with the pathname and the same-origin path.
+16. **A server layer is the only thing that reads the environment or the store.** The installed Next.js guide's three rules are the acceptance line — server-only, minimal data returned, authorisation stated — plus "only the Data Access Layer should access `process.env`". Route handlers are thin wrappers. `server-only` becomes a declared dependency, and the unit-test runner aliases it to an empty module the way the framework does.
+17. **One seam, for the store**: a single module chooses the real store or an in-process fake by one flag, and the fake implements reads as well as writes so the gate drives the read route too.
+18. **The task graph gains one passthrough**: the store id and the flag are runtime-only, so they are `globalPassThroughEnv` entries and not hash inputs; the public store host is inlined at build time and is already hashed by framework inference.
+19. **The byte total retires; the count stays.** The 40 MB total existed to bound the document and the document no longer holds bytes; the ten-image ceiling remains and now counts placeholder blocks as reservations, so two fast drops cannot walk past it.
+20. **Nothing is deleted from the store.** The editor has undo, and a document lives only in the visitor's browser, so a delete-on-removal would point a document at bytes that are gone while the server could not know which objects are still referenced. Orphans accrue slowly; a sweep is an open branch.
+21. **Legacy base64 stays readable.** `allowBase64` remains true and nothing creates a `data:` URL. Migrating a saved draft's pictures on open is a separate decision.
+
+## Open branches
+
+- **Undo past a finished upload brings the block back** reading 未完成, and the bytes it came from are already stored. Accepted because the alternative — a block outside the history — was rejected in favour of the reference shape. If it annoys in use, the rework is to keep the finished upload's entry so the block can say "already uploaded".
+- **The real store is covered by one manual pass, not by the gate.** With the substitution seam, the gate proves the path up to the seam. That sentence belongs in the decision record, or "the gate is green" will be read as "uploading works".
+- **An orphan sweep needs the document to be known server-side**, which is exactly the asymmetry branch 5 accepted.
+- **Migrating existing base64 drafts on open** — a background upload queue triggered by opening someone else's saved draft, with its own failure, quota and half-finished states.
+- **A progress percentage** (needs XHR for the browser's leg only; `fetch` has no upload progress).
+- **Whether the free tier's 1 GB is the right ceiling long-term** — about 300 full documents after normalisation, and nothing recycles.
+
+## Rejected branches, and why
+
+- **Widening `img-src` to the store's host and pointing `<img>` at the blob URL.** The simplest possible design, and the most honest about where the bytes come from. Rejected because it makes the policy header name a third-party host — the one sentence the site's promise is enforced by — and because the owner asked for the read route.
+- **A private store with the read route as the only way in.** Cleanest for privacy, but every exported picture becomes a URL that works only while this site serves it: worse portability than the base64 it replaces, which at least worked everywhere.
+- **Signed URLs with an expiry** for private objects. A draft saved yesterday would show broken pictures today.
+- **Client-direct uploads** (`upload()` + `handleUpload`): three page-level CSP allowances, a static read-write token, and a public callback URL that cannot exist in local development.
+- **`putImage()` / the platform's write-time optimisation as the normaliser.** It cannot solve the problem it appears to solve: the original still has to arrive before the optimisation runs, and the request-body limit is what rejects the original. Keeping it would mean a ~4 MB admitted ceiling (a visible regression) and a transformation spent on every upload against a monthly quota.
+- **The delivery-time optimiser (`/_next/image`) as the read path.** It is a request-driven transform of an already-hosted image; it would duplicate the read route, add transformation billing for pictures that are already display-sized, and needs a URL the framework generates rather than one we construct.
+- **No placeholder block** (document unchanged until the bytes are stored, progress in the status line). Rejected by the owner for the reference's shape; the price is the persisted block, the validator entry and the undo wart above.
+- **The placeholder outside the history** (`addToHistory: false`) or stripped from the draft. Rejected by the owner; these are the two repairs if the undo wart turns out to matter.
+- **Delete on removal or on replacement.** Undo restores the node after the bytes are gone.
+- **Keeping the 40 MB total** and charging it against stored bytes. Nothing in the document measures those bytes any more, and the number would then describe something the visitor cannot see.
+- **A second normaliser on the server** (client for big files, `putImage` for the rest). Two answers to "what does the stored picture look like".
+- **`export { POST } from …` as the route file.** Next finds handlers by module export; the wrapper is the shape the installed docs show, and the clever version buys nothing.
+- **Hand-drawn block markup, or `lucide-react` for its icons.** `docs/adr/0018-one-component-layer.md` names the Primitive layer, and `docs/adr/0009-phosphor-icons-through-iconify.md` names the icon path.
