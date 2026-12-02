@@ -15,7 +15,7 @@
     "start": {
       "cache": false,
       "persistent": true,
-      "passThroughEnv": ["BLOB_FAKE", "BLOB_STORE_ID"]
+      "passThroughEnv": ["BLOB_FAKE", "BLOB_STORE_ID", "BLOB_INVENTORY_TOKEN"]
     },
     "lint": {},
     "typecheck": {},
