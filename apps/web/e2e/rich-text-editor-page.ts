@@ -576,9 +576,11 @@ export interface ImageFile {
  * A real 1×1 PNG: the shortest file the sniffer and the browser both accept.
  *
  * It is a PNG's own bytes rather than a signature and a guess, so a case about
- * insertion exercises the same decode path a visitor's photograph does. Its size is
- * irrelevant: the node draws it at the width in the document, which is what the
- * measure claim reads.
+ * choosing a picture exercises the same read, decode and normalise path a visitor's
+ * photograph does. Its size is irrelevant to the claims the gate makes about it:
+ * since #270 a picture is uploaded and the document keeps the path the route
+ * answered, and whether normalisation re-encoded these 68 bytes to WebP or kept
+ * them is not something a spec may depend on.
  */
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
@@ -649,6 +651,63 @@ export function refusalNotice(page: Page): Locator {
 /** The images the canvas is drawing, in document order. */
 export function imagesInCanvas(page: Page): Locator {
   return canvas(page).locator("img");
+}
+
+/**
+ * The blocks a chosen picture is uploaded through, in document order (#273, #275).
+ *
+ * A block is the document's own atom node while its bytes are in flight, and it
+ * stays for a file admission refused: the verdict is shown where the picture was
+ * going to be, so the sentence is a block of the document rather than the notice
+ * line above it. The locator uses the class the editor's node type puts on its own
+ * DOM (`node-<type>`) rather than a `data-slot`: the block belongs to the editor,
+ * and the gate addresses what the editor draws instead of inventing an anchor for
+ * it. What the block looks like — spinner, colour, height — is the hit-area
+ * instrument's, not this file's.
+ */
+export function uploadBlocks(page: Page): Locator {
+  return canvas(page).locator(".node-imageUpload");
+}
+
+/**
+ * The sentence or stage word one upload block is showing.
+ *
+ * It is the block's one live region, the `<output>` the view renders for all three
+ * states, so 读取中, 处理中, 上传中, a rule's sentence and the unfinished sentence
+ * are all read from here rather than from the component's internals.
+ */
+export function uploadStatus(block: Locator): Locator {
+  return block.getByRole("status");
+}
+
+/**
+ * Hold the upload request until the caller lets it go (#276).
+ *
+ * The block is transient by design: against the local fake store the whole path
+ * can finish before a spec could look at it, and a case that raced it would say
+ * nothing about the state a visitor on a slow connection sees. This is the gate's
+ * own latency, not a stub of the route — the request is the real `POST /api/images`
+ * and the fake store answers it once the caller releases it, so the bytes that get
+ * stored are the bytes the page really sent.
+ *
+ * It is attached before the file is chosen, because the request belongs to the
+ * path the choice starts. A request still held when a failing case ends is
+ * discarded with the page; there is nothing to unwind.
+ */
+export async function holdUpload(page: Page): Promise<{ release: () => void }> {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  await page.route("**/api/images", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+
+    await held;
+    await route.continue();
+  });
+
+  return { release: () => release() };
 }
 
 /** The file as the page's own JavaScript must rebuild it for a drop or a paste. */
@@ -795,11 +854,11 @@ export async function setAltText(page: Page, alt: string): Promise<void> {
 /**
  * A second real PNG, different from `pngFile`'s in its bytes and its size.
  *
- * 替换's claim is that the bytes change, and two files holding the same bytes have
- * the same `data:` URL: this is a 2×2 picture of its own, so the `src` a replacement
- * leaves behind is a fact about the file rather than about its name. It is drawn
- * from an encoder rather than by appending to another PNG, so the browser really
- * decodes it.
+ * 替换 uploads the file it is handed, so the two files give two uploads; since #270
+ * every upload is stored under a fresh random pathname, and the `src` a replacement
+ * leaves behind names the new write. The picture is a 2×2 of its own, drawn from an
+ * encoder rather than by appending to another PNG, so the browser really decodes it
+ * and the replacement is not the same file under a different name.
  */
 export function replacementPng(name = "替换.png"): ImageFile {
   return {

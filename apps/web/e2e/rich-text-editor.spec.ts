@@ -38,6 +38,7 @@ import {
   fileMenuItems,
   fileTrigger,
   hidePage,
+  holdUpload,
   imagePanel,
   imagePanelControl,
   imagesInCanvas,
@@ -76,6 +77,7 @@ import {
   selectImage,
   selectionControl,
   selectionToolbar,
+  setAltText,
   slashItem,
   slashMenu,
   slashMenuGroup,
@@ -87,12 +89,15 @@ import {
   textOf,
   titleBlock,
   toolbarControl,
+  uploadBlocks,
+  uploadStatus,
   waitForHandleToNameBlock,
   waitForHandleToNameCaret,
   widthPreset,
   writeInBody,
   writeInTitle,
 } from "./rich-text-editor-page";
+import { BLOB_HOST } from "./server-environment";
 
 /**
  * The Rich Text Editor: the page and its placeholders (#206), the toolbar and the
@@ -220,11 +225,14 @@ const HTML_FIXTURE = [
 ].join("");
 
 /**
- * The image and the table as an imported file carries them (#220).
+ * The image and the table as an imported file carries them (#220, #270).
  *
- * The PNG is the same file the insert tests hand the page, encoded the way a
- * document carries a picture: there is no upload service, so the bytes travel in
- * the file itself. The fixtures are a table and an image in each of the two
+ * The PNG is the same file the insert tests hand the page, encoded the way a saved
+ * document may carry a picture: a `data:` URL. Since #270 new pictures are stored
+ * and the document holds their path, but a document written before that still has
+ * its bytes inline, and the node keeps accepting them (#270's decision 15) — so
+ * this fixture is the readable-past half of the change, not a path an insert
+ * produces any more. The fixtures are a table and an image in each of the two
  * formats, which is also what makes "the imported document exports back" a claim
  * about both writers rather than about one.
  */
@@ -1200,13 +1208,16 @@ test("an untitled document exports under the dated fallback name", async ({ page
 });
 
 /**
- * The export of a document that is not text (#219).
+ * The export of a document that is not text (#219, #270).
  *
  * An image and a table are inserted through the page's own controls, and the two
- * files are downloaded through the file menu and read back as bytes. The image's
- * width is the one difference between the formats: the HTML file carries it as the
- * node's inline style, while GFM has no syntax for it, so it is dropped in the
- * Markdown file and only there.
+ * files are downloaded through the file menu and read back as bytes. The picture
+ * is uploaded on its way in (#270), so the document holds the same-origin path the
+ * route answered, and the two writers turn that path into the store's absolute
+ * public URL — an exported file that pointed at this origin would show nothing
+ * once it was opened somewhere else. The image's width is the one difference
+ * between the formats: the HTML file carries it as the node's inline style, while
+ * GFM has no syntax for it, so it is dropped in the Markdown file and only there.
  */
 test("an image and a table export in both formats, with the width only in the HTML", async ({
   page,
@@ -1217,6 +1228,13 @@ test("an image and a table export in both formats, with the width only in the HT
 
   await insertImageFromToolbar(page, pngFile("照片.png"));
   await expect(imagesInCanvas(page)).toHaveCount(1);
+
+  // The document's own spelling of the picture, which the exports have to turn
+  // into the store's absolute form. Read from the canvas rather than assumed: the
+  // pathname is the store's random one.
+  const src = await imagesInCanvas(page).first().getAttribute("src");
+  if (src === null) throw new Error("the picture has no source to export");
+  const pathname = src.replace("/api/images/", "");
 
   // The documented 3 × 3, through the one entrance (#250): the words go in two of
   // its three columns, and the third is empty in both files.
@@ -1242,7 +1260,10 @@ test("an image and a table export in both formats, with the width only in the HT
   expect(markdown.suggestedFilename()).toBe(`图文导出-${todayStamp()}.md`);
 
   const markdownBytes = await readDownload(markdown);
-  expect(markdownBytes).toContain("![照片](data:image/png;base64,");
+  expect(markdownBytes).toContain(`![照片](https://${BLOB_HOST}/${pathname})`);
+  // Short is the point: the file carries an address, never the picture's bytes.
+  expect(markdownBytes, "the export stores no data URL").not.toContain("data:");
+  expect(markdownBytes).not.toContain("base64");
   expect(markdownBytes).toContain("| 项目 | 数量 |  |");
   expect(markdownBytes).toContain("| --- | --- | --- |");
   expect(markdownBytes).toContain("| 甲 | 1 |  |");
@@ -1255,7 +1276,7 @@ test("an image and a table export in both formats, with the width only in the HT
   expect(html.suggestedFilename()).toBe(`图文导出-${todayStamp()}.html`);
 
   const standalone = await readDownload(html);
-  expect(standalone).toContain('<img src="data:image/png;base64,');
+  expect(standalone).toContain(`<img src="https://${BLOB_HOST}/${pathname}"`);
   expect(standalone).toContain('alt="照片"');
   expect(standalone).toContain('style="width: 100%"');
   expect(standalone).toContain("<thead>");
@@ -1288,17 +1309,21 @@ test("an image and a table inserted through the page's surfaces keep both blocks
   await insertImageFromToolbar(page, pngFile("照片.png"));
   await expect(imagesInCanvas(page)).toHaveCount(1);
 
+  const src = await imagesInCanvas(page).first().getAttribute("src");
+  if (src === null) throw new Error("the picture has no source to export");
+  const pathname = src.replace("/api/images/", "");
+
   await insertDefaultTable(page);
   await expect(imagesInCanvas(page)).toHaveCount(1);
   await expect(canvas(page).locator("table")).toHaveCount(1);
 
   const markdown = await readDownload(await downloadFromFileMenu(page, "导出 Markdown"));
-  expect(markdown).toContain("![照片](data:image/png;base64,");
+  expect(markdown).toContain(`![照片](https://${BLOB_HOST}/${pathname})`);
   expect(markdown).toContain("|  |  |  |");
   expect(markdown).toContain("| --- | --- | --- |");
 
   const standalone = await readDownload(await downloadFromFileMenu(page, "导出 HTML"));
-  expect(standalone).toContain('<img src="data:image/png;base64,');
+  expect(standalone).toContain(`<img src="https://${BLOB_HOST}/${pathname}"`);
   expect(standalone).toContain('alt="照片"');
   expect(standalone).toContain("<table>");
   expect(standalone).toContain("<thead>");
@@ -1473,9 +1498,11 @@ test("an HTML file with a table and a data image imports as those blocks, and re
 });
 
 /**
- * A remote image is not a picture this page can draw (#215, #220): the CSP allows
- * `img-src 'self'` and there is no upload service, so the file is read and the alt
- * text is the text that remains — in both formats, and without failing the import.
+ * A remote image is not a picture this page can draw (#215, #220, #270): the CSP
+ * allows `img-src 'self'`, and a foreign host is not one of this Tool's two
+ * spellings either, so the importers keep the alt text as text — in both formats,
+ * and without failing the import. The store's own host would become a picture;
+ * any other host stays what it was.
  */
 test("a remote image in an imported file is dropped and its alt text stays as text", async ({
   page,
@@ -1596,49 +1623,73 @@ test("pasted HTML is sanitised, so a script in it does not survive", async ({ pa
 });
 
 /**
- * Images (#216): the three ways in, the node they produce, the measure it fits,
- * and the sentence a refused file is shown.
+ * Images (#216, #270): the three ways in, and what choosing a file does.
  *
  * The files are real — a 1×1 PNG's own bytes go in through the page's controls —
- * and the node is read back off the canvas: a `data:` URL in `src`, the file's name
- * in `alt`, and a percentage in the inline style. The load-bearing claim is the
- * data URL: there is no upload service and the CSP allows `img-src 'self'`, so an
- * image that is not carried by the document could not be drawn at all, and a
- * reload is what proves the bytes are in the draft rather than in this page's
- * memory.
+ * and since #270 the picture is *uploaded*: choosing a file puts a block where the
+ * picture will be, the bytes are read, normalised and sent to this origin's own
+ * write route, and the block becomes an `image` node whose `src` is the path the
+ * route answered. The load-bearing claims are that the source is a same-origin
+ * `/api/images/` path rather than the file's bytes, that the stored draft holds the
+ * path and no `data:` URL, and that a reload still shows the picture — which is
+ * what proves the bytes are in the store rather than in this page's memory.
+ *
+ * The block is transient by design, so the upload request is held before the file
+ * is chosen: the state a visitor on a slow connection sees is the state this reads,
+ * and the local fake store would otherwise finish before the block could be seen.
+ * The request is not stubbed — it is the real one, released once the block has been
+ * read.
  */
-test("the toolbar's 插入图片 inserts an image the draft and a reload both keep", async ({
+test("choosing a file uploads it, and the draft and a reload both keep the picture", async ({
   page,
 }) => {
   await open(page);
   await bodyParagraph(page).click();
 
+  const upload = await holdUpload(page);
   await insertImageFromToolbar(page, pngFile("照片.png"));
 
+  // The block is the document's place for the picture, inserted before the file is
+  // read (#270's fourth decision). Its stage word is what a slow connection shows.
+  const block = uploadBlocks(page).first();
+  await expect(block).toBeVisible();
+  await expect(uploadStatus(block)).toHaveText("上传中");
+  await expect(block.getByRole("button", { name: "取消上传", exact: true })).toBeVisible();
+
+  upload.release();
+
+  // Wait for the picture, not for the block to vanish: the block is transient, and
+  // an absence would be satisfied before it was ever drawn.
   const image = imagesInCanvas(page).first();
   await expect(image).toBeVisible();
 
   const src = await image.getAttribute("src");
-  expect(src, "the image's source is the document's own data URL").toMatch(
-    /^data:image\/png;base64,/,
+  if (src === null) throw new Error("the picture has no source");
+  expect(src, "the document stores the route's same-origin path, not the file's bytes").toMatch(
+    /^\/api\/images\/[^/]+$/,
+  );
+  expect(new URL(src, page.url()).origin, "the picture is loaded from this origin").toBe(
+    new URL(page.url()).origin,
   );
   expect(await image.getAttribute("alt")).toBe("照片");
+  // The width is the document's own attribute, not the picture's pixels: how a
+  // share of the measure becomes a box is the hit-area instrument's.
   expect(await image.getAttribute("style")).toContain("width: 100%");
 
-  // The measure is the 720px canvas; the picture fills it and stays inside it.
-  const box = await image.boundingBox();
-  const measure = await canvas(page).boundingBox();
-  if (box === null || measure === null) throw new Error("the image or the canvas has no geometry");
-
-  expect(box.width).toBeLessThanOrEqual(measure.width);
-  expect(box.width).toBeGreaterThan(measure.width * 0.8);
-
-  await expect(saveStatus(page)).toHaveText("已保存到本机");
+  /*
+   * The saved draft is the state a reload receives, and the status word is not it:
+   * the block's own insertion already saved once, so "已保存到本机" can be true of a
+   * record that holds the block and not the picture. Wait for the record itself.
+   */
+  await expect
+    .poll(async () => JSON.stringify((await storedDraft(page))?.document))
+    .toContain(`"src":"${src}"`);
 
   const stored = await storedDraft(page);
   const document = JSON.stringify(stored?.document);
   expect(document, "the node is in the draft's JSON").toContain('"type":"image"');
-  expect(document).toContain("data:image/png;base64,");
+  expect(document, "the document holds a path, not the bytes").not.toContain("data:");
+  expect(document).not.toContain("base64");
   expect(document).toContain('"width":100');
   expect(document).toContain('"alt":"照片"');
 
@@ -1657,9 +1708,7 @@ test("a dropped image is inserted, and its file name becomes the alt text", asyn
   await dropImage(page, pngFile("拖进来的.png"));
 
   await expect(imagesInCanvas(page)).toHaveCount(1);
-  expect(await imagesInCanvas(page).first().getAttribute("src")).toMatch(
-    /^data:image\/png;base64,/,
-  );
+  expect(await imagesInCanvas(page).first().getAttribute("src")).toMatch(/^\/api\/images\//);
   expect(await imagesInCanvas(page).first().getAttribute("alt")).toBe("拖进来的");
 });
 
@@ -1670,40 +1719,48 @@ test("a pasted image file is inserted", async ({ page }) => {
   await pasteImage(page, pngFile("截图.png"));
 
   await expect(imagesInCanvas(page)).toHaveCount(1);
-  expect(await imagesInCanvas(page).first().getAttribute("src")).toMatch(
-    /^data:image\/png;base64,/,
-  );
+  expect(await imagesInCanvas(page).first().getAttribute("src")).toMatch(/^\/api\/images\//);
   expect(await imagesInCanvas(page).first().getAttribute("alt")).toBe("截图");
 });
 
 /**
- * Two of the four refusals, each with the sentence its own rule owns.
+ * Two of the four refusals, each with the sentence its own rule owns (#270).
  *
- * The other two are the document's: the eleventh image and a document over 40 MB
- * are held by the admission unit tests and by the count case below, because the
- * total case would have to put more than forty megabytes of pictures through the
- * page to reach a sentence that the count case already proves is displayed.
+ * Since #275 a chosen file's refusal is shown by the block that was waiting for it,
+ * not by the notice line above the canvas: the verdict belongs where the picture was
+ * going to be, and the block stays as the document's record of the choice. The
+ * other two rules are the document's — the eleventh image and the retired total —
+ * and the count case below is the one a fixture can reach.
  */
-test("a wrong type and an oversize file are each refused with their own sentence", async ({
-  page,
-}) => {
+test("a refused file leaves its block with the rule's own sentence", async ({ page }) => {
   await open(page);
   await bodyParagraph(page).click();
 
   await insertImageFromToolbar(page, notAnImage());
-  await expect(refusalNotice(page)).toHaveText("只支持 JPEG、PNG、WebP 和 GIF 图片。");
+  const refused = uploadBlocks(page).first();
+  await expect(refused).toBeVisible();
+  await expect(uploadStatus(refused)).toHaveText("只支持 JPEG、PNG、WebP 和 GIF 图片。");
+  // A refusal is not a dead end: the block offers the file again.
+  await expect(refused.getByRole("button", { name: "换一个文件", exact: true })).toBeVisible();
   await expect(imagesInCanvas(page)).toHaveCount(0);
+  // The sentence is the block's, not the shared line an import or a replacement uses.
+  await expect(refusalNotice(page)).toHaveCount(0);
 
   await insertImageFromToolbar(page, oversizedPng());
-  await expect(refusalNotice(page)).toHaveText(
+  const oversized = uploadBlocks(page).nth(1);
+  await expect(uploadStatus(oversized)).toHaveText(
     "图片太大了：JPEG、PNG、WebP 不超过 5 MB，GIF 不超过 2 MB。",
   );
   await expect(imagesInCanvas(page)).toHaveCount(0);
 
-  // A file the rules take clears the sentence the previous one left.
+  // A file the rules take becomes its own picture; the refusals stay as the
+  // document's record of what was chosen, so neither sentence is cleared.
   await insertImageFromToolbar(page, pngFile("可以.png"));
   await expect(imagesInCanvas(page)).toHaveCount(1);
-  await expect(refusalNotice(page)).toHaveCount(0);
+  await expect(uploadBlocks(page)).toHaveCount(2);
+  await expect(uploadStatus(uploadBlocks(page).first())).toHaveText(
+    "只支持 JPEG、PNG、WebP 和 GIF 图片。",
+  );
 });
 
 test("the eleventh image is refused with the document's own sentence", async ({ page }) => {
@@ -1716,19 +1773,23 @@ test("the eleventh image is refused with the document's own sentence", async ({ 
 
   await insertImageFromToolbar(page, pngFile("第十一张.png"));
 
-  await expect(refusalNotice(page)).toHaveText("一份文档最多放十张图片。");
+  // The refused file keeps a block where the picture would have been, and the ten
+  // pictures already stored are untouched.
+  await expect(uploadStatus(uploadBlocks(page).first())).toHaveText("一份文档最多放十张图片。");
   await expect(imagesInCanvas(page)).toHaveCount(10);
 });
 
 /**
- * One drop carrying two files (#216's admission, #215's fix).
+ * One drop carrying two files (#216's admission, #215's fix, #270's reservation).
  *
  * The two are admitted one after the other, so the second file's admission reads
  * the document the first one changed: nine images in the document, a drop of two,
  * and the tenth is taken while the eleventh is refused. Both admissions computed
  * before either insert would have seen nine, let both files through, and left the
  * document holding eleven — which is the state this case would find, not the
- * count below.
+ * count below. An upload block counts as a reservation for the same reason: the
+ * second file is measured while the first picture's place is already in the
+ * document.
  */
 test("two files dropped together are admitted one after the other", async ({ page }) => {
   await open(page);
@@ -1740,8 +1801,8 @@ test("two files dropped together are admitted one after the other", async ({ pag
 
   await dropImages(page, [pngFile("第十张.png"), pngFile("第十一张.png")]);
 
-  await expect(refusalNotice(page)).toHaveText("一份文档最多放十张图片。");
   await expect(imagesInCanvas(page)).toHaveCount(10);
+  await expect(uploadStatus(uploadBlocks(page).first())).toHaveText("一份文档最多放十张图片。");
 });
 
 /**
@@ -1797,10 +1858,14 @@ test("selecting an image shows the panel, and a text selection hides it", async 
   // be asserting a state the page never reaches.
   await expect(imagePanel(page)).toBeVisible();
 
-  // A caret somewhere else is no longer an image selection, and the panel is gone
-  // rather than hidden: a row of invisible buttons is a row of targets that answer
-  // nowhere.
-  await titleBlock(page).click();
+  /*
+   * A caret somewhere else is no longer an image selection, and the panel is gone
+   * rather than hidden: a row of invisible buttons is a row of targets that answer
+   * nowhere. The caret goes into the paragraph after the picture rather than into
+   * the title, because the panel is drawn above the picture by design and the title
+   * is one of the blocks that floating bar can legitimately cover.
+   */
+  await canvas(page).locator("p").last().click();
   await expect(imagePanel(page)).toHaveCount(0);
 
   // Pressing the picture again is how a visitor selects one, and the panel comes back
@@ -1822,7 +1887,9 @@ test("each width preset writes the image's own style and the stored width", asyn
   await open(page);
   await bodyParagraph(page).click();
   await insertImageFromToolbar(page, pngFile("宽度.png"));
-  await expect(saveStatus(page)).toHaveText("已保存到本机");
+  // The picture is the state the next step needs: the upload is asynchronous, and
+  // the save status can already be 已保存 for the block the choice inserted.
+  await expect(imagesInCanvas(page)).toHaveCount(1);
 
   await selectImage(page);
   await expect(imagePanel(page)).toBeVisible();
@@ -1871,6 +1938,7 @@ test("the width group changes the choice with the arrow keys and keeps it on a s
   await open(page);
   await bodyParagraph(page).click();
   await insertImageFromToolbar(page, pngFile("宽度键盘.png"));
+  await expect(imagesInCanvas(page)).toHaveCount(1);
   await selectImage(page);
 
   const image = imagesInCanvas(page).first();
@@ -1936,36 +2004,45 @@ test("删除 removes the image, and undo brings it back", async ({ page }) => {
   expect(await imagesInCanvas(page).first().getAttribute("style")).toContain("width: 100%");
 });
 
-test("替换 swaps the bytes, and a refused replacement leaves the image unchanged", async ({
-  page,
-}) => {
+test("替换 swaps the picture and keeps the alt text and the width", async ({ page }) => {
   await open(page);
   await bodyParagraph(page).click();
   await insertImageFromToolbar(page, pngFile("第一张.png"));
   await expect(imagesInCanvas(page)).toHaveCount(1);
 
-  const before = await imagesInCanvas(page).first().getAttribute("src");
+  const image = imagesInCanvas(page).first();
+  const before = await image.getAttribute("src");
+  if (before === null) throw new Error("the picture has no source");
 
-  await selectImage(page);
+  /*
+   * The visitor's own description and width go on first. A replacement has to
+   * carry them over, and the default width and the file-name alt could not tell a
+   * rewrite that dropped them apart from one that kept them.
+   */
+  await expect(imagePanel(page)).toBeVisible();
+  await setAltText(page, "一只猫");
+  await pressAt(page, widthPreset(page, 50));
+  await expect(image).toHaveAttribute("alt", "一只猫");
+  expect(await image.getAttribute("style")).toContain("width: 50%");
 
-  // A file the rules refuse: the sentence says which rule, and the picture keeps
-  // every byte it had, including the alt text the visitor can still edit.
+  // A file the rules refuse: the sentence names the rule, and the picture keeps
+  // its source, its alt and its width.
   await replaceImage(page, notAnImage());
-
   await expect(refusalNotice(page)).toHaveText("只支持 JPEG、PNG、WebP 和 GIF 图片。");
-  expect(await imagesInCanvas(page).first().getAttribute("src")).toBe(before);
-  expect(await imagesInCanvas(page).first().getAttribute("alt")).toBe("第一张");
+  expect(await image.getAttribute("src")).toBe(before);
+  await expect(image).toHaveAttribute("alt", "一只猫");
+  expect(await image.getAttribute("style")).toContain("width: 50%");
 
-  // A file they take: the bytes are the new file's, and the alt and the width are
-  // the ones the document already held, because replacing a picture is not editing
+  // A file the rules take: the source becomes the stored path for the new bytes,
+  // and the alt text and width stay, because correcting a picture is not retyping
   // the visitor's description of it.
   await replaceImage(page, replacementPng());
-
-  const after = await imagesInCanvas(page).first().getAttribute("src");
-  expect(after, "the source is the new file's own data URL").not.toBe(before);
-  expect(after).toMatch(/^data:image\/png;base64,/);
-  expect(await imagesInCanvas(page).first().getAttribute("alt")).toBe("第一张");
-  expect(await imagesInCanvas(page).first().getAttribute("style")).toContain("width: 100%");
+  await expect.poll(async () => image.getAttribute("src")).not.toBe(before);
+  expect(await image.getAttribute("src"), "a replacement is a stored path").toMatch(
+    /^\/api\/images\//,
+  );
+  await expect(image).toHaveAttribute("alt", "一只猫");
+  expect(await image.getAttribute("style")).toContain("width: 50%");
   // A file the rules take clears the sentence the refused one left.
   await expect(refusalNotice(page)).toHaveCount(0);
   // One image, not two: a replacement is not an insert.
@@ -2764,18 +2841,39 @@ test.describe("the block menu's actions and 在上方插入 (#236)", () => {
     await expect(target.locator("strong")).toHaveText("第二块");
   });
 
-  test("下载图片 appears only on an image and writes the document's own bytes", async ({
+  test("下载图片 appears on an image, and writes the bytes a data image carries", async ({
     page,
   }) => {
     await open(page);
     await writeInTitle(page, "图片下载");
     await writeInBody(page, "一段正文。");
+
+    // The row is the image type's own, and a stored picture carries it too.
     await insertImageFromToolbar(page, pngFile("照片.png"));
     await expect(imagesInCanvas(page)).toHaveCount(1);
-
     await imagesInCanvas(page).first().hover();
     await pressAt(page, blockHandle(page));
     await expect(blockMenuItem(page, "清空表格内容")).toHaveCount(0);
+    await expect(blockMenuItem(page, "下载图片")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(blockMenu(page)).toHaveCount(0);
+
+    /*
+     * The download writes the bytes a `data:` URL carries, which a picture the
+     * document imported still is (#270's decision 15: a saved document keeps its
+     * bytes). A stored picture's bytes live behind `/api/images/` and this path
+     * does not fetch them, so the row's presence on one is the whole of what this
+     * case claims about a stored picture.
+     */
+    const fixture = ["# 图片下载", "", `![照片](${PNG_DATA_URL})`].join("\n");
+    await importFromFileMenu(page, fileOf("下载.md", "text/markdown", fixture));
+    await expect(importDialog(page)).toBeVisible();
+    await answerImportDialog(page, "替换");
+    await expect(imagesInCanvas(page)).toHaveCount(1);
+    await expect(imagesInCanvas(page).first()).toHaveAttribute("alt", "照片");
+
+    await imagesInCanvas(page).first().hover();
+    await pressAt(page, blockHandle(page));
 
     const [download] = await Promise.all([
       page.waitForEvent("download"),
@@ -3003,12 +3101,13 @@ test.describe("the block menu's actions and 在上方插入 (#236)", () => {
     );
     await expect(documentBlocks(page).nth(3)).toHaveText("第三块");
 
-    // The node's own attributes are the file's: a `data:` source and the file's name.
+    // The node's own attributes are the file's name and the path the route stored
+    // it under; the bytes are no longer the document's (#270).
     const image = imagesInCanvas(page);
     await expect(image).toHaveCount(1);
     await expect(image).toHaveAttribute("alt", "照片");
-    expect(await image.getAttribute("src"), "the node carries its own bytes").toMatch(
-      /^data:image\/png;base64,/,
+    expect(await image.getAttribute("src"), "the picture is the stored one").toMatch(
+      /^\/api\/images\//,
     );
 
     // The draft saves it: the outline is the image where it landed, and the record
@@ -4082,6 +4181,9 @@ test.describe("at 390px", () => {
     await open(page);
     await bodyParagraph(page).click();
     await insertImageFromToolbar(page, pngFile("窄屏.png"));
+    // The upload is asynchronous: the picture is what the panel is drawn for, so it
+    // is the state the next press needs.
+    await expect(imagesInCanvas(page)).toHaveCount(1);
     await selectImage(page);
 
     await expect(imagePanel(page)).toBeVisible();
