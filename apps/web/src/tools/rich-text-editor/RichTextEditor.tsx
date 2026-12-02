@@ -18,6 +18,7 @@ import { EMPTY_DOCUMENT } from "./core/document";
 import { sanitizeHtml } from "./core/html-import";
 import type { ImageDestination } from "./core/image";
 import type { SaveStatus } from "./core/save";
+import { uploadEntries, type UploadEntry } from "./core/upload-entries";
 import { Alignment } from "./editor/align-extension";
 import { ImageNode } from "./editor/image-extension";
 import { ImageUploadNode } from "./editor/image-upload-extension";
@@ -26,13 +27,12 @@ import {
   insertImageFile,
   replaceImageFile,
   uploadBlockPosition,
-  uploadEntries,
   type ImageReplacement,
 } from "./editor/insert-image";
 import { useDraft } from "./hooks/use-draft/use-draft";
 import type { ImageOpenRequest } from "./image-insert/image-insert";
 import { ImagePanel } from "./image-panel/image-panel";
-import { UploadStateProvider, type UploadEntry } from "./image-upload/upload-state";
+import { UploadStateProvider } from "./image-upload/upload-state";
 import { PinnedRow } from "./pinned-row/pinned-row";
 import { SelectionToolbar, type LinkRequest } from "./selection-toolbar/selection-toolbar";
 import { SlashMenuExtension } from "./slash-menu/slash-menu-extension";

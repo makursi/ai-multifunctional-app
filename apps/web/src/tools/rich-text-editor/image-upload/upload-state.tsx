@@ -2,8 +2,7 @@
 
 import { createContext, useContext, type ReactNode } from "react";
 
-import type { ImageRefusal } from "../core/admission";
-import type { UploadStage } from "../core/upload-block";
+import type { UploadEntry } from "../core/upload-entries";
 
 /**
  * The live state of the upload blocks (#273).
@@ -25,10 +24,12 @@ import type { UploadStage } from "../core/upload-block";
  * comes from. `RichTextEditor.tsx` supplies it — it finds the block by identity and
  * opens the toolbar's file input for it — and the provider's default is a no-op for
  * a block rendered outside that page.
+ *
+ * The entry type and the transition table that produces it are
+ * `core/upload-entries.ts`'s; this file is the React context that carries the map,
+ * not the map's definition. The React layer imports from core, never the other way
+ * round, which is what keeps the editor's pure half free of a React import.
  */
-export type UploadEntry =
-  | { readonly kind: "busy"; readonly stage: UploadStage; readonly abort: AbortController }
-  | { readonly kind: "refused"; readonly refusal: ImageRefusal };
 
 /** What a block reads from the context: the entries and the two actions it offers. */
 export interface UploadState {

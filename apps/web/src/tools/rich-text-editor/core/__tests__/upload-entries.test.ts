@@ -4,9 +4,9 @@ import type { ImageRefusal } from "@/tools/rich-text-editor/core/admission";
 import { UPLOAD_STAGES } from "@/tools/rich-text-editor/core/upload-block";
 import {
   uploadEntries,
+  type UploadEntry,
   type UploadEntryAction,
-} from "@/tools/rich-text-editor/editor/insert-image";
-import type { UploadEntry } from "@/tools/rich-text-editor/image-upload/upload-state";
+} from "@/tools/rich-text-editor/core/upload-entries";
 
 /**
  * The live map's transitions, as data (#275).
@@ -16,6 +16,12 @@ import type { UploadEntry } from "@/tools/rich-text-editor/image-upload/upload-s
  * one action, so they are the testable half of the wiring: the browser half —
  * inserting the block, reading the file, sending the bytes — is `RichTextEditor.tsx`
  * and the gate's, while every state a block can be in is decided here.
+ *
+ * The table is `core/upload-entries.ts`'s, beside `upload-block.ts`, because it is
+ * pure and this is a Node test: the editor layer dispatches into it and the React
+ * context carries it, and neither defines it. Before the move the editor module
+ * held the table and imported its entry type from a React component, which is the
+ * upward dependency `docs/adr/0003-vitest-for-unit-tests.md` is here to prevent.
  *
  * The tests read like the visitor's story rather than like the action union: a
  * block appears busy, moves through the three stages, and then one of three things

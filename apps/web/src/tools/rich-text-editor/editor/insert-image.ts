@@ -10,13 +10,8 @@ import {
 } from "../core/admission";
 import { IMAGE_ALT_FALLBACK } from "../core/copy";
 import { DEFAULT_IMAGE_WIDTH, type ImageDestination } from "../core/image";
-import {
-  IMAGE_UPLOAD_NODE,
-  newUploadIdentity,
-  uploadBlockIdentity,
-  type UploadStage,
-} from "../core/upload-block";
-import type { UploadEntry } from "../image-upload/upload-state";
+import { IMAGE_UPLOAD_NODE, newUploadIdentity, uploadBlockIdentity } from "../core/upload-block";
+import type { UploadEntryAction } from "../core/upload-entries";
 import { insertionPointAfterSelectedNode } from "./insertion-point";
 import { uploadImageFile, type UploadOutcome } from "./upload-image";
 
@@ -94,65 +89,12 @@ function altFromName(name: string): string {
 }
 
 /**
- * One change to the live upload map (#275).
- *
- * The six transitions are named rather than folded into "busy" and "gone" because
- * each is a different answer to the visitor and the tests pin them apart: `stored`
- * ends with a picture, `refused` ends with the rule's sentence, and `unfinished` and
- * `cancelled` end with the fourth state. A `cancelled` action is the abort signal's
- * event rather than a button's: the block's control only aborts, and the listener
- * this module attaches turns that into the entry's removal.
+ * The live map's entry type and transition table are `core/upload-entries.ts`'s;
+ * this module only dispatches actions into it. Both live in core because the table
+ * is pure and Node-tested — keeping it here made the editor layer import its entry
+ * type from a React context component, an upward dependency that had no reason to
+ * exist.
  */
-export type UploadEntryAction =
-  | { readonly kind: "inserted"; readonly identity: string; readonly abort: AbortController }
-  | { readonly kind: "staged"; readonly identity: string; readonly stage: UploadStage }
-  | { readonly kind: "stored"; readonly identity: string }
-  | { readonly kind: "refused"; readonly identity: string; readonly refusal: ImageRefusal }
-  | { readonly kind: "unfinished"; readonly identity: string }
-  | { readonly kind: "cancelled"; readonly identity: string };
-
-/**
- * The live map after one transition.
- *
- * Pure, and the state it returns is a new map when anything changed: the provider
- * renders from this value, so a mutated map would leave the block showing the
- * previous stage. Only `inserted` creates an entry; every other action names a block
- * the map already holds and is a no-op when it does not. That is what keeps a late
- * stage from resurrecting a cancelled upload — and a refusal that lands after the
- * visitor cancelled the same file from flipping the block back to its sentence.
- */
-export function uploadEntries(
-  entries: ReadonlyMap<string, UploadEntry>,
-  action: UploadEntryAction,
-): ReadonlyMap<string, UploadEntry> {
-  if (action.kind === "inserted") {
-    const next = new Map(entries);
-    next.set(action.identity, { abort: action.abort, kind: "busy", stage: "reading" });
-    return next;
-  }
-
-  if (!entries.has(action.identity)) return entries;
-
-  if (action.kind === "staged") {
-    const entry = entries.get(action.identity);
-    if (entry?.kind !== "busy") return entries;
-
-    const next = new Map(entries);
-    next.set(action.identity, { ...entry, stage: action.stage });
-    return next;
-  }
-
-  if (action.kind === "refused") {
-    const next = new Map(entries);
-    next.set(action.identity, { kind: "refused", refusal: action.refusal });
-    return next;
-  }
-
-  const next = new Map(entries);
-  next.delete(action.identity);
-
-  return next;
-}
 
 /**
  * Where the block carrying `identity` starts, or `null` when the document holds no
