@@ -1,15 +1,30 @@
 # 量具可信度工作计划：让量具的失败不静默
 
-- **状态**：已确认并存档（执行完成）。Q1–Q6 全部落定，spec 发在 [#102](https://github.com/makursi/toolbox/issues/102)，执行拆为八张工单（#103 T1 词汇 → #104 T2 共享层 → #105 T3 指纹 → #106 T4 命中区域类 → #107 T5 双向归属 → #108 T6 读数语义 → #109 T7 证伪覆盖 → #110 T8 轮次记录；阻塞边见第 5 节），**八张全部落地**，逐条证据在 `apps/web/docs/design/log.md` 第二十一轮。本文件是这一轮的登记、判据与逐条处置，**不是规则**；规则落入 `CONTEXT.md`、`apps/web/docs/adding-a-tool.md`、`apps/web/docs/design/components.md` 与新 ADR。
-- **寿命**：与决定共存留，随仓库保留（照 `decouple-tool-rules.md` 的 R2）。执行完成后状态改「已确认并存档」。
-- **分支**：`fix/instrument-trustworthiness`，从 `feat/verification-cost`（PR #101）上叠，因为两者动同一批文件。
-- **已读判定依据**：`CONTEXT.md`、`docs/adr/0001…0014`（含 0012 的更新段与 0014 全文）、`apps/web/docs/adding-a-tool.md`、`apps/web/docs/design/`（`components.md`、`checklist.md`、`log.md`）、`apps/web/scripts/` 三个文件全文、`apps/web/e2e/tool-page.ts` 与 `interaction.spec.ts`、`.github/workflows/ci.yml`、`apps/web/tsconfig.json` 与 `apps/web/vitest.config.ts` 与两份 `.oxlintrc.json`、issue #96 全文、PR #101、`docs/drafts/decouple-tool-rules.md`、全仓 `git log`。
+- **状态**：已确认并存档（执行完成）。Q1–Q6 全部落定，spec 发在
+  [#102](https://github.com/makursi/toolbox/issues/102)，执行拆为八张工单（#103
+  T1 词汇 → #104 T2 共享层 → #105 T3 指纹 → #106 T4 命中区域类 → #107
+  T5 双向归属 → #108 T6 读数语义 → #109 T7 证伪覆盖 → #110
+  T8 轮次记录；阻塞边见第 5 节），**八张全部落地**，逐条证据在
+  `apps/web/docs/design/log.md`
+  第二十一轮。本文件是这一轮的登记、判据与逐条处置，**不是规则**；规则落入
+  `CONTEXT.md`、`apps/web/docs/adding-a-tool.md`、`apps/web/docs/design/components.md`
+  与新 ADR。
+- **寿命**：与决定共存留，随仓库保留（照 `decouple-tool-rules.md`
+  的 R2）。执行完成后状态改「已确认并存档」。
+- **分支**：`fix/instrument-trustworthiness`，从 `feat/verification-cost`（PR
+  #101）上叠，因为两者动同一批文件。
+- **已读判定依据**：`CONTEXT.md`、`docs/adr/0001…0014`（含 0012 的更新段与 0014 全文）、`apps/web/docs/adding-a-tool.md`、`apps/web/docs/design/`（`components.md`、`checklist.md`、`log.md`）、`apps/web/scripts/`
+  三个文件全文、`apps/web/e2e/tool-page.ts` 与
+  `interaction.spec.ts`、`.github/workflows/ci.yml`、`apps/web/tsconfig.json` 与
+  `apps/web/vitest.config.ts` 与两份 `.oxlintrc.json`、issue #96 全文、PR
+  #101、`docs/drafts/decouple-tool-rules.md`、全仓 `git log`。
 
 ---
 
 ## 1. 登记：十三个发现
 
-判据只有一条，也是这一轮存在的理由：**印出来的数字读作「没问题」，而实际什么都没量到。** 这是量具唯一不能有的失败方式。
+判据只有一条，也是这一轮存在的理由：**印出来的数字读作「没问题」，而实际什么都没量到。**
+这是量具唯一不能有的失败方式。
 
 ### A. 共享连接层（两个浏览器脚本都 import 的那个模块）
 
@@ -69,10 +84,12 @@
 
 - `runClaim` 是唯一求值路径（证伪模式重放的是同一条守卫，不是它的拷贝）。
 - claim 注册表的字段形状（`read` / `judge` / `prepare` / `per` / `only`）。
-- 全部状态转移等待：水合信号、`aria-selected`、`下载 16:9` 出现——没有睡眠式同步。
+- 全部状态转移等待：水合信号、`aria-selected`、`下载 16:9`
+  出现——没有睡眠式同步。
 - 证伪的**无层注入**技巧（`theme → base → mantine → components → utilities`，无层必胜）与三条读数（注入前绿、注入后红、撤回后绿）。
 - `alive()` 只在导航前探；命令超时；**没有中途重启**。
-- 阈值 43 与它的理由；case/pointer/配色三张矩阵；`.touch-target` 的 44px 规则本身。
+- 阈值 43 与它的理由；case/pointer/配色三张矩阵；`.touch-target`
+  的 44px 规则本身。
 
 ---
 
@@ -93,37 +110,51 @@
 
 ## 5. 执行顺序与验收
 
-**工单与阻塞边**（`ready-for-agent`，`Part of #102`；GitHub 原生 `blocked_by` 已连）：#103 T1 词汇 → 无阻塞；#104 T2 共享层 → 无阻塞；#105 T3 指纹 → 阻塞于 #104；#106 T4 命中区域类 → 无阻塞；#107 T5 双向归属 → 无阻塞；#108 T6 读数语义 → 无阻塞；#109 T7 证伪覆盖 → 阻塞于 #106、#107；#110 T8 轮次记录 → 阻塞于 #103–#109。T1/T4/T5/T6 动同一个文件（注册表、`PAGES`、头部），**执行时串行**（T1 → T4 → T5 → T6）。
+**工单与阻塞边**（`ready-for-agent`，`Part of #102`；GitHub 原生 `blocked_by`
+已连）：#103 T1 词汇 → 无阻塞；#104 T2 共享层 → 无阻塞；#105
+T3 指纹 → 阻塞于 #104；#106 T4 命中区域类 → 无阻塞；#107
+T5 双向归属 → 无阻塞；#108 T6 读数语义 → 无阻塞；#109
+T7 证伪覆盖 → 阻塞于 #106、#107；#110
+T8 轮次记录 → 阻塞于 #103–#109。T1/T4/T5/T6 动同一个文件（注册表、`PAGES`、头部），**执行时串行**（T1
+→ T4 → T5 → T6）。
 
 **两条结构型 claim 的证伪只能走源码级**（C1 的类丢失、C2 的面板泄漏）：CSS 注入摘不掉一个类，也挂不上一个面板。所以 #109 的断言形状是「每条 claim 必须**声明**自己被证明失败的方式」——注入条目，或一条有名有姓的源码级路线——而不是「每条 claim 必须有注入条目」。这是对 Q3 原话的一半修正。
 
-1. **T1 词汇先行**（`CONTEXT.md` 的 Claim 条与 Instrument 的 `_Avoid_`、`probe()`→`sweep()`），让后面每张票写的散文都有词可依。
-2. **T2 共享层**：A1（纯函数 + 单测）、A2、A3；水合等待上移；ADR-0015；头部四项改三项。
-   验收：单测覆盖「带 error 的响应」与「带 result 的响应」；人工一次「指向死端口 / 杀掉浏览器」，证据进 log。
-3. **T3 指纹**：B1、B2、B3、B4。
-   验收：把 server 关掉跑一次 capture 必须失败（这是 B1 的证伪）；再抓 before/after 两份真指纹比对，附「哪些差异是这次改动本身」的解释。
-4. **T4 → T5 → T6 量具**（串行）：C1、C2、C5、C6、C8 与 `probe()`→`sweep()` 之后的注册表改动。
-   验收：`pnpm --filter @toolbox/web touch-targets` 全绿；`--falsify` 全绿。
-5. **T7 证伪覆盖与 CI**：声明式覆盖率断言 + `Hit areas` 步加 `--falsify`。
-   验收：故意让一条 claim 不声明证伪路线，跑 `--falsify` 必须红（这是 C3 的证伪）。
+1. **T1 词汇先行**（`CONTEXT.md` 的 Claim 条与 Instrument 的
+   `_Avoid_`、`probe()`→`sweep()`），让后面每张票写的散文都有词可依。
+2. **T2 共享层**：A1（纯函数 + 单测）、A2、A3；水合等待上移；ADR-0015；头部四项改三项。验收：单测覆盖「带 error 的响应」与「带 result 的响应」；人工一次「指向死端口 / 杀掉浏览器」，证据进 log。
+3. **T3 指纹**：B1、B2、B3、B4。验收：把 server 关掉跑一次 capture 必须失败（这是 B1 的证伪）；再抓 before/after 两份真指纹比对，附「哪些差异是这次改动本身」的解释。
+4. **T4 → T5 → T6 量具**（串行）：C1、C2、C5、C6、C8 与 `probe()`→`sweep()`
+   之后的注册表改动。验收：`pnpm --filter @toolbox/web touch-targets`
+   全绿；`--falsify` 全绿。
+5. **T7 证伪覆盖与 CI**：声明式覆盖率断言 + `Hit areas` 步加
+   `--falsify`。验收：故意让一条 claim 不声明证伪路线，跑 `--falsify`
+   必须红（这是 C3 的证伪）。
 6. **T8 收口**：log.md 第二十一轮 + 文档一致性对照 + 本地六件套：`pnpm fmt:check && pnpm check:readme && pnpm lint && pnpm typecheck && pnpm test && pnpm build`。
 
 ---
 
 ## 6. 雾区：Tool 自己的几何 claim 该住在哪
 
-今天量具持有封面生成器的 5 条版式 claim（两列顺序、预览封顶、标签行钉住），而 `adding-a-tool.md` 告诉新 Tool 的作者「把点名加到 `touch-targets.mjs` 里」。于是这件事是被**惯例**决定的，不是被**决定**决定的：
+今天量具持有封面生成器的 5 条版式 claim（两列顺序、预览封顶、标签行钉住），而
+`adding-a-tool.md` 告诉新 Tool 的作者「把点名加到 `touch-targets.mjs`
+里」。于是这件事是被**惯例**决定的，不是被**决定**决定的：
 
 - ADR-0014 的 Decision 1 把「gate 与 instrument 两层」列为站点级；
 - 同一个 ADR 的 Decision 2 把「Tool 的数字」判给 Tool 自己；
 - 而这 5 条 claim 正好是「站点级的层，执行 Tool 的数字」。
 
-ADR-0014 没有回答这一条，本轮也不回答（Q1）。它登记在这里，以免下一个人从一个惯例里反推出规则。可选方向（未评估、未承诺）：量具退化成引擎（视口×指针×配色循环 + 单一求值路径 + 报告 + 证伪），页面专属的 claim 与读数表达式由 `src/tools/<slug>/` 提供；代价是 Tool 专属代码进入 `src/`，`tsc` 与 oxlint 从此管它。
+ADR-0014 没有回答这一条，本轮也不回答（Q1）。它登记在这里，以免下一个人从一个惯例里反推出规则。可选方向（未评估、未承诺）：量具退化成引擎（视口×指针×配色循环 + 单一求值路径 + 报告 + 证伪），页面专属的 claim 与读数表达式由
+`src/tools/<slug>/` 提供；代价是 Tool 专属代码进入 `src/`，`tsc`
+与 oxlint 从此管它。
 
 ---
 
 ## 7. 与 #96 / PR #101 的关系
 
-- #96 的 spec 里有一行 `script-side logic is not unit-tested`；本轮 Q2 修订它，范围仅限共享层的响应分类函数，理由（一个纯函数 + 一个 include glob，比让一条静默缺陷没有守卫更便宜）写在 #102 的 Testing Decisions 里。
-- #96 的 Out of Scope 写过 `A new ADR: this only appends to the existing update section`。本轮 Q5 反其道而行，理由是性质不同：那次是把新东西放进一条没人反对的缝里，这次是**推翻**一条已写下的边界决策。
+- #96 的 spec 里有一行
+  `script-side logic is not unit-tested`；本轮 Q2 修订它，范围仅限共享层的响应分类函数，理由（一个纯函数 + 一个 include
+  glob，比让一条静默缺陷没有守卫更便宜）写在 #102 的 Testing Decisions 里。
+- #96 的 Out of Scope 写过
+  `A new ADR: this only appends to the existing update section`。本轮 Q5 反其道而行，理由是性质不同：那次是把新东西放进一条没人反对的缝里，这次是**推翻**一条已写下的边界决策。
 - 分支叠在 PR #101 之上；#101 合并后应当 rebase 到 `main`。

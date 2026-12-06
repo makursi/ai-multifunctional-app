@@ -1,21 +1,41 @@
 # Radix UI to Base UI props mapping: form controls
 
-Scope: select, checkbox, radio-group, switch, slider.
-Sources: radix-ui.com primitives docs and base-ui.com `/react/components/*.md` (fetched 2026-07-02).
+Scope: select, checkbox, radio-group, switch, slider. Sources: radix-ui.com
+primitives docs and base-ui.com `/react/components/*.md` (fetched 2026-07-02).
 
 Global conventions that apply to every part below:
 
-- `asChild` (Radix, `boolean`, default `false`) -> `render` (Base UI, `ReactElement | ((props, state) => ReactElement)`). Every Base UI part accepts `render`, plus `className`/`style` as either plain values or state callbacks (`(state) => ...`).
-- Base UI parts that render interactive elements accept `nativeButton` (tells Base UI whether the `render` target is a native `<button>`), which has no Radix equivalent.
-- Callbacks fire with a second `eventDetails` argument (`{ reason, event, cancel(), allowPropagation(), isCanceled, isPropagationAllowed, trigger }`). `eventDetails.cancel()` replaces Radix's `event.preventDefault()` pattern for preventing default component behavior.
-- Radix `data-state="x"` tokens become presence attributes in Base UI (`data-checked`, `data-unchecked`, `data-open`, ...). Base UI adds Field-integration attributes everywhere (`data-valid`, `data-invalid`, `data-dirty`, `data-touched`, `data-filled`, `data-focused`) and animation attributes (`data-starting-style`, `data-ending-style`).
-- Radix `dir` props have no Base UI per-component equivalent, direction comes from `DirectionProvider` (or the `dir` HTML attribute).
+- `asChild` (Radix, `boolean`, default `false`) -> `render` (Base UI,
+  `ReactElement | ((props, state) => ReactElement)`). Every Base UI part accepts
+  `render`, plus `className`/`style` as either plain values or state callbacks
+  (`(state) => ...`).
+- Base UI parts that render interactive elements accept `nativeButton` (tells
+  Base UI whether the `render` target is a native `<button>`), which has no
+  Radix equivalent.
+- Callbacks fire with a second `eventDetails` argument
+  (`{ reason, event, cancel(), allowPropagation(), isCanceled, isPropagationAllowed, trigger }`).
+  `eventDetails.cancel()` replaces Radix's `event.preventDefault()` pattern for
+  preventing default component behavior.
+- Radix `data-state="x"` tokens become presence attributes in Base UI
+  (`data-checked`, `data-unchecked`, `data-open`, ...). Base UI adds
+  Field-integration attributes everywhere (`data-valid`, `data-invalid`,
+  `data-dirty`, `data-touched`, `data-filled`, `data-focused`) and animation
+  attributes (`data-starting-style`, `data-ending-style`).
+- Radix `dir` props have no Base UI per-component equivalent, direction comes
+  from `DirectionProvider` (or the `dir` HTML attribute).
 
 ---
 
 # select
 
-Part mapping: `Root -> Root`, `Trigger -> Trigger`, `Value -> Value`, `Icon -> Icon`, `Portal -> Portal`, `Content -> Portal > Positioner > Popup` (split into three parts), `Viewport -> List`, `Item -> Item`, `ItemText -> ItemText`, `ItemIndicator -> ItemIndicator`, `ScrollUpButton -> ScrollUpArrow`, `ScrollDownButton -> ScrollDownArrow`, `Group -> Group`, `Label -> GroupLabel` (Base UI's `Select.Label` is a NEW part that labels the trigger, not groups), `Separator -> Separator`, `Arrow -> Arrow`.
+Part mapping: `Root -> Root`, `Trigger -> Trigger`, `Value -> Value`,
+`Icon -> Icon`, `Portal -> Portal`, `Content -> Portal > Positioner > Popup`
+(split into three parts), `Viewport -> List`, `Item -> Item`,
+`ItemText -> ItemText`, `ItemIndicator -> ItemIndicator`,
+`ScrollUpButton -> ScrollUpArrow`, `ScrollDownButton -> ScrollDownArrow`,
+`Group -> Group`, `Label -> GroupLabel` (Base UI's `Select.Label` is a NEW part
+that labels the trigger, not groups), `Separator -> Separator`,
+`Arrow -> Arrow`.
 
 ## Select.Root → Select.Root
 
@@ -62,7 +82,9 @@ Base UI `Select.Root` renders no HTML element (Radix Root doesn't either).
 
 ## Select.Content → Select.Portal > Select.Positioner > Select.Popup (moved/split)
 
-Radix `Content` handled positioning, collision, and the panel in one part. In Base UI, positioning props live on `Positioner`, panel/focus props live on `Popup`, dismiss interception lives on `Root.onOpenChange` eventDetails.
+Radix `Content` handled positioning, collision, and the panel in one part. In
+Base UI, positioning props live on `Positioner`, panel/focus props live on
+`Popup`, dismiss interception lives on `Root.onOpenChange` eventDetails.
 
 | Radix prop             | Type / default                                               | Base UI equivalent                                                          | Migration note                                                                                                                                                                                                                                                                              |
 | ---------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -144,13 +166,22 @@ Radix `Content` handled positioning, collision, and the panel in one part. In Ba
 
 ## Base UI only props worth knowing (select)
 
-- `Root.multiple: boolean` (default `false`): multi-select with `Value[]` values, no Radix equivalent.
-- `Root.items`: `Record<string, ReactNode> | { label, value }[] | Group[]`, lets `Select.Value` render labels instead of raw values.
-- `Root.isItemEqualToValue`, `Root.itemToStringLabel`, `Root.itemToStringValue`: object-value support.
-- `Root.modal: boolean` (default `true`): scroll lock + outside pointer blocking; Radix select was always modal-ish, set `modal={false}` for non-modal behavior.
-- `Root.readOnly`, `Root.autoComplete`, `Root.form`, `Root.inputRef`, `Root.id`, `Root.onOpenChangeComplete`, `Root.actionsRef` (`{ unmount() }` for externally controlled exit animations), `Root.highlightItemOnHover` (default `true`).
-- New parts: `Select.Backdrop` (overlay under the popup), `Select.Label` (trigger label), `Popup.finalFocus`.
-- `Positioner.anchor`, `Positioner.positionMethod` (`'absolute' | 'fixed'`), `Positioner.disableAnchorTracking`.
+- `Root.multiple: boolean` (default `false`): multi-select with `Value[]`
+  values, no Radix equivalent.
+- `Root.items`: `Record<string, ReactNode> | { label, value }[] | Group[]`, lets
+  `Select.Value` render labels instead of raw values.
+- `Root.isItemEqualToValue`, `Root.itemToStringLabel`, `Root.itemToStringValue`:
+  object-value support.
+- `Root.modal: boolean` (default `true`): scroll lock + outside pointer
+  blocking; Radix select was always modal-ish, set `modal={false}` for non-modal
+  behavior.
+- `Root.readOnly`, `Root.autoComplete`, `Root.form`, `Root.inputRef`, `Root.id`,
+  `Root.onOpenChangeComplete`, `Root.actionsRef` (`{ unmount() }` for externally
+  controlled exit animations), `Root.highlightItemOnHover` (default `true`).
+- New parts: `Select.Backdrop` (overlay under the popup), `Select.Label`
+  (trigger label), `Popup.finalFocus`.
+- `Positioner.anchor`, `Positioner.positionMethod` (`'absolute' | 'fixed'`),
+  `Positioner.disableAnchorTracking`.
 
 ## Data-attribute mapping (select)
 
@@ -170,7 +201,8 @@ Radix `Content` handled positioning, collision, and the panel in one part. In Ba
 
 ## CSS variable mapping (select)
 
-All Base UI vars are set on `Select.Positioner` (Radix set them on Content, popper mode only):
+All Base UI vars are set on `Select.Positioner` (Radix set them on Content,
+popper mode only):
 
 | Radix                                     | Base UI              |
 | ----------------------------------------- | -------------------- |
@@ -184,7 +216,10 @@ All Base UI vars are set on `Select.Positioner` (Radix set them on Content, popp
 
 # checkbox
 
-Part mapping: `Root -> Root`, `Indicator -> Indicator`. Element change: Radix Root renders a `<button>` plus hidden input inside a form; Base UI Root renders a `<span>` plus hidden `<input>` always (use `nativeButton` + `render` to render a real button).
+Part mapping: `Root -> Root`, `Indicator -> Indicator`. Element change: Radix
+Root renders a `<button>` plus hidden input inside a form; Base UI Root renders
+a `<span>` plus hidden `<input>` always (use `nativeButton` + `render` to render
+a real button).
 
 ## Checkbox.Root → Checkbox.Root
 
@@ -208,9 +243,16 @@ Part mapping: `Root -> Root`, `Indicator -> Indicator`. Element change: Radix Ro
 
 ## Base UI only props worth knowing (checkbox)
 
-- `Root.indeterminate: boolean` (default `false`): the mixed state, decoupled from `checked`.
-- `Root.parent: boolean` + `CheckboxGroup` (new component, `base-ui.com/react/components/checkbox-group`): `<CheckboxGroup value/defaultValue/onValueChange(string[], eventDetails)/allValues/disabled>` provides shared state for a set of checkboxes and enables a parent "select all" checkbox. No Radix equivalent, new capability.
-- `Root.readOnly: boolean`, `Root.uncheckedValue: string` (value submitted when unchecked), `Root.form: string`, `Root.inputRef`, `Root.id`, `Root.nativeButton`.
+- `Root.indeterminate: boolean` (default `false`): the mixed state, decoupled
+  from `checked`.
+- `Root.parent: boolean` + `CheckboxGroup` (new component,
+  `base-ui.com/react/components/checkbox-group`):
+  `<CheckboxGroup value/defaultValue/onValueChange(string[], eventDetails)/allValues/disabled>`
+  provides shared state for a set of checkboxes and enables a parent "select
+  all" checkbox. No Radix equivalent, new capability.
+- `Root.readOnly: boolean`, `Root.uncheckedValue: string` (value submitted when
+  unchecked), `Root.form: string`, `Root.inputRef`, `Root.id`,
+  `Root.nativeButton`.
 
 ## Data-attribute mapping (checkbox)
 
@@ -229,7 +271,13 @@ No CSS variables on either side.
 
 # radio-group
 
-Part mapping: Radix ships one `RadioGroup` namespace; Base UI splits it into `RadioGroup` (a single component, no sub-parts) and `Radio` (`Radio.Root`, `Radio.Indicator`). `RadioGroup.Root -> RadioGroup`, `RadioGroup.Item -> Radio.Root`, `RadioGroup.Indicator -> Radio.Indicator`. Element change: Radix Item renders `<button>`; Base UI `Radio.Root` renders `<span>` plus hidden `<input>` (use `nativeButton` + `render` for a real button).
+Part mapping: Radix ships one `RadioGroup` namespace; Base UI splits it into
+`RadioGroup` (a single component, no sub-parts) and `Radio` (`Radio.Root`,
+`Radio.Indicator`). `RadioGroup.Root -> RadioGroup`,
+`RadioGroup.Item -> Radio.Root`, `RadioGroup.Indicator -> Radio.Indicator`.
+Element change: Radix Item renders `<button>`; Base UI `Radio.Root` renders
+`<span>` plus hidden `<input>` (use `nativeButton` + `render` for a real
+button).
 
 ## RadioGroup.Root → RadioGroup
 
@@ -264,7 +312,8 @@ Part mapping: Radix ships one `RadioGroup` namespace; Base UI splits it into `Ra
 
 ## Base UI only props worth knowing (radio-group)
 
-- `RadioGroup.readOnly`, `RadioGroup.form`, `RadioGroup.inputRef` (the group owns one hidden input).
+- `RadioGroup.readOnly`, `RadioGroup.form`, `RadioGroup.inputRef` (the group
+  owns one hidden input).
 - `Radio.Root.readOnly`, `Radio.Root.inputRef`, `Radio.Root.nativeButton`.
 
 ## Data-attribute mapping (radio-group)
@@ -284,7 +333,9 @@ No CSS variables on either side.
 
 # switch
 
-Part mapping: `Root -> Root`, `Thumb -> Thumb`. Element change: Radix Root renders `<button>` + hidden input in forms; Base UI Root renders `<span>` plus hidden `<input>` always (use `nativeButton` + `render` for a real button).
+Part mapping: `Root -> Root`, `Thumb -> Thumb`. Element change: Radix Root
+renders `<button>` + hidden input in forms; Base UI Root renders `<span>` plus
+hidden `<input>` always (use `nativeButton` + `render` for a real button).
 
 ## Switch.Root → Switch.Root
 
@@ -307,7 +358,8 @@ Part mapping: `Root -> Root`, `Thumb -> Thumb`. Element change: Radix Root rende
 
 ## Base UI only props worth knowing (switch)
 
-- `Root.readOnly: boolean`, `Root.uncheckedValue: string`, `Root.form: string`, `Root.inputRef`, `Root.id`, `Root.nativeButton` (default `false`).
+- `Root.readOnly: boolean`, `Root.uncheckedValue: string`, `Root.form: string`,
+  `Root.inputRef`, `Root.id`, `Root.nativeButton` (default `false`).
 
 ## Data-attribute mapping (switch)
 
@@ -324,7 +376,13 @@ No CSS variables on either side.
 
 # slider
 
-Part mapping: `Root -> Root`, `Track -> Track`, `Range -> Indicator` (renamed), `Thumb -> Thumb`, plus a NEW required `Control` part: Base UI anatomy is `Root > Control > Track > (Indicator, Thumb)`. `Control` is the clickable/draggable surface (Radix Root handled pointer interaction itself). Base UI also adds `Value` and `Label` parts. Element change: Radix Thumb renders a plain element wrapped by an invisible span with a hidden input in forms; Base UI Thumb renders a `<div>` with a nested `<input type="range">`.
+Part mapping: `Root -> Root`, `Track -> Track`, `Range -> Indicator` (renamed),
+`Thumb -> Thumb`, plus a NEW required `Control` part: Base UI anatomy is
+`Root > Control > Track > (Indicator, Thumb)`. `Control` is the
+clickable/draggable surface (Radix Root handled pointer interaction itself).
+Base UI also adds `Value` and `Label` parts. Element change: Radix Thumb renders
+a plain element wrapped by an invisible span with a hidden input in forms; Base
+UI Thumb renders a `<div>` with a nested `<input type="range">`.
 
 ## Slider.Root → Slider.Root
 
@@ -367,15 +425,27 @@ Part mapping: `Root -> Root`, `Track -> Track`, `Range -> Indicator` (renamed), 
 
 ## (new part) Slider.Control
 
-No Radix equivalent. The interactive surface that receives pointer events; wrap `Track` with it. Props: `className`/`style`/`render` only.
+No Radix equivalent. The interactive surface that receives pointer events; wrap
+`Track` with it. Props: `className`/`style`/`render` only.
 
 ## Base UI only props worth knowing (slider)
 
-- `Root.thumbAlignment: 'center' | 'edge' | 'edge-client-only'` (default `'center'`): whether the thumb center or edge aligns with the control edge at min/max. Radix always behaved like `'edge'`-ish via CSS; Base UI defaults to `'center'`, set `thumbAlignment="edge"` to keep the thumb inside the track bounds.
-- `Root.thumbCollisionBehavior: 'push' | 'swap' | 'none'` (default `'push'`): range-slider thumb collision handling (Radix behavior was closest to `'none'`).
-- `Root.largeStep: number` (default `10`): Page Up/Down and Shift+Arrow increment.
-- `Root.format: Intl.NumberFormatOptions` and `Root.locale: Intl.LocalesArgument`: value formatting for `Slider.Value` and `aria-valuetext`.
-- New parts: `Slider.Value` (renders `<output>`, `children: (formattedValues: string[], values: number[]) => ReactNode`), `Slider.Label` (auto-associated label).
+- `Root.thumbAlignment: 'center' | 'edge' | 'edge-client-only'` (default
+  `'center'`): whether the thumb center or edge aligns with the control edge at
+  min/max. Radix always behaved like `'edge'`-ish via CSS; Base UI defaults to
+  `'center'`, set `thumbAlignment="edge"` to keep the thumb inside the track
+  bounds.
+- `Root.thumbCollisionBehavior: 'push' | 'swap' | 'none'` (default `'push'`):
+  range-slider thumb collision handling (Radix behavior was closest to
+  `'none'`).
+- `Root.largeStep: number` (default `10`): Page Up/Down and Shift+Arrow
+  increment.
+- `Root.format: Intl.NumberFormatOptions` and
+  `Root.locale: Intl.LocalesArgument`: value formatting for `Slider.Value` and
+  `aria-valuetext`.
+- New parts: `Slider.Value` (renders `<output>`,
+  `children: (formattedValues: string[], values: number[]) => ReactNode`),
+  `Slider.Label` (auto-associated label).
 
 ## Data-attribute mapping (slider)
 
@@ -387,4 +457,5 @@ No Radix equivalent. The interactive surface that receives pointer events; wrap 
 | (none)                                                | Thumb `data-index` (thumb index in range sliders)                                                     |
 | (none)                                                | Field attrs on all parts (`data-valid`, `data-invalid`, `data-dirty`, `data-touched`, `data-focused`) |
 
-No CSS variables on either side (Radix slider positions thumbs via inline styles; Base UI does the same).
+No CSS variables on either side (Radix slider positions thumbs via inline
+styles; Base UI does the same).

@@ -12,6 +12,16 @@
  *   pnpm --filter @toolbox/web touch-targets [baseUrl]
  *   pnpm --filter @toolbox/web touch-targets --falsify [baseUrl]
  *
+ * The sections, under the banner a dispatch names — grep for the banner, never for
+ * a line number:
+ *
+ *   cases and thresholds the five cases, the two pointers, and every threshold
+ *   page hooks           the six pages, the state each declares, what each must carry
+ *   readings             the shared fixture, the walk, and every expression a claim reads
+ *   claims registry      each claim's reading, predicate, and falsification route
+ *   falsification table  the rule injected per claim, its case, and the proof run
+ *   runner               the argv switch: the sweep, or `--falsify`
+ *
  * CI does that launching for you: the `Hit areas` step in `.github/workflows/ci.yml`
  * starts the server and the Chrome `@playwright/test` pins, on the build the gate
  * just drove — a threshold nobody runs is not a check (`apps/web/docs/design/log.md`
@@ -28,6 +38,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { connect } from "./cdp.mjs";
+
+// ===== cases and thresholds =====
 
 const CASES = [
   { height: 900, width: 360 },
@@ -115,6 +127,8 @@ const SLASH_MENU_VIEWPORT_GUARD = 112;
 const CONVERT_MENU_ROWS = 12;
 const CONVERT_MENU_ROW_HEIGHT = 44;
 const CONVERT_MENU_NATURAL = CONVERT_MENU_ROWS * CONVERT_MENU_ROW_HEIGHT;
+
+// ===== page hooks =====
 
 /**
  * The six pages, and the controls each one has to carry **by name**.
@@ -615,6 +629,8 @@ const PAGES = [
     },
   },
 ];
+
+// ===== readings =====
 
 const FIXTURE = fileURLToPath(
   new URL("../public/tools/image-converter/cover.jpg", import.meta.url),
@@ -1172,18 +1188,25 @@ const RESULT_ROW = `(() => {
 })()`;
 
 /**
- * The selection toolbar's box, and the box of the words it is following.
+ * The selection toolbar's (`bar`) box, the box of the words it is following, and
+ * the bar's own controls.
  *
- * Both are read off the rendered page: the row is the element the page names, and
- * the words are the DOM selection's own rectangle — a paragraph is taller than its
- * line of text, so comparing against the block would prove less. Since #252 it also
- * reads the pinned row's box: the row's bottom edge is the usable top of the
+ * The boxes are read off the rendered page: the row is the element the page names,
+ * and the words are the DOM selection's own rectangle — a paragraph is taller than
+ * its line of text, so comparing against the block would prove less. Since #252 it
+ * also reads the pinned row's box: the row's bottom edge is the usable top of the
  * viewport, and a bar placed inside it is the defect the amended predicate exists
- * for. The reading does not decide; the claim's predicate does.
+ * for. Since #291 it reads the bar's controls too — every `.touch-target` control
+ * the page declares there, each one's accessible name and right edge — because the
+ * bar scrolls sideways at 360/375/390 and the width record (#286) is about which
+ * control a swipe pushes past the bar's own right edge. The controls are printed
+ * rather than judged: the reading does not decide; the claim's predicate does.
  *
  * No backticks in here: the expression is itself a template literal (#108).
  */
-const SELECTION_CLEARANCE = (selection) => `(() => {
+const SELECTION_CLEARANCE = (selection) =>
+  `(() => {
+  const label = ${LABEL};
   const bar = document.querySelector(${JSON.stringify(selection.toolbar)});
   const block = document.querySelector(${JSON.stringify(selection.block)});
   const row = document.querySelector(${JSON.stringify(selection.row)});
@@ -1204,8 +1227,17 @@ const SELECTION_CLEARANCE = (selection) => `(() => {
     top: Math.round(rect.top),
     width: Math.round(rect.width),
   });
+  // The bar's controls (#291): the .touch-target controls the page declares,
+  // the accessible name and right edge of each, so the printed line can name
+  // the ones the bar's own right edge cuts off. Nothing here decides anything;
+  // the claim's predicate reads the boxes above.
+  const barControls = [...bar.querySelectorAll('.touch-target')].map((control) => ({
+    label: label(control),
+    right: Math.round(control.getBoundingClientRect().right),
+  }));
   return JSON.stringify({
     bar: box(barBox),
+    barControls,
     row: box(row.getBoundingClientRect()),
     viewport: { height: window.innerHeight, width: window.innerWidth },
     words: box(words),
@@ -3626,6 +3658,8 @@ function judgeRowBox(box) {
   };
 }
 
+// ===== claims registry =====
+
 /**
  * The claims, in the order the report reads them.
  *
@@ -4385,6 +4419,14 @@ const CLAIMS = [
       // bar above the words but inside the band is still covered by the row.
       const belowRow = bar.top >= row.bottom;
       const ok = (above || below) && inside && belowRow;
+      // The bar's controls (#291), printed rather than judged: every edge, and the
+      // ones past the bar's own right edge — the swipe #286's width record is about.
+      // They add no clause to `ok`: this reading informs, the predicate decides.
+      const barControls = reading.barControls ?? [];
+      const edges = barControls.map((control) => `${control.label} ${control.right}`).join(", ");
+      const past = barControls
+        .filter((control) => control.right > bar.right)
+        .map((control) => `${control.label} ${control.right}`);
       return [
         {
           ok,
@@ -4392,7 +4434,7 @@ const CLAIMS = [
             above ? "above" : below ? "below" : "across"
           } the selected words, ${belowRow ? "below" : "inside"} the pinned row (row ends ${row.bottom}), and ${
             inside ? "inside" : "outside"
-          } the viewport — bar ${bar.top}..${bar.bottom} x ${bar.left}..${bar.right}, words ${words.top}..${words.bottom}, viewport ${viewport.width}x${viewport.height}`,
+          } the viewport — bar ${bar.top}..${bar.bottom} x ${bar.left}..${bar.right}, words ${words.top}..${words.bottom}, viewport ${viewport.width}x${viewport.height}; bar controls ${edges || "none"}; past the bar's right edge ${bar.right}: ${past.length === 0 ? "none" : past.join(", ")}`,
         },
       ];
     },
@@ -5084,6 +5126,8 @@ async function sweep(baseUrl) {
   process.exitCode = failures === 0 ? 0 : 1;
 }
 
+// ===== falsification table =====
+
 /**
  * The in-place falsification list (#100): one entry per geometry property the claims
  * above guard, and the claim that has to go red when it is broken.
@@ -5601,6 +5645,8 @@ async function falsify(baseUrl) {
   );
   process.exitCode = failures === 0 ? 0 : 1;
 }
+
+// ===== runner =====
 
 const argv = process.argv.slice(2);
 const [baseUrl = "http://127.0.0.1:3111"] = argv.filter((argument) => argument !== "--falsify");

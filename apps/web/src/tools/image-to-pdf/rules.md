@@ -1,6 +1,9 @@
 # image-to-pdf · 设计规则（工具级）
 
-> **管什么**：这个 Tool 自己的设计规则与词汇——页面结构、输入与准入、页面顺序、几何、JPEG 路径（含 EXIF 方向与两条回退规则）、PNG 与 WebP 路径、PDF 写出面、命名与失效规则。**只约束 image-to-pdf；站点级规则**（外壳、设计语言、CSP、门禁量具、Tool 契约）在 `apps/web/docs/design.md` 与 `apps/web/docs/design/`，两者不互相重复。站点文档只装站点级规则，一个工具的私有规则住在这里，见 `docs/adr/0014-tool-scoped-rules-live-with-the-tool.md`。**和它一起读**：`README.md`（怎么工作、手工清单）、`docs/adr/0020-the-pdf-writer-is-ours.md`（写出层为什么是自己写的）。
+> **管什么**：这个 Tool 自己的设计规则与词汇——页面结构、输入与准入、页面顺序、几何、JPEG 路径（含 EXIF 方向与两条回退规则）、PNG 与 WebP 路径、PDF 写出面、命名与失效规则。**只约束 image-to-pdf；站点级规则**（外壳、设计语言、CSP、门禁量具、Tool 契约）在
+> `apps/web/docs/design.md` 与
+> `apps/web/docs/design/`，两者不互相重复。站点文档只装站点级规则，一个工具的私有规则住在这里，见
+> `docs/adr/0014-tool-scoped-rules-live-with-the-tool.md`。**和它一起读**：`README.md`（怎么工作、手工清单）、`docs/adr/0020-the-pdf-writer-is-ours.md`（写出层为什么是自己写的）。
 
 ## 词汇
 
@@ -8,80 +11,171 @@
 
 - **页（Page）**：一张图片，连同它将成为的那一页。列表里一行就是一页，行数就是 PDF 的页数。
 - **页面列表（page list）**：按页序排好的若干页；页面顺序等于列表顺序。
-- **纸张（paper）**：每页的页面尺寸。**A4**（默认）、**Letter** 与 **原始尺寸**；原始尺寸是图片像素乘 0.75（96 dpi），不是一种纸。界面上解释这一点的那句原文在 `core/hints.ts` 的 `originalSizeHint`，有单测盯住。
+- **纸张（paper）**：每页的页面尺寸。**A4**（默认）、**Letter** 与
+  **原始尺寸**；原始尺寸是图片像素乘 0.75（96
+  dpi），不是一种纸。界面上解释这一点的那句原文在 `core/hints.ts` 的
+  `originalSizeHint`，有单测盯住。
 - **添加（add）**：一次选择或一次拖放带来的一批文件。批次里的文件按访客给出的顺序走，第二批接在第一批后面。
 - **拒绝（refusal）**：一个文件没有进入页面列表，连同它的一句理由。被拒的文件不占页面列表的一行，也不占张数或总字节。
-- **旁路（passthrough）**：把 JPEG 的原始字节直接作为 `DCTDecode` 图像流写进 PDF，不解码、不重编码。
-- **EXIF 方向（orientation）**：JPEG 的 `APP1/Exif` 里记录的 1–8 值，说明这张照片要转多少次、镜像哪一边才能正着看。它不是一条像素操作：在旁路路径上它是 content stream 的一个矩阵（`cm`），原始字节与像素一个都不动。
-- **生成（build）**：一次从页面列表到一个 PDF 文件的完整运行。生成状态只有 `idle / building / done / failed` 四种。
-- **进度（progress）**：一次生成里已完成的页数与计划页数，读作「已完成 x / y 页」。Worker 每写完一页报一条，界面在结果行的 live region 里读出来；生成结束保留最后一次计数，失效与取消时清空。
-- **取消（cancel）**：访客在一次生成中按 `取消`。它**终止** Worker 并让下一次生成换一个新的；取消不是失败，页面回到「还没转换」。
+- **旁路（passthrough）**：把 JPEG 的原始字节直接作为 `DCTDecode`
+  图像流写进 PDF，不解码、不重编码。
+- **EXIF 方向（orientation）**：JPEG 的 `APP1/Exif`
+  里记录的 1–8 值，说明这张照片要转多少次、镜像哪一边才能正着看。它不是一条像素操作：在旁路路径上它是 content
+  stream 的一个矩阵（`cm`），原始字节与像素一个都不动。
+- **生成（build）**：一次从页面列表到一个 PDF 文件的完整运行。生成状态只有
+  `idle / building / done / failed` 四种。
+- **进度（progress）**：一次生成里已完成的页数与计划页数，读作「已完成 x /
+  y 页」。Worker 每写完一页报一条，界面在结果行的 live
+  region 里读出来；生成结束保留最后一次计数，失效与取消时清空。
+- **取消（cancel）**：访客在一次生成中按 `取消`。它**终止**
+  Worker 并让下一次生成换一个新的；取消不是失败，页面回到「还没转换」。
 
 ## 页面结构
 
-- 本页是五块区域，`data-slot` 名字是它们的指纹锚点（#200 在量具里按页声明）；此外页面行自己的迷你页 `pdf-page-miniature` 也是一个锚点，所以量具按页声明的是这五块区域**加上行内的迷你页**：
-  - 输入区 `pdf-add`：列表为空时是整块虚线框；列表有页后收拢成一行「继续添加」。两种状态里都是同一个真 `<button>`（`选择图片`）打开一个隐藏的 `input[type=file]`（**没有 `accept`**）；虚线框与那一行都承接拖放。**主按钮的无障碍名不随状态改变**，量具按名字声明一次。
-  - 拒绝列表：输入区下方的站点 `Alert`（`data-slot="alert"`），标题「有文件没能加入」，一行一个文件加一句理由；只在有拒绝时渲染。它随批次追加，列表非空时由 `清空` 一并清掉。
+- 本页是五块区域，`data-slot`
+  名字是它们的指纹锚点（#200 在量具里按页声明）；此外页面行自己的迷你页
+  `pdf-page-miniature`
+  也是一个锚点，所以量具按页声明的是这五块区域**加上行内的迷你页**：
+  - 输入区
+    `pdf-add`：列表为空时是整块虚线框；列表有页后收拢成一行「继续添加」。两种状态里都是同一个真
+    `<button>`（`选择图片`）打开一个隐藏的 `input[type=file]`（**没有
+    `accept`**）；虚线框与那一行都承接拖放。**主按钮的无障碍名不随状态改变**，量具按名字声明一次。
+  - 拒绝列表：输入区下方的站点
+    `Alert`（`data-slot="alert"`），标题「有文件没能加入」，一行一个文件加一句理由；只在有拒绝时渲染。它随批次追加，列表非空时由
+    `清空` 一并清掉。
   - 页面列表 `pdf-pages`：标题、`清空`、一行一页。`清空` 在列表非空时总在。
-  - 一行 `pdf-page-row`：拖拽把手（`拖动排序`）、页号（`第 N 页`）、页面缩略图（`pdf-page-miniature`）、文件名、`移除`。
-  - 页面尺寸行 `pdf-paper`：标题 `页面尺寸`、A4 / Letter / 原始尺寸 三选一、`originalSizeHint` 说明句。落在列表与结果行之间，列表为空时也在：纸张是这一页的选择，不是列表的状态。
-  - 结果行 `pdf-result`：钉在视口底部，唯一的动作 `转换`、禁用理由、生成中的 `取消`、进度（文字加进度条，`data-slot="pdf-progress"`，在 live region 里）、失败句与下载链接。
-- 结果行在任何时候都渲染：列表为空时它是唯一说明「还缺哪一步」的地方，有结果时它是下载入口。运行中它在 390px 下同时装得下 `转换`、`取消` 与进度条（窄屏两个动作各占满一行，见 `apps/web/docs/design/layout.md`）。
-- 返回首页、标题、描述与 `metadata` 是站点级 `ToolPage` 外壳的（`src/components/tool-page/`），不在本文件职权内。
+  - 一行
+    `pdf-page-row`：拖拽把手（`拖动排序`）、页号（`第 N 页`）、页面缩略图（`pdf-page-miniature`）、文件名、`移除`。
+  - 页面尺寸行 `pdf-paper`：标题 `页面尺寸`、A4 / Letter
+    / 原始尺寸 三选一、`originalSizeHint`
+    说明句。落在列表与结果行之间，列表为空时也在：纸张是这一页的选择，不是列表的状态。
+  - 结果行 `pdf-result`：钉在视口底部，唯一的动作 `转换`、禁用理由、生成中的
+    `取消`、进度（文字加进度条，`data-slot="pdf-progress"`，在 live
+    region 里）、失败句与下载链接。
+- 结果行在任何时候都渲染：列表为空时它是唯一说明「还缺哪一步」的地方，有结果时它是下载入口。运行中它在 390px 下同时装得下
+  `转换`、`取消` 与进度条（窄屏两个动作各占满一行，见
+  `apps/web/docs/design/layout.md`）。
+- 返回首页、标题、描述与 `metadata` 是站点级 `ToolPage`
+  外壳的（`src/components/tool-page/`），不在本文件职权内。
 
 ## 量具
 
-- **指纹（`ui-fingerprint.mjs`）按页声明五个区域（#200）**：`pdf-add`、`pdf-paper`、`pdf-pages`、`pdf-page-row`、`pdf-result`，外加页面行自己的迷你页 `pdf-page-miniature`（比例正是预览承诺所依赖的那个区域），以及 `tool-page` 与站点外壳锚点。它先丢一个文件（页面列表与一行只在那之后存在），再按页面自己的 `转换` 跑一次（结果行的下载只在那之后存在），然后才取读数。**`pdf-progress` 不声明**：它只在生成中存在，抓取读到它时那次运行已经结束，声明一个抓取时不可能在的锚点会让每次抓取都红。
-- **命中区量具（`touch-targets.mjs`）按名字声明本页的控件**（#200）：`选择图片`、`转换`、`清空`、`移除`、`拖动排序`、`A4`、`Letter`、`原始尺寸`，以及外壳的 `切换到` / `返回首页`。**量具声明的是它测量的那个状态里的控件**：`convert` 把页面驱动到运行结束，所以在那里声明 `取消` 必然找不到它——它不在声明里不是遗漏，而是一条只在运行中存在的名字不该出现在一个跑完的状态里（Image Converter 的 `rules.md` 对它的取消控件是同一句理由）。下载链接的文字固定、但文件名由日期派生，所以按 `carriers` 声明（每个命中都必须带 `.touch-target`）。整页以 `body` 声明为 `outgoing` 扫描区域。
-- **钉住动作行是一条 Claim（`pinned-action-row`）**：窄屏、页面列表真的滚动时，结果行在顶部 / 正中 / 底部三个位置都在视口内，正中钉在视口底部，底部不压最后一页行。`--falsify` 在 390×900 上给 `[data-slot="pdf-result"]` 注入 `position: static` 把它变红。**列表必须真的能滚**：一份 fixture 只有一行，量具用 `fileCount: 8` 把同一份 fixture 一次交给页面，八行在 360×900 也够滚；同一份文件重复八次不影响这条 Claim，因为它读的是位置而不是文件名。
+- **指纹（`ui-fingerprint.mjs`）按页声明五个区域（#200）**：`pdf-add`、`pdf-paper`、`pdf-pages`、`pdf-page-row`、`pdf-result`，外加页面行自己的迷你页
+  `pdf-page-miniature`（比例正是预览承诺所依赖的那个区域），以及 `tool-page`
+  与站点外壳锚点。它先丢一个文件（页面列表与一行只在那之后存在），再按页面自己的
+  `转换` 跑一次（结果行的下载只在那之后存在），然后才取读数。**`pdf-progress`
+  不声明**：它只在生成中存在，抓取读到它时那次运行已经结束，声明一个抓取时不可能在的锚点会让每次抓取都红。
+- **命中区量具（`touch-targets.mjs`）按名字声明本页的控件**（#200）：`选择图片`、`转换`、`清空`、`移除`、`拖动排序`、`A4`、`Letter`、`原始尺寸`，以及外壳的
+  `切换到` / `返回首页`。**量具声明的是它测量的那个状态里的控件**：`convert`
+  把页面驱动到运行结束，所以在那里声明 `取消`
+  必然找不到它——它不在声明里不是遗漏，而是一条只在运行中存在的名字不该出现在一个跑完的状态里（Image
+  Converter 的 `rules.md`
+  对它的取消控件是同一句理由）。下载链接的文字固定、但文件名由日期派生，所以按
+  `carriers` 声明（每个命中都必须带 `.touch-target`）。整页以 `body` 声明为
+  `outgoing` 扫描区域。
+- **钉住动作行是一条 Claim（`pinned-action-row`）**：窄屏、页面列表真的滚动时，结果行在顶部 / 正中 / 底部三个位置都在视口内，正中钉在视口底部，底部不压最后一页行。`--falsify`
+  在 390×900 上给 `[data-slot="pdf-result"]` 注入 `position: static`
+  把它变红。**列表必须真的能滚**：一份 fixture 只有一行，量具用 `fileCount: 8`
+  把同一份 fixture 一次交给页面，八行在 360×900 也够滚；同一份文件重复八次不影响这条 Claim，因为它读的是位置而不是文件名。
 
 ## 输入、嗅探与准入
 
-- **格式由字节而不是文件名决定**，输入框从没有 `accept` 开始：声明的类型是重命名文件唯一能控制的东西，一个过滤器会把嗅探要防的那件事挡在门外。`core/sniff.ts` 只看前 `sniffByteLength`（96）字节。
-- 认三种：JPEG（`FF D8 FF`）、PNG（`89 50 4E 47 0D 0A 1A 0A`）、WebP（`RIFF` + `WEBP`）。AVIF、BMP、HEIC、GIF 被**认成图片但本工具不收**；其它字节不是图片。AVIF 与 HEIC 同属 ISO-BMFF，靠 `ftyp` 的 brand 区分。
+- **格式由字节而不是文件名决定**，输入框从没有 `accept`
+  开始：声明的类型是重命名文件唯一能控制的东西，一个过滤器会把嗅探要防的那件事挡在门外。`core/sniff.ts`
+  只看前 `sniffByteLength`（96）字节。
+- 认三种：JPEG（`FF D8 FF`）、PNG（`89 50 4E 47 0D 0A 1A 0A`）、WebP（`RIFF` +
+  `WEBP`）。AVIF、BMP、HEIC、GIF 被**认成图片但本工具不收**；其它字节不是图片。AVIF 与 HEIC 同属 ISO-BMFF，靠
+  `ftyp` 的 brand 区分。
 - **拒绝措辞写在纯层**（`core/refusal.ts`、`core/limits.ts`），单测盯住原文。**拒绝层一共三句**：
   - 「认得出、但不收的格式」**所有格式共用一句**，不逐格式列名：规格要的「一句话规则」说的就是这一层——换一种格式换的不是句子；拒绝格式的清单会过期，访客要的是「换成什么」。
   - 「根本不是图片」一句。
   - 「已经损坏」一句：给一张**已经被认可为图片**、但它自己的头部走不完、报不出尺寸的文件。它不是第三种格式措辞，也不扩大那句格式规则的适用范围。
-- **尺寸从各自头部读**（`core/image-size.ts`）：JPEG 走 `SOF`，PNG 读 `IHDR`，WebP 读首个 chunk（`VP8X` 画布、`VP8 ` 关键帧、`VP8L` 位流）。读不出尺寸的文件不进列表；行上的迷你页用这个尺寸，PDF 的几何对 JPEG 用同一尺寸、对 PNG/WebP 用解码后的尺寸（见下一节）。
-- 四道限制，每道一句、句子点名这道限制（`core/limits.ts`）：**一个列表 20 张**、**单张 20 MB**、**合计 100 MB**、**单张 4000 万像素**。**MB 按 `1024 * 1024` 字节计**，与 Image Converter 自己的上限是同一条约定而不是巧合：所以「20 MB」在代码里是 `20 * 1024 * 1024` 字节，`core/limits.ts` 的 `MEGABYTE` 是它的唯一出处，句子里印的仍是「20 MB」。张数与合计都是按列表算的，所以第二批会撞到同一道上限。像素那道约束的是一次解码而不是一个文件：29 字节的 PNG 头也能要求 5000 万像素，所以它的数字来自头部尺寸，在准入阶段就拒绝，不等到解码。
+- **尺寸从各自头部读**（`core/image-size.ts`）：JPEG 走 `SOF`，PNG 读
+  `IHDR`，WebP 读首个 chunk（`VP8X` 画布、`VP8 ` 关键帧、`VP8L`
+  位流）。读不出尺寸的文件不进列表；行上的迷你页用这个尺寸，PDF 的几何对 JPEG 用同一尺寸、对 PNG/WebP 用解码后的尺寸（见下一节）。
+- 四道限制，每道一句、句子点名这道限制（`core/limits.ts`）：**一个列表 20 张**、**单张 20
+  MB**、**合计 100 MB**、**单张 4000 万像素**。**MB 按 `1024 * 1024`
+  字节计**，与 Image Converter 自己的上限是同一条约定而不是巧合：所以「20
+  MB」在代码里是 `20 * 1024 * 1024` 字节，`core/limits.ts` 的 `MEGABYTE`
+  是它的唯一出处，句子里印的仍是「20
+  MB」。张数与合计都是按列表算的，所以第二批会撞到同一道上限。像素那道约束的是一次解码而不是一个文件：29 字节的 PNG 头也能要求 5000 万像素，所以它的数字来自头部尺寸，在准入阶段就拒绝，不等到解码。
 - **准入是一个纯函数**（`core/admission.ts`）：输入每个文件「字节说的格式 + 大小 + 头部给出的像素 + 列表已有的张数/字节」，按输入顺序返回每个文件的判决。hook 只负责读字节、按序追加；被拒的文件不消耗张数，也不占合计。
 - 一次添加是串行的：第二批看到第一批追加后的张数与合计，两批不会同时挤进同一道上限。
 - **PNG 与 WebP 不只是准入**：它们经浏览器解码后成为页，路径见下一节。准入只看头部尺寸，解码发生在 Worker 里，所以一张头小、解码大的图仍会被 Worker 用同一句像素句子拒绝。
 
 ## 页面尺寸行
 
-- 三个选项来自 `core/geometry.ts` 的 `PAPERS`（顺序就是这条行的顺序），名字来自 `core/hints.ts` 的 `paperLabels`，初始值 `DEFAULT_PAPER`（A4）。新上传不会重置选择。
-- 建在 vendored `ToggleGroup` 上：它的 single 模式渲染 `role="radiogroup"`，每项是 `role="radio"` 的真 `<button>`，`aria-checked` 与 `data-state` 跟着选择走，整组只有一个 Tab 停点。**方向键既移焦点也改选择**：组件层只做前者，这一行在 `onKeyDown` 里补上后者并首尾回绕——单选组对键盘与读屏的承诺就是这个。
-- 每一项**自己**带 `.touch-target`（点击归属于那个 `<button>`，挂在组上会变成「覆盖点击」），高 44px。
-- **选中态不是颜色**：边框从发丝线换成 ink（`data-[state=on]:border-primary`）、字重加到 `font-semibold`、再加一个表面色（vendored 变体自带的 `data-[state=on]:bg-accent`，本站的 accent 是 hover 表面而不是色相）。两套配色都成立；站点的颜色语义仍然只有错误。
-- **`原始尺寸` 的说明句**常驻在控件旁，不藏在 tooltip 里，原文在 `core/hints.ts` 的 `originalSizeHint`：原始尺寸是图片自己的像素尺寸（96 dpi，1 像素 = 0.75 磅），不是一种纸。措辞由单测 `core/__tests__/hints.test.ts` 盯住。
-- 换纸就是换文档：经由 `core/invalidation.ts` 的失效规则，清掉下载与运行状态、重新武装 `转换`，不弹横幅、不写错误句。生成中控件禁用，避免一份按旧纸写出的文件配着新纸的预览出现。
+- 三个选项来自 `core/geometry.ts` 的 `PAPERS`（顺序就是这条行的顺序），名字来自
+  `core/hints.ts` 的 `paperLabels`，初始值
+  `DEFAULT_PAPER`（A4）。新上传不会重置选择。
+- 建在 vendored `ToggleGroup` 上：它的 single 模式渲染
+  `role="radiogroup"`，每项是 `role="radio"` 的真 `<button>`，`aria-checked` 与
+  `data-state`
+  跟着选择走，整组只有一个 Tab 停点。**方向键既移焦点也改选择**：组件层只做前者，这一行在
+  `onKeyDown` 里补上后者并首尾回绕——单选组对键盘与读屏的承诺就是这个。
+- 每一项**自己**带 `.touch-target`（点击归属于那个
+  `<button>`，挂在组上会变成「覆盖点击」），高 44px。
+- **选中态不是颜色**：边框从发丝线换成 ink（`data-[state=on]:border-primary`）、字重加到
+  `font-semibold`、再加一个表面色（vendored 变体自带的
+  `data-[state=on]:bg-accent`，本站的 accent 是 hover 表面而不是色相）。两套配色都成立；站点的颜色语义仍然只有错误。
+- **`原始尺寸` 的说明句**常驻在控件旁，不藏在 tooltip 里，原文在 `core/hints.ts`
+  的 `originalSizeHint`：原始尺寸是图片自己的像素尺寸（96 dpi，1 像素 =
+  0.75 磅），不是一种纸。措辞由单测 `core/__tests__/hints.test.ts` 盯住。
+- 换纸就是换文档：经由 `core/invalidation.ts`
+  的失效规则，清掉下载与运行状态、重新武装
+  `转换`，不弹横幅、不写错误句。生成中控件禁用，避免一份按旧纸写出的文件配着新纸的预览出现。
 
 ## 页面顺序
 
 - **页面顺序等于列表顺序**，行数就是 PDF 的页数。文档跟着列表走：重排之后重新转换，下载文件里的页序就是屏幕上的顺序。
-- **两条路径，同一个能力**：拖某一行的把手；或者把焦点放到把手上，空格拿起、上下方向键移动、空格放下，Esc 取消。两个传感器都在：`PointerSensor` 与 `KeyboardSensor`（配 `sortableKeyboardCoordinates`，方向键一步跨过一行）。行本身不是激活器，**只有把手是**，所以点 `移除` 或选择文字都不会误起拖拽。
-- **把手是一个真 `<button>`，`.touch-target` 挂在它自己身上**。挂在外层行上不是放大靶子，而是吃掉点击：伪元素的点击算在生成它的元素头上，外层没有处理器，于是鼠标和手指失效、键盘照常；只过一遍键盘的 QA 发现不了。这个 bug 本仓库已经付过一次钱（`apps/web/docs/design/components.md`），门禁用坐标命中测试盯着它。
-- **每一行的把手用同一个无障碍名 `拖动排序`**，`移除` 同理：命中区量具按名字声明控件，写不下二十个不同的名字，一个随行变化的名字根本没法声明。把手还带 `touch-none`（`touch-action: none`）：从把手上开始的手势属于拖拽，不属于滚动，这正是把手存在的理由。
-- **移动会被读出来**：dnd-kit 的 live region（`role="status"`、`aria-live="assertive"`）读的是本工具自己的句子，原文在 `core/hints.ts`、有单测。拿起、每次移动后的位置、放下、Esc 取消各一句；**没有移动的自重叠不播报**，否则「拿起」那句会被「已移到第 1 位」立刻冲掉。
-- 重排和增删、换纸一样让已生成的文件失效：经由 `core/invalidation.ts` 的同一条规则，清掉下载、重新武装 `转换`，不弹横幅、不写错误句。完整清单与两种例外在「命名与失效」一节。
-- 行的绘制没有被替换：把手是**加**上去的，页号、迷你页、文件名、`移除` 都还在。拖拽中的行临时加一层表面色（`bg-card`），否则它滑过别的行时两层文字会互相穿透；位移过渡是 `transition-transform` + `motion-reduce:transition-none`，reduced-motion 下静止。
+- **两条路径，同一个能力**：拖某一行的把手；或者把焦点放到把手上，空格拿起、上下方向键移动、空格放下，Esc 取消。两个传感器都在：`PointerSensor`
+  与 `KeyboardSensor`（配
+  `sortableKeyboardCoordinates`，方向键一步跨过一行）。行本身不是激活器，**只有把手是**，所以点
+  `移除` 或选择文字都不会误起拖拽。
+- **把手是一个真 `<button>`，`.touch-target`
+  挂在它自己身上**。挂在外层行上不是放大靶子，而是吃掉点击：伪元素的点击算在生成它的元素头上，外层没有处理器，于是鼠标和手指失效、键盘照常；只过一遍键盘的 QA 发现不了。这个 bug 本仓库已经付过一次钱（`apps/web/docs/design/components.md`），门禁用坐标命中测试盯着它。
+- **每一行的把手用同一个无障碍名 `拖动排序`**，`移除`
+  同理：命中区量具按名字声明控件，写不下二十个不同的名字，一个随行变化的名字根本没法声明。把手还带
+  `touch-none`（`touch-action: none`）：从把手上开始的手势属于拖拽，不属于滚动，这正是把手存在的理由。
+- **移动会被读出来**：dnd-kit 的 live
+  region（`role="status"`、`aria-live="assertive"`）读的是本工具自己的句子，原文在
+  `core/hints.ts`、有单测。拿起、每次移动后的位置、放下、Esc 取消各一句；**没有移动的自重叠不播报**，否则「拿起」那句会被「已移到第 1 位」立刻冲掉。
+- 重排和增删、换纸一样让已生成的文件失效：经由 `core/invalidation.ts`
+  的同一条规则，清掉下载、重新武装
+  `转换`，不弹横幅、不写错误句。完整清单与两种例外在「命名与失效」一节。
+- 行的绘制没有被替换：把手是**加**上去的，页号、迷你页、文件名、`移除`
+  都还在。拖拽中的行临时加一层表面色（`bg-card`），否则它滑过别的行时两层文字会互相穿透；位移过渡是
+  `transition-transform` +
+  `motion-reduce:transition-none`，reduced-motion 下静止。
 
 ## 几何
 
-- **只有一个几何函数**：`core/geometry.ts` 的 `pageGeometry(image, paper, orientation)`，输入图片**存储的**像素尺寸、纸张和 EXIF 方向，输出以点为单位的页面框和图片在页面上的矩形。预览行与 PDF writer 都调它，没有第二份实现。
-- 数字：A4 = `595.28 x 841.89` pt，Letter = `612 x 792` pt，原始尺寸 = 像素 x `0.75`。三者都是导出常量，单测直接断言它们。
-- **方向跟着图片走**：横向的纸用于横向的图，纵向的纸用于纵向的图；正方形算纵向。没有方向控件，也不问访客。这里的「横竖」是访客**看到**的那一面，不是文件里存的那一面：EXIF 5–8 会把两边换过来，函数在排版前先做这个交换（`core/orientation.ts` 的 `displaySize`），否则一张被标记为竖看的照片会用自己的存储方向去跟自己的页面框对不齐。
-- **Fit 永远是 contain + centre**：取两个比例中较小的一个，两个轴都居中。没有裁切、没有边距参数、没有 fill-page。
-- 原始尺寸页面就是 `像素 x 0.75` 本身（仍然是交换后的「看到的」像素），因此 contain 恰好填满整页。
-- **列表每一行都从 `pageGeometry` 画**：缩略图高度固定 56px，宽度由页面比例决定，所以换纸时行会变宽变窄；图片矩形按页面的百分比定位。原始尺寸下行与图片同形、没有白边，这一点由 `core/__tests__/geometry.test.ts` 的「miniature」两条断言盯住。
-- 缩略图本身也已是正着的：`createImageBitmap` 的解码默认 `from-image`，浏览器会把 EXIF 方向直接应用在它给出的位图上，所以行里画的是一张已经摆正的图，而几何给它的页面框也是按交换后的比例算的，两者不会各说各话。
+- **只有一个几何函数**：`core/geometry.ts` 的
+  `pageGeometry(image, paper, orientation)`，输入图片**存储的**像素尺寸、纸张和 EXIF 方向，输出以点为单位的页面框和图片在页面上的矩形。预览行与 PDF
+  writer 都调它，没有第二份实现。
+- 数字：A4 = `595.28 x 841.89` pt，Letter = `612 x 792` pt，原始尺寸 = 像素 x
+  `0.75`。三者都是导出常量，单测直接断言它们。
+- **方向跟着图片走**：横向的纸用于横向的图，纵向的纸用于纵向的图；正方形算纵向。没有方向控件，也不问访客。这里的「横竖」是访客**看到**的那一面，不是文件里存的那一面：EXIF
+  5–8 会把两边换过来，函数在排版前先做这个交换（`core/orientation.ts` 的
+  `displaySize`），否则一张被标记为竖看的照片会用自己的存储方向去跟自己的页面框对不齐。
+- **Fit 永远是 contain +
+  centre**：取两个比例中较小的一个，两个轴都居中。没有裁切、没有边距参数、没有 fill-page。
+- 原始尺寸页面就是 `像素 x 0.75`
+  本身（仍然是交换后的「看到的」像素），因此 contain 恰好填满整页。
+- **列表每一行都从 `pageGeometry`
+  画**：缩略图高度固定 56px，宽度由页面比例决定，所以换纸时行会变宽变窄；图片矩形按页面的百分比定位。原始尺寸下行与图片同形、没有白边，这一点由
+  `core/__tests__/geometry.test.ts` 的「miniature」两条断言盯住。
+- 缩略图本身也已是正着的：`createImageBitmap` 的解码默认
+  `from-image`，浏览器会把 EXIF 方向直接应用在它给出的位图上，所以行里画的是一张已经摆正的图，而几何给它的页面框也是按交换后的比例算的，两者不会各说各话。
 
 ## JPEG 路径
 
-- `core/jpeg.ts` 只走段头：从 `SOFn` 读出存储的宽、高、通道数与帧类型；`SOF2` 是 progressive，`SOF0`/`SOF1` 是 baseline，其余帧类型一律不认。方向来自 `APP1/Exif` 的 `IFD0`（tag `0x0112`），由 `core/orientation.ts` 解析。
-- **八个方向值都是一段 content-stream 矩阵**，不是一次像素操作：解析出来的值放进 `JpegInfo.orientation`，`core/pdf.ts` 把它写进 `cm`。负的缩放比例在 `cm` 里合法，所以四个镜像值和四个旋转值一样便宜。值、含义与矩阵：
+- `core/jpeg.ts` 只走段头：从 `SOFn` 读出存储的宽、高、通道数与帧类型；`SOF2`
+  是 progressive，`SOF0`/`SOF1` 是 baseline，其余帧类型一律不认。方向来自
+  `APP1/Exif` 的 `IFD0`（tag `0x0112`），由 `core/orientation.ts` 解析。
+- **八个方向值都是一段 content-stream 矩阵**，不是一次像素操作：解析出来的值放进
+  `JpegInfo.orientation`，`core/pdf.ts` 把它写进 `cm`。负的缩放比例在 `cm`
+  里合法，所以四个镜像值和四个旋转值一样便宜。值、含义与矩阵：
 
   | 值  | 含义                   | `[a b c d e f]`   |
   | --- | ---------------------- | ----------------- |
@@ -97,59 +191,146 @@
   矩阵作用在图片的**单位正方形**上（原点在存储图片的左下角、y 向上，PDF 的约定）；写出层把它与几何函数给的矩形合成，本身不知道 1–8 的名字。表与八个矩阵各有单测（`core/__tests__/orientation.test.ts`），并逐个断言存储图的四个角落在显示图的哪个角。
 
 - **两条回退规则**：
-  1. **读不出方向就是 1（直立）**。没有 `APP1`、`APP1` 不是 Exif、目录里没有 `0x0112`、值不在 1–8：都按直立处理，与一个完全忽略这个 tag 的阅读器一致。方向读不出来不是拒绝理由，文件照常入列表。
-  2. **旁路走不了就交给浏览器解码**。progressive（`SOF2`）与 4 通道（CMYK/YCCK）不能作为 `DCTDecode` 流正确写出，所以它们离开旁路，由 Worker 解码成原始 RGB 样本；两者都**从不交给 JPEG 编码器**，因为那是在已有的一次有损之上再加一次。
-- **路由是一个纯函数**（`core/jpeg.ts` 的 `routeJpeg`）：baseline 1/3 通道 → `passthrough`；progressive 或 4 通道 → `decode`；其余帧（lossless、算术编码）→ `unsupported`，因为 PDF 过滤器与浏览器解码器都不认它，写进去只会得到空白页。`canPassThrough` 的含义没有变，路由在它之上。
-- **尺寸交换发生在几何层**：`displaySize` 只对 5–8 交换两边，`pageGeometry` 用它排版；图像流自己的 `/Width`、`/Height` 仍是**存储**尺寸，因为它写的是存储的样本。像素数不变，所以像素上限对两种读法都成立。
-- **解码路径不叠加第二次旋转**：浏览器解码时默认就会按 EXIF 摆正（`from-image`），返回的位图已经是正着的、尺寸也已经是「看到的」那一组，所以解码后的页面直接用它给的尺寸调 `pageGeometry`，不做第二次变换。旁路路径不能这么做——它的字节必须原样进 PDF——方向表因此只为旁路存在。解码后的 4 通道 JPEG 已经由浏览器变成 RGB，所以它的页面写 `DeviceRGB`，**没有 CMYK 的 `/Decode` 数组**。
+  1. **读不出方向就是 1（直立）**。没有 `APP1`、`APP1` 不是 Exif、目录里没有
+     `0x0112`、值不在 1–8：都按直立处理，与一个完全忽略这个 tag 的阅读器一致。方向读不出来不是拒绝理由，文件照常入列表。
+  2. **旁路走不了就交给浏览器解码**。progressive（`SOF2`）与 4 通道（CMYK/YCCK）不能作为
+     `DCTDecode`
+     流正确写出，所以它们离开旁路，由 Worker 解码成原始 RGB 样本；两者都**从不交给 JPEG 编码器**，因为那是在已有的一次有损之上再加一次。
+- **路由是一个纯函数**（`core/jpeg.ts` 的 `routeJpeg`）：baseline 1/3 通道 →
+  `passthrough`；progressive 或 4 通道 → `decode`；其余帧（lossless、算术编码）→
+  `unsupported`，因为 PDF 过滤器与浏览器解码器都不认它，写进去只会得到空白页。`canPassThrough`
+  的含义没有变，路由在它之上。
+- **尺寸交换发生在几何层**：`displaySize` 只对 5–8 交换两边，`pageGeometry`
+  用它排版；图像流自己的 `/Width`、`/Height`
+  仍是**存储**尺寸，因为它写的是存储的样本。像素数不变，所以像素上限对两种读法都成立。
+- **解码路径不叠加第二次旋转**：浏览器解码时默认就会按 EXIF 摆正（`from-image`），返回的位图已经是正着的、尺寸也已经是「看到的」那一组，所以解码后的页面直接用它给的尺寸调
+  `pageGeometry`，不做第二次变换。旁路路径不能这么做——它的字节必须原样进 PDF——方向表因此只为旁路存在。解码后的 4 通道 JPEG 已经由浏览器变成 RGB，所以它的页面写
+  `DeviceRGB`，**没有 CMYK 的 `/Decode` 数组**。
 - Worker 收到每一页时先重新嗅探格式与头部，不信任页面送来的任何说法。**旁路谓词一字未动**：baseline 的 1/3 通道 JPEG 仍以原字节进 PDF，从不交给编码器，也不重编码；方向只加了一个矩阵。
 
 ## PNG 与 WebP 路径
 
-- **浏览器解码，写出层拿像素**：PNG 与 WebP 没有能装下自己压缩字节的 PDF 过滤器，所以 Worker 用 `createImageBitmap(Blob)` 解码，画进 `OffscreenCanvas`，`getImageData` 拿回 RGBA。解码、canvas、`Blob` 都只在 `worker/` 里；`core/` 仍然只认字节和数字。
-- **透明像素压到白纸**：每通道 `c * a + 255 * (1 - a)`（`a` 是 alpha 的比例），在 `core/packing.ts` 的 `packRgb` 里做，因此有单测盯住「全透明 → 255,255,255」、半透明像素的取整和不透明像素保持原色。丢掉 alpha 会让透明区变成黑矩形，这正是这个模块存在的理由。
-- **压白不是界面颜色**：那是访客自己文件里的像素被压平，不是页面表面，所以站点「禁纯黑纯白」的规则不适用于它；参考 Tool 记录同一例外（`apps/web/src/tools/image-converter/rules.md` 第 21 条，站点规则在 `apps/web/docs/design/colour.md`）。
-- **`/FlateDecode` 是 zlib，不是 raw deflate**：压平后的 RGB 样本由 `core/packing.ts` 的 `flateRgb` 用 `fflate` 的 `zlibSync` 压。写出层写 `/ColorSpace /DeviceRGB`、`/BitsPerComponent 8`、`/Filter /FlateDecode`，**没有 `/DecodeParms`**：PNG predictor 的直通合法且省字节，但阅读器的支持没能验证，ADR-0020 记了这笔取舍。
-- **几何仍来自同一个函数**：`pageGeometry(解码后的尺寸, paper)`，所以与 JPEG 同尺寸、同方向得到同一组页面框与图片矩形。页面框跟解码后的像素走，不跟文件头：一页不该与自己的样本对着 letterbox。PNG 与 WebP 没有本工具读取的方向，按直立处理；从解码路径进来的 JPEG 也不把头部方向再传一次——浏览器的解码已经按 `from-image` 把它转正，位图尺寸就是「看到的」尺寸，再传一次会转两遍。旁路路径不能这么做，它的字节必须原样进 PDF，所以方向表只为旁路存在。
-- **像素上限在这里再查一次**：解码后的宽高乘积超过 `MAX_IMAGE_PIXELS`（4000 万）时，Worker 抛 `too-many-pixels`，句子复用 `core/limits.ts` 的那一句。准入已经用头部拒绝过一次，这一道是给「头部说谎」留的。
+- **浏览器解码，写出层拿像素**：PNG 与 WebP 没有能装下自己压缩字节的 PDF 过滤器，所以 Worker 用
+  `createImageBitmap(Blob)` 解码，画进 `OffscreenCanvas`，`getImageData`
+  拿回 RGBA。解码、canvas、`Blob` 都只在 `worker/` 里；`core/`
+  仍然只认字节和数字。
+- **透明像素压到白纸**：每通道 `c * a + 255 * (1 - a)`（`a`
+  是 alpha 的比例），在 `core/packing.ts` 的 `packRgb`
+  里做，因此有单测盯住「全透明 →
+  255,255,255」、半透明像素的取整和不透明像素保持原色。丢掉 alpha 会让透明区变成黑矩形，这正是这个模块存在的理由。
+- **压白不是界面颜色**：那是访客自己文件里的像素被压平，不是页面表面，所以站点「禁纯黑纯白」的规则不适用于它；参考 Tool 记录同一例外（`apps/web/src/tools/image-converter/rules.md`
+  第 21 条，站点规则在 `apps/web/docs/design/colour.md`）。
+- **`/FlateDecode` 是 zlib，不是 raw deflate**：压平后的 RGB 样本由
+  `core/packing.ts` 的 `flateRgb` 用 `fflate` 的 `zlibSync` 压。写出层写
+  `/ColorSpace /DeviceRGB`、`/BitsPerComponent 8`、`/Filter /FlateDecode`，**没有
+  `/DecodeParms`**：PNG
+  predictor 的直通合法且省字节，但阅读器的支持没能验证，ADR-0020 记了这笔取舍。
+- **几何仍来自同一个函数**：`pageGeometry(解码后的尺寸, paper)`，所以与 JPEG 同尺寸、同方向得到同一组页面框与图片矩形。页面框跟解码后的像素走，不跟文件头：一页不该与自己的样本对着 letterbox。PNG 与 WebP 没有本工具读取的方向，按直立处理；从解码路径进来的 JPEG 也不把头部方向再传一次——浏览器的解码已经按
+  `from-image`
+  把它转正，位图尺寸就是「看到的」尺寸，再传一次会转两遍。旁路路径不能这么做，它的字节必须原样进 PDF，所以方向表只为旁路存在。
+- **像素上限在这里再查一次**：解码后的宽高乘积超过
+  `MAX_IMAGE_PIXELS`（4000 万）时，Worker 抛 `too-many-pixels`，句子复用
+  `core/limits.ts`
+  的那一句。准入已经用头部拒绝过一次，这一道是给「头部说谎」留的。
 
 ## PDF 写出层
 
-- **自己写，不用运行时 PDF 库**：PDF 1.7、经典 xref 表（没有对象流）、头部之后一行二进制注释、每个流精确的 `/Length`、trailer、`startxref`、`%%EOF`。理由与被否掉的三个库（`pdf-lib`、它的维护分支与 `pdfkit`）各自的代价见 `docs/adr/0020-the-pdf-writer-is-ours.md`。
-- 每页恰好一个 page 对象、一个 content stream、一个 image XObject。`/MediaBox` 来自几何函数；content stream 用一个矩阵把图片放到几何给的矩形上。**这个矩阵也承载 EXIF 方向**：值 1 是 `[w 0 0 h x y]`，其余七个值在同一个位置换成 §JPEG 路径 表里的矩阵与矩形的合成。
-- 流的种类由 `PdfImage.kind` 决定，调用方只说「这是 JPEG」或「这是原始 RGB」：JPEG 写 `/Filter /DCTDecode`，颜色空间由通道数决定（1 → `DeviceGray`，3 → `DeviceRGB`，4 → `DeviceCMYK` 并加反相的 `/Decode [1 0 1 0 1 0 1 0]`；本票之后 4 通道 JPEG 走解码路径，所以写出层的这条是防御而不是主路径）；原始 RGB 写 `DeviceRGB` + 8 位 + `/Filter /FlateDecode`，没有 `/DecodeParms`（#195）。只有 JPEG 类型的 `PdfImage` 带 `orientation`：解码出来的样本已经摆正，摆放对它是恒等矩阵。
-- **写出层是一个可替换的层**：`buildPdf(pages)` 之上（页面模型、几何、组件、Worker 协议、测试）不知道 PDF 是怎么拼的。两种图像类型与方向矩阵都在这一层内部；#198 只扩展了矩阵，没有改 xref 与对象布局。
+- **自己写，不用运行时 PDF 库**：PDF
+  1.7、经典 xref 表（没有对象流）、头部之后一行二进制注释、每个流精确的
+  `/Length`、trailer、`startxref`、`%%EOF`。理由与被否掉的三个库（`pdf-lib`、它的维护分支与
+  `pdfkit`）各自的代价见 `docs/adr/0020-the-pdf-writer-is-ours.md`。
+- 每页恰好一个 page 对象、一个 content stream、一个 image XObject。`/MediaBox`
+  来自几何函数；content
+  stream 用一个矩阵把图片放到几何给的矩形上。**这个矩阵也承载 EXIF 方向**：值 1 是
+  `[w 0 0 h x y]`，其余七个值在同一个位置换成 §JPEG 路径 表里的矩阵与矩形的合成。
+- 流的种类由 `PdfImage.kind`
+  决定，调用方只说「这是 JPEG」或「这是原始 RGB」：JPEG 写
+  `/Filter /DCTDecode`，颜色空间由通道数决定（1 → `DeviceGray`，3 →
+  `DeviceRGB`，4 → `DeviceCMYK` 并加反相的
+  `/Decode [1 0 1 0 1 0 1 0]`；本票之后 4 通道 JPEG 走解码路径，所以写出层的这条是防御而不是主路径）；原始 RGB 写
+  `DeviceRGB` + 8 位 + `/Filter /FlateDecode`，没有
+  `/DecodeParms`（#195）。只有 JPEG 类型的 `PdfImage` 带
+  `orientation`：解码出来的样本已经摆正，摆放对它是恒等矩阵。
+- **写出层是一个可替换的层**：`buildPdf(pages)`
+  之上（页面模型、几何、组件、Worker 协议、测试）不知道 PDF 是怎么拼的。两种图像类型与方向矩阵都在这一层内部；#198 只扩展了矩阵，没有改 xref 与对象布局。
 
 ## 生成、进度与取消
 
-- **整份文档在一个专用 Worker 里顺序生成**，页面只把每页的源字节和纸张交给它，不持有半份文档。顺序不是省事而是唯一可行的顺序：一份 PDF 是一条输出字节流，页必须按页序交给唯一的写出层；并行池只会多出几个线程，仍然要排队把手里的页交给同一个写出层，还要同时占着几张解码后的图像的内存。规格已经否掉池子，这里只保留一个 Worker。生成期间页面不阻塞：解码与压缩在 Worker 的线程里，页面只负责收消息和重画。注释里写这段理由的地方是 `worker/worker.ts` 与 `worker/builder.ts`。
-- **协议只有两种消息**（`worker/worker.ts` 定义，`worker/builder.ts` 消费）：请求是 `{id, paper, pages}`，页面字节转移所有权；Worker 每写完一页发 `{id, type:"progress", done, total}`，最后发 `{id, type:"result", ok:true, bytes}` 或 `{id, type:"result", ok:false, code}`。`total` 每条都带，页面不必记住它。`builder` 一次生成一个 Worker，任何路径（成功、失败、取消）都终止它。
-- **进度文字在纯层**：`core/hints.ts` 的 `progressText(done, total)` 产生「已完成 x / y 页」，`core/__tests__/hints.test.ts` 盯住原文。文字和 vendored `Progress` 条一起放在结果行的 `aria-live="polite"` 区域里，所以读屏会随每一条消息听到新计数，而不是只听到一次。进度条的两个颜色、8px 高与 8px 圆角是站点规则（`apps/web/docs/design/components.md` 的「进度条」：轨道 `bg-secondary`、已完成段 `bg-primary`），调用点按它覆盖注册表默认的 `bg-primary/20` 与 `rounded-full`。
-- 进度从按下 `转换` 的那一下就存在（`已完成 0 / y 页`），因为计划页数在生成前就是已知的；生成结束后保留最后一次计数，和下载链接并排，失效或取消时清空。
-- **`取消` 只在生成中出现**，名字固定为「取消」（量具按名字声明控件，一个只在某个状态里存在的控件尤其不能有两个名字）。它**终止** Worker 而不是请求它停：正在跑的解码就地结束，转交的字节随线程一起消失，之后不会再有结果消息；下一次生成开一个新 Worker，这就是「替换」。`取消` 自己带 `.touch-target`（它是一个真 `<button>`），窄屏上占满一行。
-- **取消不是失败**：不借用失败码、不写错误句、不弹横幅、不写 console。页面回到和「还没转换」一样的状态：没有下载、没有进度、进度条消失、`转换` 重新可用，页面列表原样留着。
-- **取消与失效是同一个状态，所以是同一个函数**：`usePdfBuild` 的 `stop` 既服务「列表或纸张变了」也服务「访客按了取消」。`generation` 计数让被取消那次运行的迟到结果不能覆盖替换它的那次运行；取消从不产生结果，也就从不产生对象 URL。
-- **失败仍然是闭集**：Worker 把 `core/failures.ts` 里的码发回来（无法识别的抛错由 `failureCode` 收敛成 `unknown`），hook 用 `describeFailure` 换成一句给访客的话；原始错误只进 console。取消走 `BuildCancelled`，它不属于这个闭集，也不该有句子。
+- **整份文档在一个专用 Worker 里顺序生成**，页面只把每页的源字节和纸张交给它，不持有半份文档。顺序不是省事而是唯一可行的顺序：一份 PDF 是一条输出字节流，页必须按页序交给唯一的写出层；并行池只会多出几个线程，仍然要排队把手里的页交给同一个写出层，还要同时占着几张解码后的图像的内存。规格已经否掉池子，这里只保留一个 Worker。生成期间页面不阻塞：解码与压缩在 Worker 的线程里，页面只负责收消息和重画。注释里写这段理由的地方是
+  `worker/worker.ts` 与 `worker/builder.ts`。
+- **协议只有两种消息**（`worker/worker.ts` 定义，`worker/builder.ts`
+  消费）：请求是 `{id, paper, pages}`，页面字节转移所有权；Worker 每写完一页发
+  `{id, type:"progress", done, total}`，最后发
+  `{id, type:"result", ok:true, bytes}` 或
+  `{id, type:"result", ok:false, code}`。`total`
+  每条都带，页面不必记住它。`builder`
+  一次生成一个 Worker，任何路径（成功、失败、取消）都终止它。
+- **进度文字在纯层**：`core/hints.ts` 的 `progressText(done, total)`
+  产生「已完成 x / y 页」，`core/__tests__/hints.test.ts`
+  盯住原文。文字和 vendored `Progress` 条一起放在结果行的 `aria-live="polite"`
+  区域里，所以读屏会随每一条消息听到新计数，而不是只听到一次。进度条的两个颜色、8px 高与 8px 圆角是站点规则（`apps/web/docs/design/components.md`
+  的「进度条」：轨道 `bg-secondary`、已完成段
+  `bg-primary`），调用点按它覆盖注册表默认的 `bg-primary/20` 与 `rounded-full`。
+- 进度从按下 `转换`
+  的那一下就存在（`已完成 0 / y 页`），因为计划页数在生成前就是已知的；生成结束后保留最后一次计数，和下载链接并排，失效或取消时清空。
+- **`取消`
+  只在生成中出现**，名字固定为「取消」（量具按名字声明控件，一个只在某个状态里存在的控件尤其不能有两个名字）。它**终止**
+  Worker 而不是请求它停：正在跑的解码就地结束，转交的字节随线程一起消失，之后不会再有结果消息；下一次生成开一个新 Worker，这就是「替换」。`取消`
+  自己带 `.touch-target`（它是一个真 `<button>`），窄屏上占满一行。
+- **取消不是失败**：不借用失败码、不写错误句、不弹横幅、不写 console。页面回到和「还没转换」一样的状态：没有下载、没有进度、进度条消失、`转换`
+  重新可用，页面列表原样留着。
+- **取消与失效是同一个状态，所以是同一个函数**：`usePdfBuild` 的 `stop`
+  既服务「列表或纸张变了」也服务「访客按了取消」。`generation`
+  计数让被取消那次运行的迟到结果不能覆盖替换它的那次运行；取消从不产生结果，也就从不产生对象 URL。
+- **失败仍然是闭集**：Worker 把 `core/failures.ts`
+  里的码发回来（无法识别的抛错由 `failureCode` 收敛成 `unknown`），hook 用
+  `describeFailure` 换成一句给访客的话；原始错误只进 console。取消走
+  `BuildCancelled`，它不属于这个闭集，也不该有句子。
 
 ## 命名与失效
 
 - 文件名由规则决定：`图片-YYYY-MM-DD.pdf`，日期取访客本地的日历日（`core/naming.ts`），界面没有文件名字段。
-- **一条失效规则，住在一个地方**：`core/invalidation.ts` 的 `invalidates(change)`。它说的是：纸张变了，或者页面列表变了，屏幕上那份 PDF 就不再对应屏幕上这一页，已生成的文件作废、`转换` 重新武装。五种变化——**换纸、添加、移除、清空、重排**——全部经由 `ImageToPdf.tsx` 里同一个 `applyChange` 门去问它；**第六种变化也得走这道门**，而不是各自记得调一次 `reset()`。
-- **规则是完整的，忘记它会编译失败**：`invalidates` 的 `switch` 没有 `default`、返回类型是 `boolean`，所以给 `DocumentChange` 加一种 `kind` 而不在这一处决定它是否失效，`tsc` 会报「函数缺少结尾 return」。这条机制和单测矩阵（`core/__tests__/invalidation.test.ts`）一起，是这个 ticket 要的「不能忘」，不是某个调用方碰巧调对了。
-- **两种「看着变了、其实没变」不失效**：一批文件**全部被拒**时列表没变——被拒的文件不占行、不占张数，屏幕上的文件仍与屏幕上的列表一致；重排把一行放回它自己原来的位置时页序没变。两者由 `invalidates` 的 `accepted === 0` 与 `moved === false` 表达，不靠调用方各自判断。
-- **失效不是错误态**：不弹横幅、不写错误句、不留下进度行，只是回到「还没转换」。清空之后没有东西可转，`转换` 禁用并显示它一贯的那句理由；其余四种变化之后 `转换` 可用、已重新武装，列表还有页的行不显示空列表理由。这条矩阵由门禁里的同一条测试逐步断言（#199）。
-- **结果的字节与文件名住在运行状态里，对象 URL 住在结果元素里**：`usePdfBuild` 成功时只在 state 里放下 PDF 的字节和 `core/naming.ts` 派生的名字；下载链接是结果行里自己的一个小元素（`ImageToPdf.tsx` 的 `DownloadLink`），它用共用的 `useObjectUrl(bytes, "application/pdf")` 取回 `blob:` URL。于是 URL 的创建、撤销与卸载清理是一件事：失效或取消清掉结果状态，元素随之卸载，URL 由构造撤销。这与 Image Converter 的下载是同一个生命周期，也是 #191 说要复用的那一块；`reset()` 清掉的就是这份结果状态，所以取消或失效之后不会留下一个指向旧字节的链接。
+- **一条失效规则，住在一个地方**：`core/invalidation.ts` 的
+  `invalidates(change)`。它说的是：纸张变了，或者页面列表变了，屏幕上那份 PDF 就不再对应屏幕上这一页，已生成的文件作废、`转换`
+  重新武装。五种变化——**换纸、添加、移除、清空、重排**——全部经由
+  `ImageToPdf.tsx` 里同一个 `applyChange`
+  门去问它；**第六种变化也得走这道门**，而不是各自记得调一次 `reset()`。
+- **规则是完整的，忘记它会编译失败**：`invalidates` 的 `switch` 没有
+  `default`、返回类型是 `boolean`，所以给 `DocumentChange` 加一种 `kind`
+  而不在这一处决定它是否失效，`tsc`
+  会报「函数缺少结尾 return」。这条机制和单测矩阵（`core/__tests__/invalidation.test.ts`）一起，是这个 ticket 要的「不能忘」，不是某个调用方碰巧调对了。
+- **两种「看着变了、其实没变」不失效**：一批文件**全部被拒**时列表没变——被拒的文件不占行、不占张数，屏幕上的文件仍与屏幕上的列表一致；重排把一行放回它自己原来的位置时页序没变。两者由
+  `invalidates` 的 `accepted === 0` 与 `moved === false`
+  表达，不靠调用方各自判断。
+- **失效不是错误态**：不弹横幅、不写错误句、不留下进度行，只是回到「还没转换」。清空之后没有东西可转，`转换`
+  禁用并显示它一贯的那句理由；其余四种变化之后 `转换`
+  可用、已重新武装，列表还有页的行不显示空列表理由。这条矩阵由门禁里的同一条测试逐步断言（#199）。
+- **结果的字节与文件名住在运行状态里，对象 URL 住在结果元素里**：`usePdfBuild`
+  成功时只在 state 里放下 PDF 的字节和 `core/naming.ts`
+  派生的名字；下载链接是结果行里自己的一个小元素（`ImageToPdf.tsx` 的
+  `DownloadLink`），它用共用的 `useObjectUrl(bytes, "application/pdf")` 取回
+  `blob:`
+  URL。于是 URL 的创建、撤销与卸载清理是一件事：失效或取消清掉结果状态，元素随之卸载，URL 由构造撤销。这与 Image
+  Converter 的下载是同一个生命周期，也是 #191 说要复用的那一块；`reset()`
+  清掉的就是这份结果状态，所以取消或失效之后不会留下一个指向旧字节的链接。
 
 ## 报错
 
 - 浏览器或解码器自己的报错只进 console；访客读到的句子在纯函数层（`core/hints.ts`、`core/failures.ts`、`core/refusal.ts`、`core/limits.ts`），有单测能盯住措辞。
-- 失败码是闭集：`unreadable / unsupported / too-many-pixels / interrupted / unknown`，每码一句；认不出的错误回落到 `unknown`，原始错误只进 console。`too-many-pixels` 复用像素上限那一句（一个条件一句）；`unsupported` 的句子不点名格式。Worker、`builder.ts` 与 hook 三层都不会把原始错误文本带进界面。`core/__tests__/failures.test.ts` 盯住每个码的原文、五句互不相同，以及认不出的值回落到通用句。
-- **取消不是失败**，不进入这个闭集也不带句子：它由 `worker/builder.ts` 的 `BuildCancelled` 表示，hook 认得它并回到 `idle`。
+- 失败码是闭集：`unreadable / unsupported / too-many-pixels / interrupted / unknown`，每码一句；认不出的错误回落到
+  `unknown`，原始错误只进 console。`too-many-pixels`
+  复用像素上限那一句（一个条件一句）；`unsupported`
+  的句子不点名格式。Worker、`builder.ts`
+  与 hook 三层都不会把原始错误文本带进界面。`core/__tests__/failures.test.ts`
+  盯住每个码的原文、五句互不相同，以及认不出的值回落到通用句。
+- **取消不是失败**，不进入这个闭集也不带句子：它由 `worker/builder.ts` 的
+  `BuildCancelled` 表示，hook 认得它并回到 `idle`。
 
 ## 推迟（不在本工具范围内）
 
 - **手动旋转**：没有旋转控件。EXIF 方向不是它：把照片摆正属于正确性，这一版做了；让访客再转一次属于编辑，没有做。
-- **填满页面（裁切到纸张）、边距与页面方向控件**：fit 永远是 contain + centre，方向跟着图片走。
+- **填满页面（裁切到纸张）、边距与页面方向控件**：fit 永远是 contain +
+  centre，方向跟着图片走。
 - **输出体积或压缩控制**：没有质量、压缩或目标体积选项。
 - **HEIC、GIF（包括第一帧）与长图分页**：一张高图不会拆成多页。
 - **一页多图（拼版）**：一页恰好一张图。
@@ -158,20 +339,33 @@
 - **单页全屏放大**。
 - **站点级改动**：CSP、Tool 契约与 Tool Registry 的形状都不动。
 - **把输入管道抽成 Package**：第二个消费者出现之前不做。
-- **与其它 Tool 共用门禁助手或按钮类名**：`e2e/image-to-pdf-page.ts` 与 `e2e/tool-page.ts` 的助手按 **Tool 归属**，一个 Tool 的 spec 去 import 另一个 Tool 的页面助手比这点重复更糟的耦合，所以两份留着；输入区与 `取消` 用的两个按钮类名串同 Image Converter，改那个 Tool 不在本规格的范围内。
-- **把 `ImageSize` / `PaperSize` / `Size` 合并成一个别名**：它们看起来同形，却是三个领域——存储的像素、页面的点、方向交换用的宽高对；合并会让调用点失去的正是这层区别。
-- **把 `docs/agents/design-notes.md` 当成规则来源**：它是 #201 要求提交的带日期设计树记录，产品决定的来由在那里，但约束以本文件与站点文档为准。
+- **与其它 Tool 共用门禁助手或按钮类名**：`e2e/image-to-pdf-page.ts` 与
+  `e2e/tool-page.ts` 的助手按
+  **Tool 归属**，一个 Tool 的 spec 去 import 另一个 Tool 的页面助手比这点重复更糟的耦合，所以两份留着；输入区与
+  `取消` 用的两个按钮类名串同 Image Converter，改那个 Tool 不在本规格的范围内。
+- **把 `ImageSize` / `PaperSize` / `Size`
+  合并成一个别名**：它们看起来同形，却是三个领域——存储的像素、页面的点、方向交换用的宽高对；合并会让调用点失去的正是这层区别。
+- **把 `docs/agents/design-notes.md`
+  当成规则来源**：它是 #201 要求提交的带日期设计树记录，产品决定的来由在那里，但约束以本文件与站点文档为准。
 
 ## 封面
 
-- 封面图由所有者交来（2026-11-14），画的是站点标记那个角色。源图留在 `apps/web/assets/inbox/`（该目录不进 git），按 4:3 居中裁切成 `apps/web/public/tools/image-to-pdf/cover.jpg`（1440×1080，与 Image Converter 的封面同尺寸），接线在 `meta.ts` 的 `cover`。
-- 它属于站点文档记下的那类**已知例外**：保留原色、不做单色化，且**不随仓库的许可被再授权**。规则与理由在 `apps/web/docs/design/assets.md`，本文件不重复。
-- 卡片的形状由有没有 `meta.cover` 决定：有封面就按 4:3 预留图框，没有就纯文字排版；**任何情况下都不放占位图**。这是站点级规则（`assets.md` 与 `apps/web/docs/design/components.md`）。
+- 封面图由所有者交来（2026-11-14），画的是站点标记那个角色。源图留在
+  `apps/web/assets/inbox/`（该目录不进 git），按 4:3 居中裁切成
+  `apps/web/public/tools/image-to-pdf/cover.jpg`（1440×1080，与 Image
+  Converter 的封面同尺寸），接线在 `meta.ts` 的 `cover`。
+- 它属于站点文档记下的那类**已知例外**：保留原色、不做单色化，且**不随仓库的许可被再授权**。规则与理由在
+  `apps/web/docs/design/assets.md`，本文件不重复。
+- 卡片的形状由有没有 `meta.cover`
+  决定：有封面就按 4:3 预留图框，没有就纯文字排版；**任何情况下都不放占位图**。这是站点级规则（`assets.md`
+  与 `apps/web/docs/design/components.md`）。
 
 ## 已知风险
 
 - 移动端 canvas 面积上限（约 1670 万像素）低于 4000 万像素的限制：一张像素数在限制以内但超过手机 canvas 上限的 PNG/WebP，解码时会先得到空白页或浏览器自己的失败。这条仍是记录，不用上限去挡——上限会拒绝桌面能处理的图片，而移动端真正的边界由浏览器决定。
-- **浏览器对 `createImageBitmap` 的 EXIF 处理**：解码路径依赖浏览器把照片摆正，`from-image` 是标准默认值（Chromium 实测如此）。本工具不为解码路径再转一次，否则同一张照片会被转两遍；而旁路路径不依赖任何浏览器行为，矩阵由本工具的表算出。哪一天某个浏览器的解码不摆正，受影响的是它的解码路径，旁路路径与方向表不受影响。
+- **浏览器对 `createImageBitmap`
+  的 EXIF 处理**：解码路径依赖浏览器把照片摆正，`from-image`
+  是标准默认值（Chromium 实测如此）。本工具不为解码路径再转一次，否则同一张照片会被转两遍；而旁路路径不依赖任何浏览器行为，矩阵由本工具的表算出。哪一天某个浏览器的解码不摆正，受影响的是它的解码路径，旁路路径与方向表不受影响。
 - 八个值里，镜像的四个（2、4、5、7）没有真实扫描件可以在这台机器上重放；矩阵与角点有单测，真实阅读器里的样子留在 README 的手工清单里。
 - 单测证明文件结构，门禁用另一种实现读回文件；**没有机器能证明真实阅读器画得对**。「在桌面阅读器、手机、第二个浏览器里各打开一次」留在 README 的手工清单里。
 

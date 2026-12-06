@@ -3,10 +3,12 @@
 Components for conversation and chat UI. Compose these instead of hand-rolling
 bubbles, scroll containers, dividers, or attachment cards.
 
-Install: `npx shadcn@latest add message-scroller message bubble attachment marker`
+Install:
+`npx shadcn@latest add message-scroller message bubble attachment marker`
 
 The same component names and props ship for both `base` and `radix`; only
-composition differs (`render` vs `asChild`). See [base-vs-radix.md](./base-vs-radix.md).
+composition differs (`render` vs `asChild`). See
+[base-vs-radix.md](./base-vs-radix.md).
 
 ## Contents
 
@@ -104,17 +106,20 @@ rebuild the row from flex divs.
 The colored message surface is `Bubble` + `BubbleContent`, never a styled `div`
 with `bg-muted` / `bg-primary` and hand-managed corners.
 
-- `variant`: `default`, `secondary`, `muted`, `tinted`, `outline`, `ghost`, `destructive`.
+- `variant`: `default`, `secondary`, `muted`, `tinted`, `outline`, `ghost`,
+  `destructive`.
 - `align`: `start` or `end` (matches the `Message` side).
 
 `BubbleReactions` renders the reaction cluster. `side` (`top` | `bottom`) and
-`align` (`start` | `end`) position it against the bubble. Don't lay reactions out
-with absolutely-positioned `Badge`s.
+`align` (`start` | `end`) position it against the bubble. Don't lay reactions
+out with absolutely-positioned `Badge`s.
 
 **Incorrect:**
 
 ```tsx
-<div className="w-fit rounded-2xl bg-primary px-3 py-2 text-primary-foreground">{text}</div>
+<div className="w-fit rounded-2xl bg-primary px-3 py-2 text-primary-foreground">
+  {text}
+</div>
 ```
 
 **Correct:**
@@ -204,8 +209,8 @@ write a `useStickToBottom` hook, a `ResizeObserver`, or manual `scrollTop` math.
   hold in view (typically the user's message that started the turn).
 - **Jump to latest.** `MessageScrollerButton` appears when the user scrolls away
   and scrolls back on click. `direction="end"` (default) or `direction="start"`.
-  It is a self-managing control, so don't gate it behind your own scroll-position
-  state.
+  It is a self-managing control, so don't gate it behind your own
+  scroll-position state.
 - **Open a saved transcript without a flash.** `defaultScrollPosition` applies
   after mount. When it is `"end"` or `"last-anchor"`, the viewport has
   `data-pending-scroll` until that position is applied. The styled viewport

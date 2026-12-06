@@ -37,12 +37,12 @@ URL, and the browser talks only to this site.
    foreign `Origin`, sniffs the magic bytes rather than trusting a name or a
    declared type, re-checks the per-format ceiling, and stores the bytes under a
    randomly suffixed pathname with the extension the sniffed type implies. The
-   statuses are the route's refusal vocabulary: 403 a foreign origin, 400 no file
-   part, 415 not one of the four formats, 413 over a ceiling.
+   statuses are the route's refusal vocabulary: 403 a foreign origin, 400 no
+   file part, 415 not one of the four formats, 413 over a ceiling.
 
-3. **The read route is one same-origin GET.** It streams the stored object rather
-   than buffering it, serves image content types only, and carries a year of
-   `Cache-Control: public, max-age=31536000, immutable` because a pathname is
+3. **The read route is one same-origin GET.** It streams the stored object
+   rather than buffering it, serves image content types only, and carries a year
+   of `Cache-Control: public, max-age=31536000, immutable` because a pathname is
    randomly suffixed and never rewritten. It is user-uploaded content served
    from this origin, so it also carries `X-Content-Type-Options: nosniff` and
    `Content-Security-Policy: default-src 'none'`. A missing object and a stored
@@ -54,8 +54,8 @@ URL, and the browser talks only to this site.
    the store's host in `img-src` would make the exception a hole with no edge:
    the header would then say the site loads third-party images. The read route
    confines the exception to one file and one path prefix. The honest cost is a
-   function call on every render, and a route that has to reproduce the hardening
-   headers the store itself sets.
+   function call on every render, and a route that has to reproduce the
+   hardening headers the store itself sets.
 
 5. **The store is public, and that choice is irreversible.** Vercel Blob fixes a
    store's access when it is created. Private was rejected because the exports
@@ -74,16 +74,16 @@ URL, and the browser talks only to this site.
    re-encode is not smaller, and an animated GIF passes through untouched
    because a still canvas would flatten the one thing it was admitted to keep.
    This is what keeps the request inside the platform's 4.5 MB body limit and
-   the store inside its free tier, and it is why the admitted ceiling stays at
-   5 MB instead of dropping: what crosses the wire is the normalised bytes.
+   the store inside its free tier, and it is why the admitted ceiling stays at 5
+   MB instead of dropping: what crosses the wire is the normalised bytes.
 
 7. **One seam, for the store, and a fake behind a flag.** `apps/web/src/server/`
    is the App's first server-side code: every file imports `server-only`, it is
    the only thing that talks to the store, and it is the only reader of the
    store's environment. `BLOB_FAKE=1` substitutes a directory-backed fake that
-   implements reads as well as writes, so the unit tests and the browser gate run
-   with no bucket, credential or network; the real SDK is reached by one file on
-   the real branch.
+   implements reads as well as writes, so the unit tests and the browser gate
+   run with no bucket, credential or network; the real SDK is reached by one
+   file on the real branch.
 
 8. **The fake store is not the SDK.** The browser gate proves the path from the
    browser to the seam and back. It does not prove that the real SDK writes,
@@ -91,11 +91,11 @@ URL, and the browser talks only to this site.
    recorded in the design log, and nothing else. "The gate is green" must not be
    read as "uploading works".
 
-9. **Nothing is ever deleted.** The editor has undo, and a document lives only in
-   the visitor's browser, so a delete-on-removal would leave a document pointing
-   at bytes that are gone while the server could not know which objects are
-   still referenced. Orphans accumulate slowly, the free tier's arithmetic is in
-   the consequences below, and a sweep is an open branch.
+9. **Nothing is ever deleted.** The editor has undo, and a document lives only
+   in the visitor's browser, so a delete-on-removal would leave a document
+   pointing at bytes that are gone while the server could not know which objects
+   are still referenced. Orphans accumulate slowly, the free tier's arithmetic
+   is in the consequences below, and a sweep is an open branch.
 
 10. **This is a reopening, not an exception.** ADR-0005 says a Tool that
     genuinely needs a server call reopens the decision; it does not add an
@@ -114,11 +114,11 @@ URL, and the browser talks only to this site.
 
 ## Consequences
 
-- **The copy changes with the decision.** The footer tells the truth for the page
-  it is on: the rich-text editor's page names its exception, every other page
-  keeps the site's promise, and the exception is never claimed site-wide. The
-  two READMEs say it once for the site, because a reader who learns it from a
-  Tool page after believing the opening sentence has been lied to. The Tool's
+- **The copy changes with the decision.** The footer tells the truth for the
+  page it is on: the rich-text editor's page names its exception, every other
+  page keeps the site's promise, and the exception is never claimed site-wide.
+  The two READMEs say it once for the site, because a reader who learns it from
+  a Tool page after believing the opening sentence has been lied to. The Tool's
   `rules.md` owns the upload block's vocabulary and the sentences its refusal
   shows.
 - **The App now has a server layer, and its shape is the rule.** It returns
@@ -179,8 +179,8 @@ URL, and the browser talks only to this site.
   read route, add transformation billing for pictures that are already
   display-sized, and needs a URL the framework generates rather than one the
   document or the export can construct.
-- **Delete on removal or on replacement.** Undo restores the node after the bytes
-  are gone, and the server cannot know which objects the document still
+- **Delete on removal or on replacement.** Undo restores the node after the
+  bytes are gone, and the server cannot know which objects the document still
   references, because the document only ever exists in the visitor's browser.
 - **A second normaliser on the server** (the browser for big files, the
   platform's optimiser for the rest). Two answers to "what does the stored

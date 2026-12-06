@@ -1,21 +1,33 @@
 # Radix → Base UI props mapping: disclosure + toggle family
 
-Scope: accordion, collapsible, tabs, toggle, toggle-group, toolbar.
-Sources: radix-ui.com primitives docs + base-ui.com `.md` docs, cross-checked against installed `@base-ui/react@1.6.0` `.d.ts` files (the published docs page for accordion lagged; types are authoritative here).
+Scope: accordion, collapsible, tabs, toggle, toggle-group, toolbar. Sources:
+radix-ui.com primitives docs + base-ui.com `.md` docs, cross-checked against
+installed `@base-ui/react@1.6.0` `.d.ts` files (the published docs page for
+accordion lagged; types are authoritative here).
 
 Conventions that apply to every component below:
 
-- `asChild` (boolean, default `false`) → `render` (`ReactElement | (props: HTMLProps, state) => ReactElement`). Signature changed: instead of a lone child element, pass the element to `render`; Base UI merges props onto it. Button-rendering parts additionally accept `nativeButton` (default `true`), set it to `false` when `render` produces a non-`<button>` element.
-- Base UI `className` and `style` also accept a `(state) => value` function form.
-- Radix `data-[state=...]` value attributes become Base UI presence attributes (`data-open`, `data-closed`, `data-pressed`, `data-active`).
-- Base UI change callbacks all gained a second `eventDetails` argument (`{ reason, event, cancel(), ... }`).
-- Radix `dir` props are dropped everywhere; Base UI reads direction from the DOM `dir` attribute / `DirectionProvider`.
+- `asChild` (boolean, default `false`) → `render`
+  (`ReactElement | (props: HTMLProps, state) => ReactElement`). Signature
+  changed: instead of a lone child element, pass the element to `render`; Base
+  UI merges props onto it. Button-rendering parts additionally accept
+  `nativeButton` (default `true`), set it to `false` when `render` produces a
+  non-`<button>` element.
+- Base UI `className` and `style` also accept a `(state) => value` function
+  form.
+- Radix `data-[state=...]` value attributes become Base UI presence attributes
+  (`data-open`, `data-closed`, `data-pressed`, `data-active`).
+- Base UI change callbacks all gained a second `eventDetails` argument
+  (`{ reason, event, cancel(), ... }`).
+- Radix `dir` props are dropped everywhere; Base UI reads direction from the DOM
+  `dir` attribute / `DirectionProvider`.
 
 ---
 
 # accordion
 
-Part mapping: `Root → Root`, `Item → Item`, `Header → Header`, `Trigger → Trigger`, `Content → Panel`.
+Part mapping: `Root → Root`, `Item → Item`, `Header → Header`,
+`Trigger → Trigger`, `Content → Panel`.
 
 ## Accordion.Root → Accordion.Root
 
@@ -60,9 +72,13 @@ Part mapping: `Root → Root`, `Item → Item`, `Header → Header`, `Trigger �
 
 ## Base UI only props worth knowing
 
-- `Root.hiddenUntilFound` / `Panel.hiddenUntilFound` (default `false`): uses `hidden="until-found"` so browser find-in-page can expand panels; overrides `keepMounted`. No Radix equivalent.
+- `Root.hiddenUntilFound` / `Panel.hiddenUntilFound` (default `false`): uses
+  `hidden="until-found"` so browser find-in-page can expand panels; overrides
+  `keepMounted`. No Radix equivalent.
 - `Root.keepMounted`: root-level version of the per-panel prop.
-- `Item.onOpenChange`: `(open: boolean, eventDetails: Accordion.Item.ChangeEventDetails) => void`, per-item open callback. No Radix equivalent.
+- `Item.onOpenChange`:
+  `(open: boolean, eventDetails: Accordion.Item.ChangeEventDetails) => void`,
+  per-item open callback. No Radix equivalent.
 - `Trigger.nativeButton` (default `true`).
 - `className` / `style` state-function forms on every part.
 
@@ -115,7 +131,8 @@ Part mapping: `Root → Root`, `Trigger → Trigger`, `Content → Panel`.
 
 ## Base UI only props worth knowing
 
-- `Panel.hiddenUntilFound` (default `false`): find-in-page support via `hidden="until-found"`; overrides `keepMounted`.
+- `Panel.hiddenUntilFound` (default `false`): find-in-page support via
+  `hidden="until-found"`; overrides `keepMounted`.
 - `Trigger.nativeButton` (default `true`).
 - `className` / `style` state-function forms.
 
@@ -139,7 +156,8 @@ Part mapping: `Root → Root`, `Trigger → Trigger`, `Content → Panel`.
 
 # tabs
 
-Part mapping: `Root → Root`, `List → List`, `Trigger → Tab`, `Content → Panel`. Base UI adds an `Indicator` part with no Radix equivalent.
+Part mapping: `Root → Root`, `List → List`, `Trigger → Tab`, `Content → Panel`.
+Base UI adds an `Indicator` part with no Radix equivalent.
 
 ## Tabs.Root → Tabs.Root
 
@@ -178,7 +196,9 @@ Part mapping: `Root → Root`, `List → List`, `Trigger → Tab`, `Content → 
 
 ## Base UI only props worth knowing
 
-- `Tabs.Indicator`: new part, a `<span>` that tracks the active tab for sliding-highlight UIs; `renderBeforeHydration` (default `false`) for SSR-flash avoidance. Exposes the `--active-tab-*` CSS vars below.
+- `Tabs.Indicator`: new part, a `<span>` that tracks the active tab for
+  sliding-highlight UIs; `renderBeforeHydration` (default `false`) for SSR-flash
+  avoidance. Exposes the `--active-tab-*` CSS vars below.
 - `List.activateOnFocus` (see above).
 - `Tab.nativeButton`, state-function `className`/`style` on all parts.
 
@@ -195,13 +215,16 @@ Part mapping: `Root → Root`, `List → List`, `Trigger → Tab`, `Content → 
 
 ## CSS var mapping
 
-Radix Tabs exposes no CSS variables. Base UI only (on `Indicator`): `--active-tab-left`, `--active-tab-right`, `--active-tab-top`, `--active-tab-bottom`, `--active-tab-width`, `--active-tab-height`.
+Radix Tabs exposes no CSS variables. Base UI only (on `Indicator`):
+`--active-tab-left`, `--active-tab-right`, `--active-tab-top`,
+`--active-tab-bottom`, `--active-tab-width`, `--active-tab-height`.
 
 ---
 
 # toggle
 
-Part mapping: `Toggle.Root → Toggle` (single-part; Base UI export is directly callable, no `.Root`).
+Part mapping: `Toggle.Root → Toggle` (single-part; Base UI export is directly
+callable, no `.Root`).
 
 ## Toggle.Root → Toggle
 
@@ -215,7 +238,8 @@ Part mapping: `Toggle.Root → Toggle` (single-part; Base UI export is directly 
 
 ## Base UI only props worth knowing
 
-- `value?: string`: identifies the toggle inside a Base UI `ToggleGroup` (this replaces Radix `ToggleGroup.Item`'s `value`, see toggle-group below).
+- `value?: string`: identifies the toggle inside a Base UI `ToggleGroup` (this
+  replaces Radix `ToggleGroup.Item`'s `value`, see toggle-group below).
 - `nativeButton` (default `true`), state-function `className`/`style`.
 
 ## Data-attribute mapping
@@ -233,7 +257,9 @@ None on either side.
 
 # toggle-group
 
-Part mapping: `ToggleGroup.Root → ToggleGroup` (callable single export), `ToggleGroup.Item → Toggle` (Base UI reuses the Toggle primitive as group items).
+Part mapping: `ToggleGroup.Root → ToggleGroup` (callable single export),
+`ToggleGroup.Item → Toggle` (Base UI reuses the Toggle primitive as group
+items).
 
 ## ToggleGroup.Root → ToggleGroup
 
@@ -258,7 +284,9 @@ Part mapping: `ToggleGroup.Root → ToggleGroup` (callable single export), `Togg
 | `value` (required) | `string` / —        | `value`                                     | Same meaning; on Base UI's `Toggle` it is optional in the type but required in practice for group membership. |
 | `disabled`         | `boolean` / —       | `disabled` (default `false`)                | Same.                                                                                                         |
 
-Note: the item also gains the full standalone `Toggle` API (`pressed`, `defaultPressed`, `onPressedChange` with `eventDetails`) since it IS the Toggle primitive; inside a group the group value normally drives pressed state.
+Note: the item also gains the full standalone `Toggle` API (`pressed`,
+`defaultPressed`, `onPressedChange` with `eventDetails`) since it IS the Toggle
+primitive; inside a group the group value normally drives pressed state.
 
 ## Base UI only props worth knowing
 
@@ -283,7 +311,11 @@ None on either side.
 
 # toolbar
 
-Part mapping: `Root → Root`, `Button → Button`, `Link → Link`, `Separator → Separator`. `Toolbar.ToggleGroup`/`Toolbar.ToggleItem` are DROPPED as dedicated parts: compose the standalone `ToggleGroup` with `<Toolbar.Button render={<Toggle />} value="...">` as items (Base UI docs pattern). Base UI adds `Group` and `Input` parts with no Radix equivalent.
+Part mapping: `Root → Root`, `Button → Button`, `Link → Link`,
+`Separator → Separator`. `Toolbar.ToggleGroup`/`Toolbar.ToggleItem` are DROPPED
+as dedicated parts: compose the standalone `ToggleGroup` with
+`<Toolbar.Button render={<Toggle />} value="...">` as items (Base UI docs
+pattern). Base UI adds `Group` and `Input` parts with no Radix equivalent.
 
 ## Toolbar.Root → Toolbar.Root
 
@@ -334,10 +366,16 @@ Part mapping: `Root → Root`, `Button → Button`, `Link → Link`, `Separator 
 ## Base UI only props worth knowing
 
 - `Root.disabled`: disables the entire toolbar (no Radix equivalent).
-- `Toolbar.Group` (new part): groups related items, with a group-level `disabled` (default `false`).
-- `Toolbar.Input` (new part): `<input>` wired into toolbar arrow-key navigation; `defaultValue`, `disabled` (default `false`), `focusableWhenDisabled` (default `true`).
-- `Button.disabled` (default `false`) + `Button.focusableWhenDisabled` (default `true`): disabled buttons remain focusable for discoverability; set `focusableWhenDisabled={false}` for Radix-like behavior.
-- `Button.nativeButton` (default `true`), state-function `className`/`style` on all parts.
+- `Toolbar.Group` (new part): groups related items, with a group-level
+  `disabled` (default `false`).
+- `Toolbar.Input` (new part): `<input>` wired into toolbar arrow-key navigation;
+  `defaultValue`, `disabled` (default `false`), `focusableWhenDisabled` (default
+  `true`).
+- `Button.disabled` (default `false`) + `Button.focusableWhenDisabled` (default
+  `true`): disabled buttons remain focusable for discoverability; set
+  `focusableWhenDisabled={false}` for Radix-like behavior.
+- `Button.nativeButton` (default `true`), state-function `className`/`style` on
+  all parts.
 
 ## Data-attribute mapping
 

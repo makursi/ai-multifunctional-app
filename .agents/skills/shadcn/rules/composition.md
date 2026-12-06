@@ -56,7 +56,9 @@ This applies to all group-based components:
 | `Bubble` (stacked)                                         | `BubbleGroup`            |
 | `Attachment` (in a row)                                    | `AttachmentGroup`        |
 
-Chat components nest in a fixed order (`MessageScrollerProvider` → `MessageScroller` → `MessageScrollerViewport` → `MessageScrollerContent` → `MessageScrollerItem`). See [chat.md](./chat.md).
+Chat components nest in a fixed order (`MessageScrollerProvider` →
+`MessageScroller` → `MessageScrollerViewport` → `MessageScrollerContent` →
+`MessageScrollerItem`). See [chat.md](./chat.md).
 
 ---
 
@@ -131,7 +133,8 @@ toast("File deleted.", {
 
 ## Dialog, Sheet, and Drawer always need a Title
 
-`DialogTitle`, `SheetTitle`, `DrawerTitle` are required for accessibility. Use `className="sr-only"` if visually hidden.
+`DialogTitle`, `SheetTitle`, `DrawerTitle` are required for accessibility. Use
+`className="sr-only"` if visually hidden.
 
 ```tsx
 <DialogContent>

@@ -1,9 +1,28 @@
 # 组件层迁移试点：让注册表可用、让设计语言重新量过、让量具不再绑定 Mantine
 
-- **状态**：已确认并存档（执行完成）。Q1–Q9 全部落定（九条全为当日推荐），spec 发在 [#111](https://github.com/makursi/toolbox/issues/111)，执行拆为 **20 张工单**（编号见第 5 节的表；其中 #118 已关闭，它的活解体进按分区的批次与 #132/#133），**全部落地**，逐条证据在 `apps/web/docs/design/log.md` 第二十五轮。本文件是这一轮的登记、判据与逐条处置，**不是规则**；规则落入 `CONTEXT.md`、`docs/adr/0016`、`apps/web/docs/adding-a-tool.md` 与 `apps/web/docs/design/`。**执行完成后本文件只作记录，不再随实现改动**——两处例外按实记录在这里：契约步之后，两层态只结束了**封面生成器这一页**（其余仍在旧层上，见 `apps/web/docs/design.md`），以及设计语言是「起点被编辑过」而不是定稿（下一个 ADR 取代 `docs/adr/0016-the-component-layer-is-shadcn-ui-again.md` 时才算完）。
-- **寿命**：与决定共存留，随仓库保留（照 `decouple-tool-rules.md` 的 R2）。执行完成后状态改「已确认并存档」。
-- **分支**：**从 `main` 起**。2026-10-05 先合并了 PR #101（`fe55fb2`）与 PR #120（`5d1181d`），`main` 现在就是 `5d1181d`，仪器可信度那一轮的 12 个提交已经在上面。所以本轮**不再**叠在 `fix/instrument-trustworthiness` 上——那条分支已被合并，当时「从 main 起会丢掉可信量具」的理由随之消失。这是对本文件早先那版「叠在 `fix/instrument-trustworthiness` 上」的**更正**。
-- **已读判定依据**：`CONTEXT.md` 全文、`docs/adr/0006`、`docs/adr/0007`、`apps/web/docs/design.md`、`apps/web/docs/design/{components,colour}.md`、`apps/web/docs/adding-a-tool.md`、`apps/web/next.config.ts`、`apps/web/src/app/{globals.css,theme.ts,providers.tsx}`、`apps/web/package.json`、`pnpm-workspace.yaml`、`.oxfmtrc.json`、`apps/web/scripts/ui-fingerprint.mjs`、`apps/web/scripts/touch-targets.mjs`（`PAGES`/`sections`/`carriers`/`presence`/`LAYOUT`/`STICKY`/`FALSIFY` 全文）、`apps/web/src/tools/cover-generator/CoverGenerator.tsx`（三个分区的结构）、`apps/web/src/tools/image-converter/ImageConverter.tsx`（`data-checked` 的写出者）、`apps/web/e2e/tool-page.ts`、`docs/agents/{issue-tracker,triage-labels}.md`、`docs/drafts/instrument-trustworthiness.md`、issue #102 与 #105 全文、`C:\Users\29634\.local\bin\{shadcn.cmd,shadcn}` 全文、`shadcn view button` 的实测输出、`git` 分支栈与 `gh` 的 CI 状态。
+- **状态**：已确认并存档（执行完成）。Q1–Q9 全部落定（九条全为当日推荐），spec 发在
+  [#111](https://github.com/makursi/toolbox/issues/111)，执行拆为
+  **20 张工单**（编号见第 5 节的表；其中 #118 已关闭，它的活解体进按分区的批次与 #132/#133），**全部落地**，逐条证据在
+  `apps/web/docs/design/log.md`
+  第二十五轮。本文件是这一轮的登记、判据与逐条处置，**不是规则**；规则落入
+  `CONTEXT.md`、`docs/adr/0016`、`apps/web/docs/adding-a-tool.md` 与
+  `apps/web/docs/design/`。**执行完成后本文件只作记录，不再随实现改动**——两处例外按实记录在这里：契约步之后，两层态只结束了**封面生成器这一页**（其余仍在旧层上，见
+  `apps/web/docs/design.md`），以及设计语言是「起点被编辑过」而不是定稿（下一个 ADR 取代
+  `docs/adr/0016-the-component-layer-is-shadcn-ui-again.md` 时才算完）。
+- **寿命**：与决定共存留，随仓库保留（照 `decouple-tool-rules.md`
+  的 R2）。执行完成后状态改「已确认并存档」。
+- **分支**：**从 `main` 起**。2026-10-05 先合并了 PR #101（`fe55fb2`）与 PR
+  #120（`5d1181d`），`main` 现在就是
+  `5d1181d`，仪器可信度那一轮的 12 个提交已经在上面。所以本轮**不再**叠在
+  `fix/instrument-trustworthiness`
+  上——那条分支已被合并，当时「从 main 起会丢掉可信量具」的理由随之消失。这是对本文件早先那版「叠在
+  `fix/instrument-trustworthiness` 上」的**更正**。
+- **已读判定依据**：`CONTEXT.md`
+  全文、`docs/adr/0006`、`docs/adr/0007`、`apps/web/docs/design.md`、`apps/web/docs/design/{components,colour}.md`、`apps/web/docs/adding-a-tool.md`、`apps/web/next.config.ts`、`apps/web/src/app/{globals.css,theme.ts,providers.tsx}`、`apps/web/package.json`、`pnpm-workspace.yaml`、`.oxfmtrc.json`、`apps/web/scripts/ui-fingerprint.mjs`、`apps/web/scripts/touch-targets.mjs`（`PAGES`/`sections`/`carriers`/`presence`/`LAYOUT`/`STICKY`/`FALSIFY`
+  全文）、`apps/web/src/tools/cover-generator/CoverGenerator.tsx`（三个分区的结构）、`apps/web/src/tools/image-converter/ImageConverter.tsx`（`data-checked`
+  的写出者）、`apps/web/e2e/tool-page.ts`、`docs/agents/{issue-tracker,triage-labels}.md`、`docs/drafts/instrument-trustworthiness.md`、issue
+  #102 与 #105 全文、`C:\Users\29634\.local\bin\{shadcn.cmd,shadcn}`
+  全文、`shadcn view button` 的实测输出、`git` 分支栈与 `gh` 的 CI 状态。
 
 ---
 
@@ -11,11 +30,20 @@
 
 ### W. 包装器：可用，但有六处瑕疵（需求 2 的答案）
 
-**已实测可用**：`shadcn.cmd --version` → `4.21.1`（退出 0）；`shadcn.cmd view button` → 返回真实 `new-york-v4/ui/button.tsx` 注册表条目（退出 0）。**ADR-0006 的首要前提「`ui.shadcn.com` 不可达」在事实上作废。**
+**已实测可用**：`shadcn.cmd --version` →
+`4.21.1`（退出 0）；`shadcn.cmd view button` → 返回真实
+`new-york-v4/ui/button.tsx`
+注册表条目（退出 0）。**ADR-0006 的首要前提「`ui.shadcn.com`
+不可达」在事实上作废。**
 
-前提逐条核实：Node **v24.18.0** ✓（`NODE_USE_ENV_PROXY` 需要 ≥24）；代理 **127.0.0.1:11888 正在监听** ✓；真实 shim 存在于 `%USERPROFILE%\AppData\Local\pnpm\bin\` ✓；`sh` 版 **0 个 CR 字节** ✓。
+前提逐条核实：Node **v24.18.0** ✓（`NODE_USE_ENV_PROXY` 需要 ≥24）；代理
+**127.0.0.1:11888 正在监听** ✓；真实 shim 存在于
+`%USERPROFILE%\AppData\Local\pnpm\bin\` ✓；`sh` 版 **0 个 CR 字节** ✓。
 
-**没写错的地方**（记下来，免得修的时候改坏）：退出码传播用 `ENDLOCAL & EXIT /B %SHADCN_RC%`，依赖 `%VAR%` 解析期展开，是唯一正确的写法；`NO_PROXY` 正确把 localhost 排除；`SETLOCAL` 让环境不外泄。
+**没写错的地方**（记下来，免得修的时候改坏）：退出码传播用
+`ENDLOCAL & EXIT /B %SHADCN_RC%`，依赖 `%VAR%`
+解析期展开，是唯一正确的写法；`NO_PROXY` 正确把 localhost 排除；`SETLOCAL`
+让环境不外泄。
 
 | ID  | 瑕疵                                                                     | 证据                                                                     | 严重度 | 处置 |
 | --- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ------ | ---- |
@@ -26,9 +54,12 @@
 | W5  | **CLI 版本未固定**（今天 4.21.1；目标风格 `new-york-v4` 会在脚下移动）   | 经 pnpm 全局 shim 解析                                                   | 低     | #123 |
 | W6  | 两个包装器**必然漂移**                                                   | 已见 W2                                                                  | 低     | #123 |
 
-W1 是唯一会**静默退化回原缺陷**的：Node ≤23 忽略该变量，失败长得与 `ECONNRESET` 一模一样；而 `apps/web/package.json` 的 `engines.node >=22.12.0` **恰好允许 22**。
+W1 是唯一会**静默退化回原缺陷**的：Node ≤23 忽略该变量，失败长得与 `ECONNRESET`
+一模一样；而 `apps/web/package.json` 的 `engines.node >=22.12.0`
+**恰好允许 22**。
 
-**另有一处与包装器无关的安全发现**：`C:\Users\29634\.npmrc` 里有明文 npm auth token，已进入会话记录。处置：吊销并重签，与本轮工作无关。
+**另有一处与包装器无关的安全发现**：`C:\Users\29634\.npmrc` 里有明文 npm auth
+token，已进入会话记录。处置：吊销并重签，与本轮工作无关。
 
 ### R. 注册表本身告诉我们四件事
 
@@ -47,7 +78,9 @@ W1 是唯一会**静默退化回原缺陷**的：Node ≤23 忽略该变量，�
 | C2  | `rounded-md`（6px）撞控件 4px                                                                                   | 美学项，随 Q3=B 重定（#116）                 |
 | C3  | `[&_svg:not([class*='size-'])]:size-4` 期望 lucide 式定尺寸 SVG，撞 Phosphor-only（ADR-0009 + `icons.test.ts`） | **保留**：图标是工程约束，不是美学；逐处改写 |
 
-**⚠️ 未取的事实**：现行 `new-york-v4` 的 token 具体值（oklch）**没有取过**。ADR-0007 记的「纯白画布」是旧的 `radix-nova` 风格。这是 #116 的第一步。
+**⚠️ 未取的事实**：现行 `new-york-v4`
+的 token 具体值（oklch）**没有取过**。ADR-0007 记的「纯白画布」是旧的
+`radix-nova` 风格。这是 #116 的第一步。
 
 ### I. 检查与组件层的耦合点（四处，都必须重新推导）
 
@@ -58,17 +91,21 @@ W1 是唯一会**静默退化回原缺陷**的：Node ≤23 忽略该变量，�
 | I3  | `e2e/interaction.spec.ts`            | 坐标按压点（格式行、label 下缘）——那是 image-converter 的页面                                                                                                                        | **不在本轮**，它随第 2 次迁移走                |
 | I4  | `e2e/tool-page.ts` 的 `data-checked` | **不是**旧库写的：`ImageConverter.tsx:225` 自己写；且那也在 image-converter 上                                                                                                       | **不修**，见第 8 节的更正                      |
 
-**结论**：换组件层，前后两次读数**按定义必然不同**——指纹不能当这次改动的安全网。它必须先被解耦（#114 → #124 → #125），否则你会用一个正在改动的量具去量一次大改动。
+**结论**：换组件层，前后两次读数**按定义必然不同**——指纹不能当这次改动的安全网。它必须先被解耦（#114
+→ #124 → #125），否则你会用一个正在改动的量具去量一次大改动。
 
 ### 形状：这是一次**宽重构**，不是一串功能
 
-换组件层是一个机械改动，爆炸半径横扫每一个 UI 文件，所以单次编辑不可能绿着落地。规定动作是 **expand → 分批迁移 → contract**：
+换组件层是一个机械改动，爆炸半径横扫每一个 UI 文件，所以单次编辑不可能绿着落地。规定动作是
+**expand → 分批迁移 → contract**：
 
 - **expand**：#112–#127（新层在旧层旁边立起来，旧层一个字不动）
-- **分批迁移**：#117/#128/#129/#130/#131，**批次单位就是页面的三个分区**（内容 / 样式 / 导出，面板类 `.cover-panel-*`，量具本来就按分区声明）
+- **分批迁移**：#117/#128/#129/#130/#131，**批次单位就是页面的三个分区**（内容 / 样式 / 导出，面板类
+  `.cover-panel-*`，量具本来就按分区声明）
 - **contract**：#132（旧层从该页退场）、#133（指纹恢复完整比对）、#119（收口）
 
-**分批单位是看代码得来的，不是猜的**：`CoverGenerator.tsx:90-434` 是 `Tabs` + 三个 `Tabs.Panel`，量具的 `PAGES.cover.sections` 正好三个条目。
+**分批单位是看代码得来的，不是猜的**：`CoverGenerator.tsx:90-434` 是
+`Tabs` + 三个 `Tabs.Panel`，量具的 `PAGES.cover.sections` 正好三个条目。
 
 ---
 
@@ -95,16 +132,30 @@ W1 是唯一会**静默退化回原缺陷**的：Node ≤23 忽略该变量，�
 
 任何处置如果让下列之一退化，就不如不做：
 
-- **六条不变量里保留下来的部分**：禁纯 `#000000` 与纯 `#ffffff`；可点控件命中区 ≥44px；一切资源自本站（CSP `font-src 'self'` / `img-src 'self' blob: data:`）；图标只用 Phosphor、构建期编进 CSS、写**字面量**类名；不编造图形与数据；用户能读到的文案零 `—` 与 `——`、标点全角。
-- **`touch-targets.mjs` 的规则面**：阈值 43 与「44px 跨度在探针分辨率下就是 43」的理由；case / pointer / 配色三张矩阵；`.touch-target` 只能挂在**拥有点击的元素**上；丢了类就是丢了整个靶子；单求值路径与 `--falsify` 的无层注入技巧；**#109 立下的覆盖率断言**（每条 claim 必须声明自己怎么红）。
+- **六条不变量里保留下来的部分**：禁纯 `#000000` 与纯
+  `#ffffff`；可点控件命中区 ≥44px；一切资源自本站（CSP `font-src 'self'` /
+  `img-src 'self' blob: data:`）；图标只用 Phosphor、构建期编进 CSS、写**字面量**类名；不编造图形与数据；用户能读到的文案零
+  `—` 与 `——`、标点全角。
+- **`touch-targets.mjs`
+  的规则面**：阈值 43 与「44px 跨度在探针分辨率下就是 43」的理由；case / pointer
+  / 配色三张矩阵；`.touch-target`
+  只能挂在**拥有点击的元素**上；丢了类就是丢了整个靶子；单求值路径与 `--falsify`
+  的无层注入技巧；**#109 立下的覆盖率断言**（每条 claim 必须声明自己怎么红）。
 - **ADR-0012 的两层分工**：量具测量（`scripts/`，几何）、门禁断言（`e2e/`，行为）。
-- **ADR-0005 的无出网承诺**，以及 `e2e/no-outbound-requests.spec.ts` 对它的断言。
-- **`@layer` 顺序本身的理由**：即使 `mantine` 层消失，顺序声明仍要给 Tailwind 工具类留出可覆盖的位置。
+- **ADR-0005 的无出网承诺**，以及 `e2e/no-outbound-requests.spec.ts`
+  对它的断言。
+- **`@layer` 顺序本身的理由**：即使 `mantine`
+  层消失，顺序声明仍要给 Tailwind 工具类留出可覆盖的位置。
 - **两套配色都必须补齐才能上线**；明暗切换的**可访问名由样式表切、不由 JS 状态切**（理由与实现无关，仍然成立）。
-- **Tool 的私有实现与 `core/` 单测**：两个 Tool 的 `core/`、`worker/`、状态模型完全不进本轮（试点页只换界面层）。
-- **`presence` 的语义**：一个分区「自己的面板在显示、别人的不在」这条要能在新层上继续被读到——这是 #117 的真风险点，因为它今天是靠旧库**内联写 `display:none`** 实现的。
+- **Tool 的私有实现与 `core/` 单测**：两个 Tool 的
+  `core/`、`worker/`、状态模型完全不进本轮（试点页只换界面层）。
+- **`presence`
+  的语义**：一个分区「自己的面板在显示、别人的不在」这条要能在新层上继续被读到——这是 #117 的真风险点，因为它今天是靠旧库**内联写
+  `display:none`** 实现的。
 
-**明确交给新设计语言的（重定，不是放弃）**：无强调色；暖单色；容器 8px / 控件 4px 的圆角体系；「没有阴影是设计本身」；`minimalist-ui` 与 `design-taste-frontend` 两套 skill 协议的从属关系。
+**明确交给新设计语言的（重定，不是放弃）**：无强调色；暖单色；容器 8px
+/ 控件 4px 的圆角体系；「没有阴影是设计本身」；`minimalist-ui` 与
+`design-taste-frontend` 两套 skill 协议的从属关系。
 
 ---
 
@@ -128,7 +179,8 @@ W1 是唯一会**静默退化回原缺陷**的：Node ≤23 忽略该变量，�
 
 ## 5. 执行顺序与验收
 
-**20 张工单。**`ready-for-agent` 全部已打，正文含 `Part of #111`，GitHub 原生 `blocked_by` 已连。**#118 已关闭**（见第 8 节）。
+**20 张工单。**`ready-for-agent` 全部已打，正文含 `Part of #111`，GitHub 原生
+`blocked_by` 已连。**#118 已关闭**（见第 8 节）。
 
 ### A. 前置与展开
 
@@ -167,7 +219,8 @@ W1 是唯一会**静默退化回原缺陷**的：Node ≤23 忽略该变量，�
 
 **执行顺序的两条硬约束：**
 
-1. **#114 → #124 → #125 全部先于 #117。** 量具必须先解耦、再证明能红，然后才允许它要看的页面移动。
+1. **#114 → #124 → #125 全部先于 #117。**
+   量具必须先解耦、再证明能红，然后才允许它要看的页面移动。
 2. **#117 是曳光弹，选的是最小的分区而**不是最大的：导出分区最小，但它**含一个具名控件**（下载），所以照样把「声明重新推导」这套机制走了一遍。样式分区更小却一个具名控件都没有，证明不了机制。
 3. A4/A5 与 A6/A7/A8 是**并行轨道**，不阻塞 A1–A3，也不被它们阻塞。
 
@@ -175,20 +228,33 @@ W1 是唯一会**静默退化回原缺陷**的：Node ≤23 忽略该变量，�
 
 ## 6. 雾区
 
-- **第二、三次迁移的边界**：本轮只迁封面生成器。`image-converter`（UI 367 + 61 行）、外壳（`site-header` / `site-footer` / `tool-card` / `tool-page` / `not-found`，272 行）与 404 页的顺序、「两个组件层能并存多久」，本轮**不回答**；判据等 #117 的证据出来再定。
-- **`Providers` 的归属**：`MantineProvider` 今天同时提供主题、配色与 `ColorSchemeScript` 的持久化。shadcn 一侧没有等价物。**两套 provider 在试点期间如何共存**（嵌套？互斥？按路由段？）没有定，#126 必须给出答案，而答案可能反过来影响 Q1 的范围。
-- **`optimizePackageImports` 的存废**：今天为 Mantine 而设；`radix-ui` 是否要同类提示未验证（#115）。
-- **Oxfmt 能否在 `cn()` / `cva()` 内部排序**：ADR-0002 记着它 pre-1.0 且无插件支持（#115 验证）。
+- **第二、三次迁移的边界**：本轮只迁封面生成器。`image-converter`（UI 367 +
+  61 行）、外壳（`site-header` / `site-footer` / `tool-card` / `tool-page` /
+  `not-found`，272 行）与 404 页的顺序、「两个组件层能并存多久」，本轮**不回答**；判据等 #117 的证据出来再定。
+- **`Providers` 的归属**：`MantineProvider` 今天同时提供主题、配色与
+  `ColorSchemeScript`
+  的持久化。shadcn 一侧没有等价物。**两套 provider 在试点期间如何共存**（嵌套？互斥？按路由段？）没有定，#126 必须给出答案，而答案可能反过来影响 Q1 的范围。
+- **`optimizePackageImports` 的存废**：今天为 Mantine 而设；`radix-ui`
+  是否要同类提示未验证（#115）。
+- **Oxfmt 能否在 `cn()` / `cva()`
+  内部排序**：ADR-0002 记着它 pre-1.0 且无插件支持（#115 验证）。
 
 ---
 
 ## 7. 与 ADR-0006 / 仪器那一轮的关系
 
-- **ADR-0006 被取代，不是被推翻。** 它记的是当时正确的判断（注册表不可达、手工 vendor 等于 vendor 一个构建步骤），而**后半条今天依然成立**（R2）。取代理由是前提变了，证据是实测退出码。
-- **仪器可信度那一轮已经合并进 `main`**（PR #120 → `5d1181d`，2026-10-05）。#102–#110 随合并关闭。本轮从 `main` 起，**不再叠在 `fix/instrument-trustworthiness` 上**——那条分支的 12 个提交已在 `main`。
-- **PR #101（`feat/verification-cost`）已合并**（`fe55fb2`）。三条分支栈到此清空。
-- **本轮不重开 ADR-0012（量具/门禁的缝）与 ADR-0014（Tool 级规则）。** #124 改的是指纹的**寻址方式**，不是两层分工；#117/#128–#131 改的是**选择器字符串**，不是「断言属于谁」。
-- **遗留**：issue #96（仪器那一轮的 spec）在 PR #101 合并后**仍未关闭**，因为那个 PR 的正文没有 `Closes #96`。不是本轮的活，登记在此。
+- **ADR-0006 被取代，不是被推翻。**
+  它记的是当时正确的判断（注册表不可达、手工 vendor 等于 vendor 一个构建步骤），而**后半条今天依然成立**（R2）。取代理由是前提变了，证据是实测退出码。
+- **仪器可信度那一轮已经合并进 `main`**（PR #120 →
+  `5d1181d`，2026-10-05）。#102–#110 随合并关闭。本轮从 `main` 起，**不再叠在
+  `fix/instrument-trustworthiness` 上**——那条分支的 12 个提交已在 `main`。
+- **PR
+  #101（`feat/verification-cost`）已合并**（`fe55fb2`）。三条分支栈到此清空。
+- **本轮不重开 ADR-0012（量具/门禁的缝）与 ADR-0014（Tool 级规则）。**
+  #124 改的是指纹的**寻址方式**，不是两层分工；#117/#128–#131 改的是**选择器字符串**，不是「断言属于谁」。
+- **遗留**：issue #96（仪器那一轮的 spec）在 PR
+  #101 合并后**仍未关闭**，因为那个 PR 的正文没有
+  `Closes #96`。不是本轮的活，登记在此。
 
 ---
 
@@ -196,7 +262,16 @@ W1 是唯一会**静默退化回原缺陷**的：Node ≤23 忽略该变量，�
 
 留在这里是因为「一份说谎的设计文档比没有更糟」，而**发错的票也是同一类东西**。
 
-1. **#117 ↔ #118 曾是环。** 早先八张票里，#117（试点页搬新层）的验收要求「该页量具全绿」，而把该页声明改名正是 #118 的活，且 #118 阻塞于 #117。**#117 永远无法通过，#118 永远无法开始。** 改法：不设「检查再推导」独立票，**每个分区批次的验收里包含它自己那份声明的重新推导**（#117/#128/#129/#130/#131），页面级那部分归 #132。
-2. **#118 里有一条判据是假的。** 它要求重新推导「Gate 读勾选态的断言」，理由是旧库的 Checkbox 写了那个属性。查证结果：`data-checked={enabled[format] || undefined}` 写在 `ImageConverter.tsx:225`，是**我们自己的代码**写的；而且它在 image-converter 上，本轮明确不碰。**不修**（见 I4）。
-3. **形状错了：把它当成一串功能，而不是一次宽重构。** 于是「在旧库旁边把新层立起来」这一步缺失，而分批的单位（三个分区）本来就在代码里。改法：expand → 按分区分批 → contract。
-4. **分支决定被事实推翻。** 早先定「叠在 `fix/instrument-trustworthiness` 上」是因为 `main` 上还没有可信量具；两条 PR 合并后该理由消失，改为**从 `main` 起**。
+1. **#117 ↔ #118 曾是环。**
+   早先八张票里，#117（试点页搬新层）的验收要求「该页量具全绿」，而把该页声明改名正是 #118 的活，且 #118 阻塞于 #117。**#117 永远无法通过，#118 永远无法开始。**
+   改法：不设「检查再推导」独立票，**每个分区批次的验收里包含它自己那份声明的重新推导**（#117/#128/#129/#130/#131），页面级那部分归 #132。
+2. **#118 里有一条判据是假的。**
+   它要求重新推导「Gate 读勾选态的断言」，理由是旧库的 Checkbox 写了那个属性。查证结果：`data-checked={enabled[format] || undefined}`
+   写在
+   `ImageConverter.tsx:225`，是**我们自己的代码**写的；而且它在 image-converter 上，本轮明确不碰。**不修**（见 I4）。
+3. **形状错了：把它当成一串功能，而不是一次宽重构。**
+   于是「在旧库旁边把新层立起来」这一步缺失，而分批的单位（三个分区）本来就在代码里。改法：expand
+   → 按分区分批 → contract。
+4. **分支决定被事实推翻。** 早先定「叠在 `fix/instrument-trustworthiness`
+   上」是因为 `main` 上还没有可信量具；两条 PR 合并后该理由消失，改为**从 `main`
+   起**。
