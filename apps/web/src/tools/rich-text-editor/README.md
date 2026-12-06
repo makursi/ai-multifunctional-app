@@ -512,6 +512,9 @@ apps/web/e2e/
   rich-text-editor.spec.ts   what the gate asserts on every pull request
 ```
 
+The spec's `test.describe` names are its sections, and a dispatch names one of
+them rather than a line.
+
 The page entry the instruments carry is not a file: one line in
 `apps/web/scripts/touch-targets.mjs` names this page — its eight resting
 controls (the shell's two, the row's four and the rail's two), the row's own

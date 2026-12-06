@@ -15,7 +15,7 @@
  * The sections, under the banner a dispatch names — grep for the banner, never for
  * a line number:
  *
- *   case table           the five cases, the two pointers, and their thresholds
+ *   cases and thresholds the five cases, the two pointers, and every threshold
  *   page hooks           the six pages, the state each declares, what each must carry
  *   readings             the shared fixture, the walk, and every expression a claim reads
  *   claims registry      each claim's reading, predicate, and falsification route
@@ -39,7 +39,7 @@ import { fileURLToPath } from "node:url";
 
 import { connect } from "./cdp.mjs";
 
-// ===== case table =====
+// ===== cases and thresholds =====
 
 const CASES = [
   { height: 900, width: 360 },
@@ -1188,23 +1188,24 @@ const RESULT_ROW = `(() => {
 })()`;
 
 /**
- * The selection toolbar's box, the box of the words it is following, and the row's
- * controls.
+ * The selection toolbar's (`bar`) box, the box of the words it is following, and
+ * the bar's own controls.
  *
  * The boxes are read off the rendered page: the row is the element the page names,
  * and the words are the DOM selection's own rectangle — a paragraph is taller than
  * its line of text, so comparing against the block would prove less. Since #252 it
  * also reads the pinned row's box: the row's bottom edge is the usable top of the
  * viewport, and a bar placed inside it is the defect the amended predicate exists
- * for. Since #291 it reads the toolbar's controls too — each one's accessible name
- * and right edge — because the bar scrolls sideways at 360/375/390 and the width
- * record (#286) is about which control a swipe pushes past the bar's own right edge.
- * The controls are printed rather than judged: the reading does not decide; the
- * claim's predicate does.
+ * for. Since #291 it reads the bar's controls too — every `.touch-target` control
+ * the page declares there, each one's accessible name and right edge — because the
+ * bar scrolls sideways at 360/375/390 and the width record (#286) is about which
+ * control a swipe pushes past the bar's own right edge. The controls are printed
+ * rather than judged: the reading does not decide; the claim's predicate does.
  *
  * No backticks in here: the expression is itself a template literal (#108).
  */
-const SELECTION_CLEARANCE = (selection) => `(() => {
+const SELECTION_CLEARANCE = (selection) =>
+  `(() => {
   const label = ${LABEL};
   const bar = document.querySelector(${JSON.stringify(selection.toolbar)});
   const block = document.querySelector(${JSON.stringify(selection.block)});
@@ -1226,16 +1227,17 @@ const SELECTION_CLEARANCE = (selection) => `(() => {
     top: Math.round(rect.top),
     width: Math.round(rect.width),
   });
-  // The row's controls (#291): the accessible name and right edge of each, so the
-  // printed line can name the ones the bar's own right edge cuts off. Nothing here
-  // decides anything; the claim's predicate reads the boxes above.
-  const controls = [...bar.querySelectorAll('button')].map((control) => ({
+  // The bar's controls (#291): the .touch-target controls the page declares,
+  // the accessible name and right edge of each, so the printed line can name
+  // the ones the bar's own right edge cuts off. Nothing here decides anything;
+  // the claim's predicate reads the boxes above.
+  const barControls = [...bar.querySelectorAll('.touch-target')].map((control) => ({
     label: label(control),
     right: Math.round(control.getBoundingClientRect().right),
   }));
   return JSON.stringify({
     bar: box(barBox),
-    controls,
+    barControls,
     row: box(row.getBoundingClientRect()),
     viewport: { height: window.innerHeight, width: window.innerWidth },
     words: box(words),
@@ -4417,12 +4419,12 @@ const CLAIMS = [
       // bar above the words but inside the band is still covered by the row.
       const belowRow = bar.top >= row.bottom;
       const ok = (above || below) && inside && belowRow;
-      // The row's controls (#291), printed rather than judged: every edge, and the
+      // The bar's controls (#291), printed rather than judged: every edge, and the
       // ones past the bar's own right edge — the swipe #286's width record is about.
       // They add no clause to `ok`: this reading informs, the predicate decides.
-      const controls = reading.controls ?? [];
-      const edges = controls.map((control) => `${control.label} ${control.right}`).join(", ");
-      const past = controls
+      const barControls = reading.barControls ?? [];
+      const edges = barControls.map((control) => `${control.label} ${control.right}`).join(", ");
+      const past = barControls
         .filter((control) => control.right > bar.right)
         .map((control) => `${control.label} ${control.right}`);
       return [
@@ -4432,7 +4434,7 @@ const CLAIMS = [
             above ? "above" : below ? "below" : "across"
           } the selected words, ${belowRow ? "below" : "inside"} the pinned row (row ends ${row.bottom}), and ${
             inside ? "inside" : "outside"
-          } the viewport — bar ${bar.top}..${bar.bottom} x ${bar.left}..${bar.right}, words ${words.top}..${words.bottom}, viewport ${viewport.width}x${viewport.height}; controls ${edges || "none"}; past the bar's right edge ${bar.right}: ${past.length === 0 ? "none" : past.join(", ")}`,
+          } the viewport — bar ${bar.top}..${bar.bottom} x ${bar.left}..${bar.right}, words ${words.top}..${words.bottom}, viewport ${viewport.width}x${viewport.height}; bar controls ${edges || "none"}; past the bar's right edge ${bar.right}: ${past.length === 0 ? "none" : past.join(", ")}`,
         },
       ];
     },

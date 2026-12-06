@@ -48,10 +48,8 @@ get named in this file, never restated: two copies of a sentence drift apart.
 ## The two tiers of browser check, and their names
 
 The root `AGENTS.md` owns the rule that splits them, and the names, under
-Conventions; this file points at it rather than stating it a second time. What
-is true of this package alone: **the gate builds the App it drives**, inside its
-own `webServer` (`playwright.config.ts`), so `pnpm e2e` needs no `build` ahead
-of it.
+Conventions; this file points at it rather than stating it a second time. The
+gate's `webServer` in `playwright.config.ts` is where that build happens.
 
 ## Running two worktrees at once
 
@@ -70,9 +68,8 @@ loud.
   a different host, and the gate would pass on a page this run never built. What
   a person must do: if a run reuses a server, stop that server and run again —
   or run `CI=1 PW_PORT=<port> pnpm --filter @toolbox/web e2e`, which turns reuse
-  off so a taken port fails loudly instead of testing the wrong build. The
-  gate's own build is what its server serves; there is no `build` task ahead of
-  it to fall back on.
+  off so a taken port fails loudly instead of testing the wrong build. That
+  build belongs to the gate's `webServer`, as the root `AGENTS.md` says.
 - **The pnpm store lock between two checkouts.** Two `pnpm` invocations from
   different worktrees can collide on the store's operation lock
   (`ERR_PNPM_STORE_DIR_OPEN_OPERATION_LOCK … access denied`) before the task
