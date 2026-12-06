@@ -179,6 +179,29 @@ export function selectionControl(page: Page, name: string): Locator {
   return selectionToolbar(page).getByRole("button", { name, exact: true });
 }
 
+/**
+ * 转换为's trigger at the leading edge of the selection row (#286).
+ *
+ * It is scoped to the row because the block menu's 转换为 is a row of the same name:
+ * the button this helper finds is the selection's, and the menu it opens acts on the
+ * selection rather than on the block a handle names.
+ */
+export function selectionConvertTrigger(page: Page): Locator {
+  return selectionControl(page, "转换为");
+}
+
+/**
+ * The menu 转换为 opens from the selection row (#286).
+ *
+ * The popover portals to the body, so the menu is not a DOM descendant of the row
+ * that opened it: it is named by the role and the word a screen reader reads, the
+ * convention the block menu's own 转换为 menu already uses. A case keeps only one
+ * menu of this name open, because the two surfaces legitimately share the word.
+ */
+export function selectionConvertMenu(page: Page): Locator {
+  return page.getByRole("menu", { name: "转换为" });
+}
+
 /** The slash menu, by the name its region carries. */
 export function slashMenu(page: Page): Locator {
   return page.getByRole("menu", { name: "插入内容" });
@@ -286,6 +309,23 @@ export async function selectBodyText(page: Page): Promise<void> {
   await bodyParagraph(page).click();
   await page.keyboard.press("Home");
   await page.keyboard.press("Shift+End");
+}
+
+/**
+ * Extend a selection from the body's first line up into the title block (#286).
+ *
+ * `selectBodyText` selects one block's words with Home + Shift+End. This aims the
+ * same two keys the other way: Home collapses the selection a conversion left on
+ * the body block to that block's first line, and Shift+ArrowUp takes the head into
+ * the title block, so the range spans two top-level constructs without a drag — a
+ * mousedown inside a selection is where ProseMirror starts one. The body block is
+ * whatever the case made it before calling this (the mixed-selection case converts
+ * it to 标题 2), which is why this takes no locator: `bodyParagraph` only finds a
+ * `p`, and the selection the previous press left is already in that block.
+ */
+export async function selectUpIntoTitleBlock(page: Page): Promise<void> {
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Shift+ArrowUp");
 }
 
 /**

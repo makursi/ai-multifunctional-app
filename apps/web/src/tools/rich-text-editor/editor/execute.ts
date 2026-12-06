@@ -7,7 +7,12 @@ import type { Editor } from "@tiptap/react";
 import type { ExecutedBlockOperationId } from "../core/block";
 import { moveBlockIndex } from "../core/block";
 import { CODE_LANGUAGE_ATTRIBUTE } from "../core/code-language";
-import type { CommandId } from "../core/commands";
+import {
+  conversionCommands,
+  headingCommand,
+  headingLevelOf,
+  type CommandId,
+} from "../core/commands";
 import type { TableOperationId, TableSize } from "../core/table";
 import { downloadImageSource } from "./download";
 import { insertionPointAfterSelectedNode } from "./insertion-point";
@@ -366,6 +371,53 @@ export function runCommandOnBlock(editor: Editor, id: CommandId, pos: number): v
 
   selectBlock(editor, block);
   runCommand(editor, id);
+}
+
+/**
+ * The conversion row that names the selection's construct, or `null` when none does
+ * (#286).
+ *
+ * The set of constructs is the command table's own `convertsBlock` rows, so there is
+ * no second list: the six non-heading rows name their node in `block`, and the six
+ * heading rows need their level as well — `core/commands.ts`'s `headingLevelOf` is
+ * the inverse of the mapping `headingCommand` already reads, so the level↔row fact
+ * stays in one place.
+ *
+ * The candidate is the **outermost** convertible node the selection starts in, not its
+ * immediate parent: a paragraph inside a list item or a quote is that construct's
+ * content, so the row that names the block is the list's or the quote's, and a
+ * paragraph in a table cell (a table is no conversion construct) is its own. The row
+ * is only returned when TipTap's own active test agrees, and that test requires the
+ * matched node ranges to cover the whole selection: a selection spanning a heading and
+ * a paragraph therefore marks nothing, and the mixed case needs no rule of ours.
+ */
+export function activeConversionCommand(editor: Editor): CommandId | null {
+  const { selection } = editor.state;
+  const convertible = new Set<string>(conversionCommands().map((command) => command.block));
+
+  let found: ProseMirrorNode | null = null;
+  for (let depth = 1; depth <= selection.$from.depth; depth += 1) {
+    const node = selection.$from.node(depth);
+    if (convertible.has(node.type.name)) {
+      found = node;
+      break;
+    }
+  }
+  if (found === null) return null;
+
+  const node: ProseMirrorNode = found;
+  const command =
+    node.type.name === "heading"
+      ? conversionCommands().find((one) => one.id === headingCommand(Number(node.attrs.level ?? 1)))
+      : conversionCommands().find((one) => one.block === node.type.name);
+  if (command === undefined) return null;
+
+  if (command.block === "heading") {
+    const level = headingLevelOf(command.id);
+    return level !== null && editor.isActive("heading", { level }) ? command.id : null;
+  }
+
+  return editor.isActive(command.block) ? command.id : null;
 }
 
 /**

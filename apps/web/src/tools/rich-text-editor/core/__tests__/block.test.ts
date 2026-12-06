@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   BLOCK_ALIGN_LABEL,
-  BLOCK_CONVERT_LABEL,
   BLOCK_DRAG_THRESHOLD,
   BLOCK_HANDLE_INSET,
   BLOCK_HANDLE_LABEL,
@@ -27,6 +26,7 @@ import {
   type BlockMenuRow,
 } from "@/tools/rich-text-editor/core/block";
 import { commandsInGroup } from "@/tools/rich-text-editor/core/commands";
+import { CONVERT_LABEL } from "@/tools/rich-text-editor/core/copy";
 
 /**
  * The block handle's rules (#229): what its menu offers, where the handle is
@@ -452,7 +452,7 @@ describe("blockMenuRows", () => {
       { id: "convert", kind: "submenu", label: "转换为" },
       { id: "align", kind: "submenu", label: "对齐" },
     ]);
-    expect(BLOCK_CONVERT_LABEL).toBe("转换为");
+    expect(CONVERT_LABEL).toBe("转换为");
     expect(BLOCK_ALIGN_LABEL).toBe("对齐");
   });
 
@@ -499,7 +499,7 @@ describe("blockMenuRows", () => {
       expect(blockMenuRows({ ...TARGET, ...UNALIGNED, node }).at(-1), node).toEqual({
         id: "convert",
         kind: "submenu",
-        label: BLOCK_CONVERT_LABEL,
+        label: CONVERT_LABEL,
       });
     }
   });
@@ -540,7 +540,7 @@ describe("blockMenuRows", () => {
     expect(blockMenuRows({ ...TARGET, ...UNALIGNED, node: "codeBlock" })).toEqual([
       ...OPERATIONS,
       { kind: "separator" },
-      { id: "convert", kind: "submenu", label: BLOCK_CONVERT_LABEL },
+      { id: "convert", kind: "submenu", label: CONVERT_LABEL },
       { kind: "language", label: "代码语言：无", value: null },
     ]);
   });
@@ -553,7 +553,7 @@ describe("blockMenuRows", () => {
     const rows = blockMenuRows({ ...TARGET, node: "codeBlock" });
 
     expect(rows.slice(-3)).toEqual([
-      { id: "convert", kind: "submenu", label: BLOCK_CONVERT_LABEL },
+      { id: "convert", kind: "submenu", label: CONVERT_LABEL },
       { id: "align", kind: "submenu", label: BLOCK_ALIGN_LABEL },
       { kind: "language", label: "代码语言：无", value: null },
     ]);

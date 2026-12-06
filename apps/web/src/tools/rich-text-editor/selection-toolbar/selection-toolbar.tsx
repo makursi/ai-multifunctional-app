@@ -7,6 +7,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Separator } from "@/components/ui/separator";
 
 import { CommandToggle } from "../command-toggle/command-toggle";
+import { ConvertControl } from "../convert-control/convert-control";
 import { commandsInGroup } from "../core/commands";
 import { LINK_ONLY_TOOLBAR_LABEL, SELECTION_TOOLBAR_LABEL } from "../core/copy";
 import { FLOATING_LAYER_Z_INDEX } from "../core/layers";
@@ -18,7 +19,14 @@ import { LinkControl } from "../link-control/link-control";
 import { pinnedRowBand } from "../pinned-row/pinned-row";
 
 /**
- * The toolbar that follows a selection: the inline marks and the link action.
+ * The toolbar that follows a selection: 转换为, the inline marks and the link action.
+ *
+ * Since #286 the row leads with the block's conversion — the same twelve rows 块操作's
+ * submenu and the slash menu's group draw — so the widest-scope action is the first
+ * thing a writer reads, and changing what a line is does not cost a trip to the
+ * margin. Its menu is `convert-control/convert-control.tsx`; the row's own placement
+ * is unchanged, and the content simply grows by the control and its hairline (the
+ * phone widths already rely on the row's own sideways scroll).
  *
  * Since #251 this row is where the link action's keyboard request lands: the pinned
  * row no longer carries a link control, so `Mod-K` — which the editor's own keydown
@@ -196,13 +204,14 @@ export function SelectionToolbar({
     <div
       aria-label={selection.empty ? LINK_ONLY_TOOLBAR_LABEL : SELECTION_TOOLBAR_LABEL}
       /*
-       * Six marks and the link are 375px of controls at the 44px floor, and the
-       * placement keeps 8px from either edge — 391px, which a 360px or 375px
-       * viewport cannot give. A row that cannot fit scrolls rather than shrinking
-       * a control below 44px, wrapping into a second line, or growing past the
-       * viewport's edge. `max-w` keeps the box inside the viewport, so the
-       * placement's own clamp has something true to clamp; the content is
-       * reachable by the same swipe the row takes at these widths.
+       * 转换为, six marks and the link are about 436px of controls at the 44px
+       * floor, and the placement keeps 8px from either edge — 452px, which a 360px
+       * or 375px viewport cannot give. A row that cannot fit scrolls rather than
+       * shrinking a control below 44px, wrapping into a second line, or growing
+       * past the viewport's edge. `max-w` keeps the box inside the viewport, so the
+       * placement's own clamp has something true to clamp; the content is reachable
+       * by the same swipe the row took before #286, when it was already at or past
+       * the cap at these widths.
        */
       className="flex max-w-[calc(100vw_-_16px)] [scrollbar-width:thin] items-center gap-2 overflow-x-auto rounded-lg border border-border bg-background p-1 shadow-sm [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border"
       ref={barRef}
@@ -214,8 +223,19 @@ export function SelectionToolbar({
         zIndex: FLOATING_LAYER_Z_INDEX,
       }}
     >
+      {/*
+       * 转换为 leads the row (#286): the row's widest-scope action is the first thing
+       * a writer reads, and the hairline behind it keeps it from reading as a seventh
+       * mark. The row's content grows by 61px — the 44px control, two 8px gaps and a
+       * hairline — which is accepted: above 768 the row still fits its column, and at
+       * 360/375/390 the link was already behind the row's own swipe.
+       */}
       {selection.empty ? null : (
         <>
+          <ConvertControl editor={editor} />
+
+          <Separator className="h-6" orientation="vertical" />
+
           {commandsInGroup("mark").map((command) => (
             <CommandToggle
               command={command}

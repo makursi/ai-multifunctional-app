@@ -52,6 +52,7 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { type TextAlignment } from "./align";
 import { CODE_LANGUAGE_LABEL, codeLanguageRowLabel } from "./code-language";
 import { commandsInGroup, conversionCommands, type CommandId } from "./commands";
+import { CONVERT_LABEL } from "./copy";
 
 /** The handle's accessible name: a button that names the block it acts on. */
 export const BLOCK_HANDLE_LABEL = "块手柄";
@@ -225,9 +226,6 @@ export const BLOCK_NODE_ROWS: readonly BlockNodeRowSpec[] = [
   { id: "code-language", label: CODE_LANGUAGE_LABEL, node: "codeBlock" },
 ];
 
-/** The conversion row's words, and the accessible name of the menu it opens. */
-export const BLOCK_CONVERT_LABEL = "转换为";
-
 /**
  * The alignment row's words, and the accessible name of the menu it opens (#249).
  *
@@ -363,7 +361,7 @@ export function blockMenuRows(target: BlockMenuTarget): readonly BlockMenuRow[] 
   const nodeRows: BlockMenuRow[] = [];
 
   if (convertible(target.node)) {
-    submenus.push({ id: "convert", kind: "submenu", label: BLOCK_CONVERT_LABEL });
+    submenus.push({ id: "convert", kind: "submenu", label: CONVERT_LABEL });
   }
   if (target.alignment !== null) {
     submenus.push({ id: "align", kind: "submenu", label: BLOCK_ALIGN_LABEL });

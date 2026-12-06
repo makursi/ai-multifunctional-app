@@ -4,6 +4,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 import { firstEnabledRow, stepMenuFocus } from "./menu-focus";
 
@@ -64,6 +65,17 @@ export interface ValueMenuRow<Id extends string = string> {
 }
 
 export interface ValueMenuListProps<Id extends string = string> {
+  /**
+   * What the surface that places the list adds to its root (#286).
+   *
+   * The same seam `SlashMenu` has (#258), for the same reason: the surface owns the
+   * height, and the list owns the rows. 块操作's submenus are drawn inside a card
+   * that already scrolls, so they pass nothing; the selection row's 转换为 is its own
+   * popover, and the list takes the cap the popper measured there. Putting the cap
+   * here rather than on the popover's content keeps the `role="menu"` element's own
+   * box the one the Instrument reads and the one a falsification injection breaks.
+   */
+  readonly className?: string;
   /** The menu's name; `转换为` and `对齐` are the ones a submenu carries. */
   readonly label: string;
   /**
@@ -76,13 +88,25 @@ export interface ValueMenuListProps<Id extends string = string> {
 }
 
 /**
+ * The list's own frame, before the surface that places it adds anything.
+ *
+ * It is a column of rows and nothing else: the placement surface supplies the card,
+ * the padding and — where it needs one — the height. The two are merged through the
+ * site's `cn` rather than concatenated, so a class a future placement passes that
+ * conflicts with `flex flex-col` replaces it instead of surviving beside it.
+ */
+const LIST_CLASS = "flex flex-col";
+
+/**
  * The menu list itself: the rows, their current value, and the arrow-key walk.
  *
  * It is the whole of a value menu now: 转换为 and 对齐 draw it inside 块操作's own
  * card (#249), and one renderer for the rows means the surfaces cannot drift apart
- * about what a row looks like or what the arrows do.
+ * about what a row looks like or what the arrows do. Since #286 it also draws the
+ * selection row's 转换为, whose popover passes the height cap through `className`.
  */
 export function ValueMenuList<Id extends string>({
+  className,
   label,
   onExit,
   onSelect,
@@ -117,7 +141,7 @@ export function ValueMenuList<Id extends string>({
   return (
     <div
       aria-label={label}
-      className="flex flex-col"
+      className={cn(LIST_CLASS, className)}
       onKeyDown={onKeyDown}
       ref={menu}
       role="menu"
