@@ -39,40 +39,27 @@ Next.js site made of single-purpose browser tools.
 | `pnpm gate`               | the CI chain locally (`--full` adds build and e2e) |
 
 **The two instruments** live in `apps/web/scripts/` (`node:` plus CDP, against a
-Chrome you start) and answer the two questions a build cannot: _did this change
-move anything on screen_, and _is every control the page declares still there
-and still a target_. `pnpm --filter @toolbox/web fingerprint capture|compare`
+Chrome you start). `pnpm --filter @toolbox/web fingerprint capture|compare`
 (`ui-fingerprint.mjs`) snapshots every page at five widths in both colour
-schemes and diffs two snapshots; it stays local, because its "before" is a file
-a person saved on this machine. `pnpm --filter @toolbox/web touch-targets`
-(`touch-targets.mjs`) measures every `.touch-target` control's hit area and
-checks the controls and regions each page declares. **CI runs that one**, with
-its falsification mode, as the Hit areas step in `.github/workflows/ci.yml` —
-after the gate, on the build the gate already drove, with the browser the gate
-pinned — because a threshold nobody runs is not a check, and this probe was
-found red on the cover generator's page for five days. What it can fail on is in
-the instruments' module (`apps/web/docs/design/instruments.md#touch-targets`),
-and the usage of both, including the Chrome they need already running, is in
-each script's header comment.
+schemes and diffs two snapshots; it stays local.
+`pnpm --filter @toolbox/web touch-targets` (`touch-targets.mjs`) measures every
+`.touch-target` control's hit area and checks the controls and regions each page
+declares. **CI runs that one**, with its falsification mode, as the Hit areas
+step in `.github/workflows/ci.yml` — after the gate, on the build the gate
+already drove, with the browser the gate pinned. What it can fail on is in the
+instruments' module (`apps/web/docs/design/instruments.md#touch-targets`), and
+the usage of both, including the Chrome they need already running, is in each
+script's header comment.
 
 `pnpm e2e` is the other half, and it **is** a `turbo` task: `@playwright/test`
-against a production build, in `apps/web/e2e/`, never on `dev` (the dev server
-holds hydration back, so a green run against it would mean nothing). **The
-gate's `webServer` is the one owner of that build**
-(`apps/web/playwright.config.ts`): it runs `next build && next start` with the
-gate's own environment, because a stored picture's absolute URL is a
-`NEXT_PUBLIC_*` value Next inlines into the browser bundle at build time, so a
-server started with the value cannot supply it to a build that did not see it.
-The `e2e` task therefore does **not** depend on `build` in `turbo.json` — a
-second owner would build the same tree twice and, worse, let a reused server
-carry a build from another environment. It needs its browser once per machine —
-`pnpm --filter @toolbox/web exec playwright install chromium`, ~200MB, which
-`pnpm install` deliberately does not do; on a slow link
-`PLAYWRIGHT_DOWNLOAD_HOST=https://cdn.npmmirror.com/binaries/playwright` turned
-ten minutes into one here. The seam between the gate and the two instruments is
-the subject of `docs/adr/0012-playwright-for-the-browser-gate.md`: **an
-instrument measures, the gate asserts** — and the instrument that carries a
-threshold now does its measuring in CI, where its numbers can stop a build.
+against a production build, in `apps/web/e2e/`, never on `dev`. **The gate's
+`webServer` is the one owner of that build** (`apps/web/playwright.config.ts`):
+it runs `next build && next start` with the gate's own environment. The `e2e`
+task does **not** depend on `build` in `turbo.json`. It needs its browser once
+per machine — `pnpm --filter @toolbox/web exec playwright install chromium`; on
+a slow link
+`PLAYWRIGHT_DOWNLOAD_HOST=https://cdn.npmmirror.com/binaries/playwright` turns
+ten minutes into one.
 
 ## Layout
 
@@ -253,6 +240,12 @@ Traps that cost an hour to find the first time and that no check can see.
   `node process exited before we could connect`, exit code `0xc0000142` — is a
   Turbopack flake on this machine. Retry once before treating it as a
   regression.
+- **The gate's `webServer` builds the tree when it starts, so an edit made while
+  that build runs reddens it.** The failure names the build and does not
+  reproduce: `[WebServer] Failed to type check.` then
+  `Error: Process from config.webServer was not able to start.` Finish the edit
+  before starting the gate; a `webServer` failure that a direct `pnpm typecheck`
+  and `pnpm build` cannot reproduce is that race, not a regression.
 - **Build large fixtures in a page that is not the one under test.** Generating
   a 13.7 MB PNG and then uploading it from that same page wedged the renderer
   twice; a fresh page took the same file in 9 ms. The mechanism is unknown, so
@@ -290,10 +283,14 @@ Traps that cost an hour to find the first time and that no check can see.
   handler rather than a missing scroll. Measure _after_
   `scrollIntoViewIfNeeded()`, and assert the point is inside
   `page.viewportSize()` so the failure is loud (`e2e/tool-page.ts`).
-- **`pnpm start -- -p 3111` does not work under pnpm 12**: the `--` reaches
-  `next`, which reads `-p` as a project directory and exits. Write
-  `pnpm start -p 3111`, or `pnpm exec next start -p 3111` when the command is
-  generated rather than typed.
+- **`--` reaches the command inside, not past it.** Under pnpm 12
+  `pnpm start -- -p 3111` gives `next` a `-p` it reads as a project directory
+  and exits; write `pnpm start -p 3111`, or `pnpm exec next start -p 3111` when
+  the command is generated rather than typed. The gate's task has the same trap
+  and echoes it: `pnpm --filter @toolbox/web e2e -- -g "<name>"` runs
+  `playwright test "--" "-g" …`, the separator arriving as an argument like the
+  rest. Run one case through the package's own executor instead —
+  `PW_PORT=<port> pnpm --filter @toolbox/web exec playwright test -g "<name>"`.
 
 ## Agent skills
 
@@ -312,6 +309,11 @@ The five canonical triage roles map 1:1 to `needs-triage`, `needs-info`,
 
 A background implementer's protocol — worktree base, checks, landing, the single
 report — is `docs/agents/implementer-brief.md`.
+
+### Review dispatch
+
+A review axis's protocol — read-only, one diff dump, the standards sources, the
+single report — is `docs/agents/review-brief.md`.
 
 ### Domain docs
 
