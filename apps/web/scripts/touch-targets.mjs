@@ -450,6 +450,14 @@ const PAGES = [
      * with 块类型's popover: it was the last popover trigger in the row, and the
      * claim's only subject left the page with it. 转换为 and 对齐 remain 块操作's
      * second column, read by `block-submenus`.
+     *
+     * #286 gives the selection row a leading 转换为. It exists only while text is
+     * selected, so it is not in `controls` either; `convertMenu` is the hook that
+     * reaches the row the way a visitor does — the `selection` probe, then the
+     * trigger pressed by name — and `convert-menu-box` reads the menu's own box
+     * against the viewport and against the cap the placement gave it. Its rows are
+     * the shared list's and are already measured twice by `block-submenus`, so the
+     * claim reads the box and not a third walk of the same 44px.
      */ controls: [
       "切换到",
       "返回首页",
@@ -538,6 +546,17 @@ const PAGES = [
       block: '[data-slot="rich-text-canvas"] h1',
       row: '[data-slot="rich-text-toolbar"]',
       toolbar: '[aria-label="选中文本的格式"]',
+    },
+    convertMenu: {
+      // 转换为 in the selection row (#286). The trigger is the row's leading control,
+      // the menu is the list it opens — named by the same word the block menu's
+      // submenu uses, so the selector is scoped to the row's own trigger and not by
+      // `aria-label` alone. The menu exists only between a press and a close, so the
+      // hook reaches the state the way a visitor does and the reading is the list's
+      // own box; the editable is where the selection that draws the row is made.
+      editable: '[aria-label="文档内容"]',
+      menu: '[role="menu"][aria-label="转换为"]',
+      trigger: '[aria-label="选中文本的格式"] [aria-label="转换为"]',
     },
     slash: {
       // The menu `/` opens (#251), the one moved surface this Instrument had no
@@ -1176,6 +1195,44 @@ assertNoDanglingInterpolation(
   "SELECTION_CLEARANCE",
   SELECTION_CLEARANCE({ block: "", row: "", toolbar: "" }),
 );
+
+/**
+ * The 转换为 menu's own box, and the height the placement gave it (#286).
+ *
+ * The menu is transient — it exists between the press on the selection row's leading
+ * control and the close — so the reading is taken while the `measureConvertMenu` hook
+ * has it open, before Escape puts it away. The subject is the list's own
+ * `role="menu"` element: the rows inside it are the shared value list's, already
+ * measured twice by the block menu's claim, so what this expression reads is the box
+ * the visitor sees rather than a third walk of the same 44px.
+ *
+ * `max-height` is read because it is the cap the placement gave the list: the surface
+ * passes Radix's measured available height as a class, so the resolved value is the
+ * height the menu was *given*. `none` is the answer of a list nothing capped — which
+ * is what the falsification injection leaves behind — and the predicate has to treat
+ * that as a red rather than as an unbounded pass. The reading does not decide; the
+ * claim's predicate does.
+ *
+ * No backticks in here: the expression is itself a template literal (#108).
+ */
+const CONVERT_MENU_BOX = (convert) => `(() => {
+  const menu = document.querySelector(${JSON.stringify(convert.menu)});
+  if (menu === null) return JSON.stringify({ missing: "转换为" });
+  const box = menu.getBoundingClientRect();
+  return JSON.stringify({
+    box: {
+      bottom: Math.round(box.bottom),
+      height: Math.round(box.height),
+      left: Math.round(box.left),
+      right: Math.round(box.right),
+      top: Math.round(box.top),
+    },
+    given: getComputedStyle(menu).maxHeight,
+    viewport: { height: window.innerHeight, width: window.innerWidth },
+  });
+})()`;
+
+assertNoDanglingInterpolation("CONVERT_MENU_BOX", CONVERT_MENU_BOX({ menu: "" }));
 
 /**
  * The image panel's box, the picture it is drawn for, and the viewport.
@@ -2956,6 +3013,64 @@ async function measureSlashMenu(client, slash, row) {
 }
 
 /**
+ * Reach 转换为 in the selection row and read the menu's own box (#286).
+ *
+ * The menu exists only between a press and a close, so the state is reached the way a
+ * visitor reaches it: `selectTextOnce` puts words in the first block inside the
+ * declared editable and selects them (the same probe the selection claim uses, and the
+ * only selection the row follows), the row's leading trigger is pressed by name, the
+ * list is waited for by its own name rather than by a sleep, and the box is read after
+ * the popover's entrance has finished — the block submenus' hook waits for the same
+ * reason. Escape, the browser's own key, closes the menu and returns the focus to the
+ * trigger; the page's scroll is put back for the reason the slash hook's is.
+ *
+ * `missing` is what did not arrive: a declaration that cannot reach its own state is a
+ * failure, not silence.
+ */
+async function measureConvertMenu(client, convert) {
+  const scroll = await client.evaluate("window.scrollY");
+
+  await selectTextOnce(client, { block: `${convert.editable} > :first-child` });
+  await waitForElement(client, convert.trigger);
+
+  const pressed = await clickOnce(client, convert.trigger);
+  if (pressed !== true) {
+    await client.evaluate(`window.scrollTo(0, ${scroll})`);
+    return { missing: "转换为（选择行里没有那个触发器）" };
+  }
+
+  await waitForElement(client, convert.menu);
+
+  const opened = await client.evaluate(
+    `document.querySelector(${JSON.stringify(convert.menu)}) !== null`,
+  );
+  if (opened !== true) {
+    await client.evaluate(`window.scrollTo(0, ${scroll})`);
+    return { missing: "转换为" };
+  }
+
+  await client.settle();
+  const reading = JSON.parse(await client.evaluate(CONVERT_MENU_BOX(convert)));
+
+  // The menu is transient, and the claims after this one read the page they expect:
+  // Escape is the visitor's own way out, and the one close that leaves the focus on
+  // the control the menu came from.
+  for (const type of ["keyDown", "keyUp"]) {
+    await client.send("Input.dispatchKeyEvent", {
+      code: "Escape",
+      key: "Escape",
+      nativeVirtualKeyCode: 27,
+      type,
+      windowsVirtualKeyCode: 27,
+    });
+  }
+  await waitForGone(client, convert.menu);
+
+  await client.evaluate(`window.scrollTo(0, ${scroll})`);
+  return reading;
+}
+
+/**
  * Reach the one state the 表格 control exists in, and read it with its menu (#250).
  *
  * The control is conditional — it renders only while the caret is inside a table —
@@ -4260,6 +4375,73 @@ const CLAIMS = [
     },
   },
   {
+    name: "convert-menu-box",
+    about:
+      "the 转换为 menu in the selection row is drawn with height, inside the viewport, and never taller than the height it was given",
+    /*
+     * The menu is transient and its cap is placement's own answer, so this is a
+     * state-reaching claim with an injected falsification: `measureConvertMenu`
+     * presses the row's leading control the way a visitor does, and the entry in the
+     * list removes the cap from the list's own `role="menu"` element. The rows inside
+     * it are the shared value list's and are already measured twice by
+     * `block-submenus`, so this claim reads the box and not a third row walk.
+     */
+    falsification: { injection: true },
+    per: "page",
+    only: (ctx) => ctx.page.convertMenu !== undefined,
+    prepare: async (ctx) => {
+      ctx.reset();
+      await selectTextOnce(ctx.client, {
+        block: `${ctx.page.convertMenu.editable} > :first-child`,
+      });
+      await waitForElement(ctx.client, ctx.page.convertMenu.trigger);
+    },
+    read: (ctx) => measureConvertMenu(ctx.client, ctx.page.convertMenu),
+    judge: (reading) => {
+      if (reading.missing !== undefined) {
+        return [
+          {
+            ok: false,
+            line: `  FAIL  the 转换为 menu's box could not be read — ${reading.missing} did not arrive`,
+          },
+        ];
+      }
+      const { box, given, viewport } = reading;
+      // The height the placement gave the list is the `max-height` class it was
+      // handed. `none` is a list nothing capped — the state the falsification leaves
+      // behind — and it is a failure rather than an unbounded pass.
+      const givenPx = given === "none" ? null : Number.parseFloat(given);
+      const drawn = box.height > 0;
+      const inside =
+        box.left >= 0 &&
+        box.top >= 0 &&
+        box.right <= viewport.width + 1 &&
+        box.bottom <= viewport.height + 1;
+      const capped = givenPx !== null && box.height <= givenPx + 1;
+      const problems = [
+        drawn ? null : "the menu was drawn with no height",
+        inside
+          ? null
+          : `its box ${box.left}..${box.right} x ${box.top}..${box.bottom} is outside the ${viewport.width}x${viewport.height} viewport`,
+        capped
+          ? null
+          : givenPx === null
+            ? "the menu has no height cap at all"
+            : `its ${box.height}px is past the ${given} it was given`,
+      ].filter((problem) => problem !== null);
+      const ok = problems.length === 0;
+
+      return [
+        {
+          ok,
+          line: `  ${ok ? "PASS" : "FAIL"}  the 转换为 menu is ${box.height}px tall from ${box.top} to ${box.bottom} in a ${viewport.height}px viewport, inside it horizontally (${box.left}..${box.right} of ${viewport.width}), and its cap is ${given}${
+            ok ? "" : ` — ${problems.join("; ")}`
+          }`,
+        },
+      ];
+    },
+  },
+  {
     name: "image-panel-clearance",
     about:
       "the panel an image gets sits outside the picture it edits, below the pinned row, and inside the viewport",
@@ -4993,6 +5175,15 @@ const FALSIFY = [
     page: "rich-text-editor",
     property: "max-height",
     selector: '[role="menu"][aria-label="插入内容"]',
+    value: "none",
+  },
+  {
+    case: { height: 667, width: 375 },
+    claim: "convert-menu-box",
+    note: "the selection row's 转换为 menu cap (#286): 375×667 is the case where the twelve 44px rows cannot fit below the row, so `max-height: none` on the list's own element leaves it 528px tall with no height it was given — the predicate reads `max-height: none` as the failure of the cap rather than as an unbounded pass. The injection is the list's own role=menu element, so no other claim's subject is touched: the rows stay 44px, and only this reading moves",
+    page: "rich-text-editor",
+    property: "max-height",
+    selector: '[role="menu"][aria-label="转换为"]',
     value: "none",
   },
   {
