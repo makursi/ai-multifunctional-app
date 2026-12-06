@@ -23,6 +23,14 @@ here re-runs it.
       `aria-pressed` follows; 高亮's case does the same and a reload keeps the `<mark>`.
       (Since #251 this row is the marks' only resting surface: the row above the canvas
       no longer renders them.)
+- [ ] **▣** 转换为 is the row's leading control: pressing it opens one menu of twelve
+      rows in the command table's order with `aria-current` on 正文 for a body
+      paragraph; 标题 2 turns the selected paragraph into an h2 while the row stays on
+      screen and reopening the menu marks 标题 2; 正文 turns it back; 项目符号列表 wraps
+      the selection in a `ul` and the row survives it; Escape closes the menu and
+      leaves the focus on the trigger; a caret in another block takes both the menu
+      and the row away. The menu's own box is the hit-area instrument's
+      `convert-menu-box`.
 - [ ] **▣** 对齐 is the second submenu of 块操作 since #249: opening it from 块操作's
       对齐 row marks the value the named block carries with `aria-current` on that row
       and only it, each value sets the paragraph's or the heading's alignment, 左
@@ -386,6 +394,14 @@ here re-runs it.
       box stays inside the viewport. The instrument prints the row's box at all five
       widths; the swipe itself is a person's, and a real phone's touch arbitration is
       not something the gate can simulate.
+- [ ] At 360 / 375 / 390px, 转换为 is the row's leading control and the menu it opens
+      stays inside the viewport: the twelve rows scroll inside the menu itself so
+      代码块 is reachable by swiping the menu, the page does not move sideways, and a
+      thumb on the trigger does not scroll the page under it. The row's link now sits
+      behind the same sideways swipe that already reached it. The menu's box, its cap
+      and its own scroll are the instrument's `convert-menu-box`; the swipe, the real
+      thumb and the feel of a twelve-row menu under one are a person's.
+      (#286)
 - [ ] The slash menu opens where the caret is, does not open for a `/` typed in the
       middle of a sentence, in the title heading, or in a list item's paragraph, and
       the selection toolbar follows a page scroll while it is open. Where it sits at

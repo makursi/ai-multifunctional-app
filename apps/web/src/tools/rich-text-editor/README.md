@@ -66,10 +66,11 @@ names carries, with left as the absence of the attribute. The HTML file writes i
 `style="text-align: center"` and the
 sanitiser reads it back; the Markdown file keeps the words and drops the layout,
 which is that format's second documented degradation after the image's width. Six
-marks and the link are 375px of controls at the 44px floor, and the row keeps 8px
-from either edge, so a 360px or 375px viewport cannot hold it: at those widths the
-selection row scrolls sideways inside its own box rather than shrinking a control,
-wrapping, or growing past the viewport's edge.
+marks and the link are 375px of controls at the 44px floor, and since #286 the
+leading 转换为 adds about 61px; the row keeps 8px from either edge, so a 360px or
+375px viewport cannot hold it: at those widths the selection row scrolls sideways
+inside its own box rather than shrinking a control, wrapping, or growing past the
+viewport's edge.
 
 This slice (#234) names the last three heading levels. 标题 4, 标题 5 and 标题 6 join
 the command table's block group, so the slash menu and the block's own 转换为 offer
@@ -321,13 +322,30 @@ and parses from no HTML, so a paste cannot bring one back. What inserts it, what
 reads the file and what sends it are later tickets: this slice builds the node,
 the view and the live map, and mounts neither.
 
+This slice (#286) puts 转换为 at the leading edge of the selection row. The row a
+writer already has beside their words could change how the words look and could not
+change what the line is; the block handle's 转换为 was three presses and a pointer
+trip away, and on a phone a small target beside the text. The one 44px icon-only
+control opens the same twelve rows in the command table's order, marks the
+selection's own construct with `aria-current`, and converts every block the selection
+touches — a selection spanning a heading and a paragraph marks nothing, which is the
+library's own active test answering rather than a rule of ours. The menu is a
+registry popover opened below the trigger and capped at the height the popper
+measured, scrolling inside itself; the shared value list draws the rows, and the
+surface passes only the cap. A commit closes the menu and leaves the canvas focused,
+Escape returns the focus to the trigger, and an outside press leaves it where the
+visitor pressed. The word 转换为 moved into `core/copy.ts`, because three surfaces now
+draw it. The row's content grows by about 61px: above 768 it still fits its column,
+and at 360 / 375 / 390 the row was already at or past its cap, so the link follows
+the control behind the same swipe that already reached it.
+
 The row above the canvas (#207, re-cut in #251) is what a writer reaches without
 leaving the keyboard: 撤销, 重做 and 插入图片 at rest, with the save status and the
 文件 menu at the right end and 表格 appearing only while the caret is inside a table.
 Everything else the document can do lives on the surface it acts on: the toolbar
-that follows a selection for the six marks and the link, the slash menu for the
-constructs a line can become or receive, and the block handle's 转换为 and 对齐 for a
-block's type and alignment. The row reads the editor's state only for the two
+that follows a selection for 转换为, the six marks and the link, the slash menu for
+the constructs a line can become or receive, and the block handle's 转换为 and 对齐
+for a block's type and alignment. The row reads the editor's state only for the two
 history buttons and the conditional table control, so a mark that is on says so in
 the row that renders it, and the save status is the one thing on this row that
 changes without a press.
@@ -347,11 +365,12 @@ downloaded file still shows it away from this site; a `data:` picture is still
 written as itself, and with no public host configured the destination is the
 same-origin path.
 
-Everything the four surfaces can do comes from one table in the Tool's pure core
+Everything the five surfaces can do comes from one table in the Tool's pure core
 (`core/commands.ts`): the slash menu offers its block rows, the floating toolbar its
-marks plus the link, the block menu its conversion list (正文, 标题 1–6, the three
-lists, 引用 and 代码块, from the `convertsBlock` predicate), and the row above the
-canvas its two history buttons and the two interface commands (插入图片 and, while
+marks plus the link and, since #286, its own 转换为 menu (正文, 标题 1–6, the three
+lists, 引用 and 代码块, from the `convertsBlock` predicate), the block menu its
+conversion list from that same predicate and its alignment list, and the row above
+the canvas its two history buttons and the two interface commands (插入图片 and, while
 the caret is in a table, 表格). What each command _does_ is one executor in
 `editor/execute.ts`, and that map is typed
 `Record<Exclude<CommandId, "link" | "image" | "table">, …>`, so a command in the
@@ -391,7 +410,8 @@ slash-menu/slash-menu-extension.ts       `/` at the start of a paragraph, and th
 slash-menu/slash-menu.tsx                the menu itself: its two labelled groups, rows, arrow keys, Enter — also drawn by 在上方插入
 slash-menu/apply-slash-command.ts        what applying one 插入内容 row does, shared by the slash menu and the insert button
 pinned-row/pinned-row.tsx                the wrapper that pins the row: `sticky top: 0`, the page background behind the card's corners, the layer under the floating surfaces, the band the three fixed surfaces read, and the caret's scroll padding
-selection-toolbar/selection-toolbar.tsx  the row that follows a selection: the marks and the link, drawn where `core/selection-toolbar.ts` places it; it receives the `Mod-K` request (#251) and mounts in its link-only state when that request arrives at a caret (#253)
+selection-toolbar/selection-toolbar.tsx  the row that follows a selection: 转换为 at the leading edge, the marks and the link, drawn where `core/selection-toolbar.ts` places it; it receives the `Mod-K` request (#251) and mounts in its link-only state when that request arrives at a caret (#253)
+convert-control/convert-control.tsx      the row's 转换为: one 44px trigger opening the table's twelve conversion rows in a registry popover, with the selection's own construct marked and the shared value list drawing the rows (#286)
 command-toggle/command-toggle.tsx        one command as a toggle, the pressed state's one appearance and hit area
 link-control/link-control.tsx            the link action's trigger, field, 应用 and 移除
 image-insert/image-insert.tsx            插入图片: the button, the hidden file input it opens, and where a menu's file belongs (above a named block, or at the caret)
@@ -402,7 +422,7 @@ table-control/table-control.tsx          the conditional 表格 control: the con
 block-handle/block-handle.tsx            the rail: 在上方插入 and 块手柄, the 块操作 menu with its actions, its 转换为 and 对齐 columns and 代码语言's form, the insert menu, the handle's placement and hover, and the drop line's div
 value-menu/value-menu.tsx                the "current value" menu's list: the rows with `aria-current` and the arrow-key walk, the one close rule; drawn by 转换为 and 对齐 in 块操作's second column (the popover trigger half retired with 块类型 in #251)
 value-menu/menu-focus.ts                 the enabled-row walk and the first-enabled-row open focus: the value menus and 块操作 take both, 插入内容 only the open focus because its arrows index a filtered list
-editor/execute.ts                        what each command does: one executor for all four surfaces, the table's seven, and the block's eight transactional operations plus 代码语言's setBlockLanguage
+editor/execute.ts                        what each command does: one executor for all five surfaces, the table's seven, the block's eight transactional operations, 代码语言's setBlockLanguage, and the selection's active-construct test
 editor/download.ts                       the one blob-and-anchor download: the two exports and 下载图片's own bytes
 editor/align-extension.ts                TextAlign configured for the two node types and three values, with its four key bindings removed
 editor/block-drag.ts                     the decoration that dims the block a drag is moving
@@ -517,9 +537,10 @@ scroll. The fingerprint's baseline is a local file, not a repository one.
    Every control is a real `<button>` with its own 44px box; the two history buttons
    say why they are disabled when they are (没有可撤销的步骤。 / 没有可重做的步骤。).
    The document's formatting commands live where they act: a selection of text shows
-   the selection toolbar, whose six marks toggle with `aria-pressed` and whose link
-   field sets, edits or removes a link, and typing `/` opens the menu of the
-   constructs a line can become or receive. A selected node — a picture, an upload
+   the selection toolbar, whose leading 转换为 opens the twelve constructs the line
+   can become with the one in force marked, whose six marks toggle with `aria-pressed`
+   and whose link field sets, edits or removes a link, and typing `/` opens the menu of
+   the constructs a line can become or receive. A selected node — a picture, an upload
    block — holds no words, so that row is not drawn for it: the picture draws its own
    图片操作 panel and the block its own 换一个文件, and nothing else (#284). 高亮 is the sixth mark, and its `<mark>`
    carries no colour — the fill is the site's token. Undo and redo work from the row
@@ -578,9 +599,15 @@ scroll. The fingerprint's baseline is a local file, not a repository one.
    typed. Each rule needs its complete construct, so `#没有空格`, `-没有空格`,
    `` `未闭合 `` and `**未闭合` stay text — the gate holds both ends.
 10. **Select and format.** A selection of text shows the floating toolbar just above
-    the words (below them when there is no room above), with the six inline marks and
-    the link action; pressing one applies it to the document selection the editor
-    holds, and `Mod-K` opens the link field in the same row. A selected node is not a
+    the words (below them when there is no room above), with 转换为 at its leading
+    edge, the six inline marks and the link action; pressing one applies it to the
+    document selection the editor holds, and `Mod-K` opens the link field in the same
+    row. 转换为 opens the table's twelve conversion rows in a menu below the trigger,
+    marks the construct the selection already is with `aria-current` and converts
+    every block the selection touches — a selection spanning two constructs marks
+    none — and its menu closes on a commit, on Escape (back to the trigger) or on an
+    outside press, while the row stays on screen so the marks are one press away
+    (#286). A selected node is not a
     selection of words, so that row is not drawn for it: a picture draws only its
     图片操作 panel, and `Mod-K` there opens nothing, because a link is a mark on text
     (#284). With a caret and no selection the row is absent too, except for `Mod-K`:
@@ -707,6 +734,13 @@ browser and covers the items marked **▣**:
   placement (outside the selected words, below the pinned row, inside the viewport)
   is the hit-area instrument's `selection-toolbar-clearance`, not this file's: it is
   geometry, and the site's tier rule puts that in `apps/web/scripts/`.
+- ▣ 转换为 is the row's leading control: pressing it at its coordinates opens one menu
+  of twelve rows in the command table's order, with `aria-current` on 正文 for a body
+  paragraph; 标题 2 turns the selected paragraph into an h2 while the row stays on
+  screen and reopening the menu marks 标题 2; 正文 turns it back; 项目符号列表 wraps the
+  selection in a `ul` and the row survives it; Escape closes the menu and leaves the
+  DOM focus on the trigger; a caret in another block takes the menu and the row away.
+  The menu's own box is the hit-area instrument's `convert-menu-box`.
 - ▣ Undo and redo work from the keyboard (`Control+z`, `Control+Shift+z`) and from
   the toolbar's own buttons.
 - ▣ The keyboard shortcuts reach a mark (`Control+B`), the link (`Control+K` opens
