@@ -3,7 +3,8 @@
 The invariant half of a background implementer's dispatch: what every
 implementer does, whatever the ticket. A dispatch names the ticket, the
 worktree, the branch and the integration branch; it adds the ticket's own scope
-and nothing else.
+and nothing else. A dispatch names a section, a symbol or a document, never a
+line number, because a line number rots on the next commit.
 
 ## Setup
 

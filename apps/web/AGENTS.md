@@ -47,31 +47,11 @@ get named in this file, never restated: two copies of a sentence drift apart.
 
 ## The two tiers of browser check, and their names
 
-`e2e/` is the **gate**: `@playwright/test`, the production build, every pull
-request. It asserts what the site _does_ — a real pointer landing on the control
-it looks like it landed on, a file going in and coming back out as a valid file,
-no request off this origin. **The gate builds the App it drives**, inside its
-own `webServer` (`playwright.config.ts`), because the store's public host is a
-`NEXT_PUBLIC_*` value inlined at build time: `pnpm e2e` needs no `build` before
-it, and the `e2e` task does not depend on one.
-
-`scripts/` is the **instruments**: `node` plus CDP, printing numbers.
-`ui-fingerprint.mjs` says whether anything moved between two snapshots, against
-a Chrome you started; `touch-targets.mjs` says how big a hit area really is,
-whether the controls and regions each page declares are there and still carry
-the hit-area class, and whether anything on a page still carries the outgoing
-layer's class names — and **also runs in CI** (the Hit areas step), where it
-exits 1 on the conditions `apps/web/docs/design/instruments.md#touch-targets`
-states, and the same step runs the instrument's falsification mode, so every
-claim's injection is proved unattended (#109).
-
-The directories are named for the tier, not for the tool, and neither is a
-`tests/`: the unit tests are already `__tests__/*.test.ts` beside the code they
-cover, so a third name would say nothing about which runner runs what. A claim
-about how something is _drawn_ goes in `scripts/`; a claim about what it _does_
-goes in `e2e/`; when it could be either, `scripts/` wins — see
-`docs/adr/0012-playwright-for-the-browser-gate.md`, and each script's header
-comment for its usage, including the Chrome it needs already running.
+The root `AGENTS.md` owns the rule that splits them, and the names, under
+Conventions; this file points at it rather than stating it a second time. What
+is true of this package alone: **the gate builds the App it drives**, inside its
+own `webServer` (`playwright.config.ts`), so `pnpm e2e` needs no `build` ahead
+of it.
 
 ## Running two worktrees at once
 
