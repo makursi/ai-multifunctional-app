@@ -9,6 +9,26 @@ the GitHub issue the tree produced.
 Conventions: dates are absolute. "Rejected" branches are the ones a future
 reader would otherwise propose again.
 
+## Index
+
+The interface areas by their own terms, and the tree that settled each. Grep the
+area here, then read the tree it names from its heading below. Every tree is
+named once; a row that names two trees is an area both settled.
+
+| 界面区域                                                   | 定下它的树                                       |
+| ---------------------------------------------------------- | ------------------------------------------------ |
+| 选中工具栏 / 浮动工具栏（「转换为」、节点选区与量具读数）  | `V7`, `a node selection's only surface`          |
+| 编辑器工具栏 / 吸顶行 / 浮动层（斜杠菜单的两组）           | `V5`                                             |
+| 命令表 / 草稿与保存                                        | `Rich Text Editor`                               |
+| 块手柄与块菜单 / 高亮 / 对齐（含选中工具栏的横向滚动）     | `V3`                                             |
+| 块操作与转换为（六个动作、标题级别、代码语言）             | `V4`                                             |
+| 斜杠菜单（cap、滚动与量具的 `slash-menu-box`）/ 块手柄横排 | `V6`                                             |
+| 菜单面与 registry 组件                                     | `The editor's menus against the shadcn registry` |
+| 图片、表格与图片面板                                       | `V2`                                             |
+| 图像上传 / 上传块（读取路由）                              | `Image upload`                                   |
+| 封面与图片资源                                             | `Image assets`, `Asset processing`               |
+| 图片转 PDF / 页面尺寸行（原始尺寸与结果行）                | `Image to PDF`                                   |
+
 ---
 
 # Image to PDF — is the toolbox gaining a third Tool, and in what shape (2026-11-14)
