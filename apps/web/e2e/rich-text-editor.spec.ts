@@ -76,6 +76,8 @@ import {
   selectBodyText,
   selectImage,
   selectionControl,
+  selectionConvertMenu,
+  selectionConvertTrigger,
   selectionToolbar,
   setAltText,
   slashItem,
@@ -1119,6 +1121,102 @@ test("the selection toolbar offers the six marks and the link, and each mark tog
   // block is.
   await titleBlock(page).click();
   await expect(bar).toBeHidden();
+});
+
+test.describe("转换为 in the selection row (#286)", () => {
+  /** The twelve rows, in the command table's order, as a screen reader hears them. */
+  const CONVERSION_LABELS = [
+    "正文",
+    "标题 1",
+    "标题 2",
+    "标题 3",
+    "标题 4",
+    "标题 5",
+    "标题 6",
+    "项目符号列表",
+    "编号列表",
+    "任务列表",
+    "引用",
+    "代码块",
+  ];
+
+  /*
+   * One case, beside the selection toolbar's existing one: the control is reached
+   * the way every control of this row is — a real press at its coordinates — and
+   * what it does to the document is read back from the blocks, not from the editor.
+   * The menu portals to the body, so it is found by the role and name a screen
+   * reader announces rather than as a child of the row.
+   */
+  test("the leading control opens the twelve conversions, marks the one in force and converts the selection", async ({
+    page,
+  }) => {
+    await open(page);
+    await writeInBody(page, "选中这一段话。");
+    await selectBodyText(page);
+
+    const trigger = selectionConvertTrigger(page);
+    await expect(trigger).toBeVisible();
+    await expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+
+    const menu = selectionConvertMenu(page);
+    const currentRow = menu.locator('[aria-current="true"]');
+
+    // 正文 is the body paragraph's construct, and it is the only marked row.
+    await pressAt(page, trigger);
+    await expect(menu).toBeVisible();
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await expect(menu.getByRole("menuitem")).toHaveText(CONVERSION_LABELS);
+    await expect(menu.getByRole("menuitem", { name: "正文", exact: true })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await expect(currentRow).toHaveCount(1);
+
+    // 标题 2 turns the selected paragraph into an h2. The row is the selection's and
+    // survives the commit; reopening the menu marks the construct the block now is.
+    const block = documentBlocks(page).nth(1);
+    await pressAt(page, menu.getByRole("menuitem", { name: "标题 2", exact: true }));
+    await expect(menu).toHaveCount(0);
+    await expect(block).toHaveJSProperty("tagName", "H2");
+    await expect(selectionToolbar(page)).toBeVisible();
+
+    await pressAt(page, trigger);
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "标题 2", exact: true })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await expect(currentRow).toHaveCount(1);
+
+    // 正文 is one press away: the heading turns back into a paragraph.
+    await pressAt(page, menu.getByRole("menuitem", { name: "正文", exact: true }));
+    await expect(menu).toHaveCount(0);
+    await expect(block).toHaveJSProperty("tagName", "P");
+
+    // A list row wraps the selection in a ul, and the row survives the wrapping.
+    await pressAt(page, trigger);
+    await pressAt(page, menu.getByRole("menuitem", { name: "项目符号列表", exact: true }));
+    await expect(menu).toHaveCount(0);
+    await expect(block).toHaveJSProperty("tagName", "UL");
+    await expect(selectionToolbar(page)).toBeVisible();
+
+    // Escape closes the menu and leaves the focus on the control it was opened from.
+    await pressAt(page, trigger);
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("menuitem").first()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    // The menu does not outlive the selection it acts on: a caret in another block
+    // takes both the menu and the row away.
+    await pressAt(page, trigger);
+    await expect(menu).toBeVisible();
+    await titleBlock(page).click();
+    await expect(menu).toHaveCount(0);
+    await expect(selectionToolbar(page)).toBeHidden();
+  });
 });
 
 /**

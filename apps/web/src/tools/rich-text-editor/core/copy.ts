@@ -107,6 +107,23 @@ export const SLASH_MENU_LABEL = "插入内容";
 export const SLASH_MENU_EMPTY = "没有匹配的命令";
 
 /**
+ * 转换为, the word three surfaces draw (#286).
+ *
+ * 块操作's conversion submenu, the slash menu's first group and the selection row's
+ * leading control are one action on three subjects: the block a handle names, the
+ * line a `/` was typed on and the words a selection holds. The word was declared
+ * once beside the block menu and once beside the slash menu while two surfaces were
+ * all that drew it; a third reader is what turns a duplicate into a drift, so it
+ * lives in this layer now and both existing declarations read it.
+ *
+ * The row it opens from keeps its own name, 选中文本的格式: a block construct is a
+ * format of the selected text, and renaming the row would move two gate locators,
+ * the hit-area Instrument's declaration and three documents for no reader's gain.
+ * The menu itself is named by this word, the way the block menu's submenu is.
+ */
+export const CONVERT_LABEL = "转换为";
+
+/**
  * The slash menu's two labelled groups (#248).
  *
  * 转换为 is the twelve rows whose `convertsBlock` is true — the constructs the line
@@ -117,13 +134,14 @@ export const SLASH_MENU_EMPTY = "没有匹配的命令";
  *
  * The labels live here with the menu's other sentences for the reason every
  * sentence in this Tool does: the wording is a rule, and the gate spells the same
- * words out. The internal names are `convert` and `insert`; the menu draws a
+ * words out. The first reads `CONVERT_LABEL` because three surfaces now draw it
+ * (#286); the internal names are `convert` and `insert`, and the menu draws a
  * heading whenever a row's `convertsBlock` differs from the previous row's, which
  * is why `core/__tests__/commands.test.ts` pins that the twelve conversion rows
  * all come before the three insert rows.
  */
 export const SLASH_MENU_GROUP_LABEL = {
-  convert: "转换为",
+  convert: CONVERT_LABEL,
   insert: "插入",
 } as const;
 

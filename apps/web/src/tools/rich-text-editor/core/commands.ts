@@ -469,6 +469,24 @@ export function headingCommand(level: number): CommandId | null {
 }
 
 /**
+ * The heading level a command id produces, or `null` for a command that is not one of
+ * the six heading rows (#286).
+ *
+ * It is `HEADING_COMMANDS` read backwards rather than a second table, for the reason
+ * `headingCommand` exists once: the inverse is the same fact, and two tables would be
+ * two answers to "which level is this row". Its reader is the selection's 转换为,
+ * which has to tell 标题 2 from 标题 3 by the level the block carries.
+ */
+const HEADING_LEVELS: ReadonlyMap<CommandId, number> = new Map(
+  Object.entries(HEADING_COMMANDS).map(([level, id]) => [id, Number(level)]),
+);
+
+/** The level a heading command produces, or `null` for every other command. */
+export function headingLevelOf(command: CommandId): number | null {
+  return HEADING_LEVELS.get(command) ?? null;
+}
+
+/**
  * The commands a query matches, in the table's order.
  *
  * A command matches when the query is a substring of its label or of any of its
