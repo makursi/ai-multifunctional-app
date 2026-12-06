@@ -336,8 +336,15 @@ surface passes only the cap. A commit closes the menu and leaves the canvas focu
 Escape returns the focus to the trigger, and an outside press leaves it where the
 visitor pressed. The word 转换为 moved into `core/copy.ts`, because three surfaces now
 draw it. The row's content grows by about 61px: above 768 it still fits its column,
-and at 360 / 375 / 390 the row was already at or past its cap, so the link follows
-the control behind the same swipe that already reached it.
+and at 360 / 375 / 390 the row was already at or past its cap. The control does not
+push only the link behind the swipe: 高亮 is the sixth mark and its right edge lands
+at about x 378, so at 360 and 375 (row boxes 344 and 359px, whose scroll windows end
+at 351 and 366) it is now partly outside the row's own scroll window, where it used
+to be fully visible; at 390 (374px, window ending at 381) the six marks still fit
+and only the link follows the control behind the same swipe that already reached it.
+That is the recorded exchange, not a defect: leading with the control is what makes
+it reachable at all, and trailing it would have kept the old seven controls in place
+while shipping the new one invisible on every phone.
 
 The row above the canvas (#207, re-cut in #251) is what a writer reaches without
 leaving the keyboard: 撤销, 重做 and 插入图片 at rest, with the save status and the
@@ -366,12 +373,14 @@ written as itself, and with no public host configured the destination is the
 same-origin path.
 
 Everything the five surfaces can do comes from one table in the Tool's pure core
-(`core/commands.ts`): the slash menu offers its block rows, the floating toolbar its
-marks plus the link and, since #286, its own 转换为 menu (正文, 标题 1–6, the three
-lists, 引用 and 代码块, from the `convertsBlock` predicate), the block menu its
-conversion list from that same predicate and its alignment list, and the row above
-the canvas its two history buttons and the two interface commands (插入图片 and, while
-the caret is in a table, 表格). What each command _does_ is one executor in
+(`core/commands.ts`): the slash menu offers its block rows; the floating toolbar its
+marks plus the link; since #286 the floating toolbar's own 转换为 menu holds 正文,
+标题 1–6, the three lists, 引用 and 代码块 from the `convertsBlock` predicate; the block
+menu's 转换为 reads that same predicate and its 对齐 reads the `align` group. The row
+above the canvas is not one of the five: it takes its two history buttons and the
+插入图片 command by name rather than rendering the table, which is why a command added
+to the table does not appear there on its own. What each command _does_ is one
+executor in
 `editor/execute.ts`, and that map is typed
 `Record<Exclude<CommandId, "link" | "image" | "table">, …>`, so a command in the
 table with no handler is a `tsc` error rather than a dead button. 链接, 图片 and
