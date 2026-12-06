@@ -1,23 +1,44 @@
 # Radix UI → Base UI props migration mapping (overlays)
 
-Components covered: dialog, alert-dialog, popover, tooltip, hover-card (Base UI: preview-card).
+Components covered: dialog, alert-dialog, popover, tooltip, hover-card (Base UI:
+preview-card).
 
-Sources: radix-ui.com primitives docs (fetched 2026-07-02) and base-ui.com `/react/components/*.md` endpoints (fetched 2026-07-02).
+Sources: radix-ui.com primitives docs (fetched 2026-07-02) and base-ui.com
+`/react/components/*.md` endpoints (fetched 2026-07-02).
 
 Global conventions that apply to every component below:
 
-- `asChild` (Radix, every part) → `render` (Base UI, every part). Radix: `asChild?: boolean` merges props onto the single child. Base UI: `render?: ReactElement | ((props: HTMLProps, state: Part.State) => ReactElement)`. For buttons replaced with non-button elements, also set `nativeButton={false}`.
-- `onOpenChange` signature changed everywhere. Radix: `(open: boolean) => void`. Base UI: `(open: boolean, eventDetails: X.Root.ChangeEventDetails) => void` where `eventDetails` is `{ reason, event, trigger, cancel(), allowPropagation(), isCanceled, isPropagationAllowed, preventUnmountOnClose() }`.
-- Radix per-interaction dismiss callbacks (`onEscapeKeyDown`, `onPointerDownOutside`, `onFocusOutside`, `onInteractOutside`) have NO 1:1 Base UI props. They are replaced by `onOpenChange`'s `eventDetails.reason` (`'escape-key'`, `'outside-press'`, `'focus-out'`) + `eventDetails.cancel()` to prevent the close (the equivalent of Radix `event.preventDefault()`).
-- `forceMount` (Radix, Portal/Overlay/Content) → `keepMounted` on Base UI `Portal` only (`boolean`, default `false`). For exit animations Base UI does not need it: it holds the popup mounted itself and exposes `data-starting-style` / `data-ending-style`, `onOpenChangeComplete`, and `actionsRef.current.unmount()` for externally-controlled animations.
-- Base UI `className` and `style` accept state callbacks (`(state) => ...`) on every rendered part.
-- Radix `[data-state="open" | "closed"]` → Base UI presence attributes `data-open` / `data-closed`.
+- `asChild` (Radix, every part) → `render` (Base UI, every part). Radix:
+  `asChild?: boolean` merges props onto the single child. Base UI:
+  `render?: ReactElement | ((props: HTMLProps, state: Part.State) => ReactElement)`.
+  For buttons replaced with non-button elements, also set
+  `nativeButton={false}`.
+- `onOpenChange` signature changed everywhere. Radix: `(open: boolean) => void`.
+  Base UI: `(open: boolean, eventDetails: X.Root.ChangeEventDetails) => void`
+  where `eventDetails` is
+  `{ reason, event, trigger, cancel(), allowPropagation(), isCanceled, isPropagationAllowed, preventUnmountOnClose() }`.
+- Radix per-interaction dismiss callbacks (`onEscapeKeyDown`,
+  `onPointerDownOutside`, `onFocusOutside`, `onInteractOutside`) have NO 1:1
+  Base UI props. They are replaced by `onOpenChange`'s `eventDetails.reason`
+  (`'escape-key'`, `'outside-press'`, `'focus-out'`) + `eventDetails.cancel()`
+  to prevent the close (the equivalent of Radix `event.preventDefault()`).
+- `forceMount` (Radix, Portal/Overlay/Content) → `keepMounted` on Base UI
+  `Portal` only (`boolean`, default `false`). For exit animations Base UI does
+  not need it: it holds the popup mounted itself and exposes
+  `data-starting-style` / `data-ending-style`, `onOpenChangeComplete`, and
+  `actionsRef.current.unmount()` for externally-controlled animations.
+- Base UI `className` and `style` accept state callbacks (`(state) => ...`) on
+  every rendered part.
+- Radix `[data-state="open" | "closed"]` → Base UI presence attributes
+  `data-open` / `data-closed`.
 
 ---
 
 # dialog
 
-Part mapping: Root→Root, Trigger→Trigger, Portal→Portal, Overlay→Backdrop, Content→Popup (centered modal: no Positioner), Title→Title, Description→Description, Close→Close.
+Part mapping: Root→Root, Trigger→Trigger, Portal→Portal, Overlay→Backdrop,
+Content→Popup (centered modal: no Positioner), Title→Title,
+Description→Description, Close→Close.
 
 ## Root → Root
 
@@ -70,11 +91,16 @@ Part mapping: Root→Root, Trigger→Trigger, Portal→Portal, Overlay→Backdro
 
 ## Base UI only props worth knowing (dialog)
 
-- Root: `actionsRef` (`RefObject<{ unmount(), close() }>`), `onOpenChangeComplete: (open: boolean) => void`, `disablePointerDismissal`, `modal: 'trap-focus'`, `handle` / `triggerId` / `defaultTriggerId` + `Dialog.createHandle()` (detached and multiple triggers), `children` as payload render function.
+- Root: `actionsRef` (`RefObject<{ unmount(), close() }>`),
+  `onOpenChangeComplete: (open: boolean) => void`, `disablePointerDismissal`,
+  `modal: 'trap-focus'`, `handle` / `triggerId` / `defaultTriggerId` +
+  `Dialog.createHandle()` (detached and multiple triggers), `children` as
+  payload render function.
 - Trigger: `payload`, `handle`, `id`, `nativeButton`.
 - Popup: `initialFocus`, `finalFocus`.
 - Backdrop: `forceRender`.
-- New part: `Viewport` (scrollable positioning container for the popup, useful for outside-scroll dialogs).
+- New part: `Viewport` (scrollable positioning container for the popup, useful
+  for outside-scroll dialogs).
 
 ## Data attributes (dialog)
 
@@ -97,7 +123,14 @@ Part mapping: Root→Root, Trigger→Trigger, Portal→Portal, Overlay→Backdro
 
 # alert-dialog
 
-Part mapping: Root→Root, Trigger→Trigger, Portal→Portal, Overlay→Backdrop, Content→Popup, Title→Title, Description→Description, Cancel→Close, Action→NO primitive (render a plain button; close via controlled state, `Root actionsRef.close()`, or reuse `AlertDialog.Close` with action semantics in the wrapper). Base UI AlertDialog is always modal and never closes on outside press by default (no `modal` prop, reasons still include `'outside-press'`/`'focus-out'` in the type but pointer dismissal is disabled by design).
+Part mapping: Root→Root, Trigger→Trigger, Portal→Portal, Overlay→Backdrop,
+Content→Popup, Title→Title, Description→Description, Cancel→Close, Action→NO
+primitive (render a plain button; close via controlled state,
+`Root actionsRef.close()`, or reuse `AlertDialog.Close` with action semantics in
+the wrapper). Base UI AlertDialog is always modal and never closes on outside
+press by default (no `modal` prop, reasons still include
+`'outside-press'`/`'focus-out'` in the type but pointer dismissal is disabled by
+design).
 
 ## Root → Root
 
@@ -107,7 +140,8 @@ Part mapping: Root→Root, Trigger→Trigger, Portal→Portal, Overlay→Backdro
 | `open`         | `boolean` / -                        | `open`             | Same.                                                                                                                         |
 | `onOpenChange` | `(open: boolean) => void` / -        | `onOpenChange`     | Signature changed: `(open: boolean, eventDetails: AlertDialog.Root.ChangeEventDetails) => void`. Same reason union as dialog. |
 
-(Radix AlertDialog.Root has no `modal` prop; Base UI AlertDialog.Root also has none. Parity.)
+(Radix AlertDialog.Root has no `modal` prop; Base UI AlertDialog.Root also has
+none. Parity.)
 
 ## Trigger → Trigger
 
@@ -139,11 +173,13 @@ Part mapping: Root→Root, Trigger→Trigger, Portal→Portal, Overlay→Backdro
 | `onCloseAutoFocus` | `(event: Event) => void` / -         | moved to Popup `finalFocus`   | Same as dialog.                                                                                                                                                                         |
 | `onEscapeKeyDown`  | `(event: KeyboardEvent) => void` / - | moved to Root `onOpenChange`  | Reason `'escape-key'` + `eventDetails.cancel()`.                                                                                                                                        |
 
-(Radix AlertDialog.Content intentionally has no `onPointerDownOutside`/`onInteractOutside`; nothing to map.)
+(Radix AlertDialog.Content intentionally has no
+`onPointerDownOutside`/`onInteractOutside`; nothing to map.)
 
 ## Title → Title / Description → Description
 
-Same as dialog: `asChild` → `render`. Title renders `<h2>`, Description renders `<p>`.
+Same as dialog: `asChild` → `render`. Title renders `<h2>`, Description renders
+`<p>`.
 
 ## Cancel → Close
 
@@ -159,13 +195,18 @@ Same as dialog: `asChild` → `render`. Title renders `<h2>`, Description render
 
 ## Base UI only props worth knowing (alert-dialog)
 
-- Root: `actionsRef`, `onOpenChangeComplete`, `handle` / `triggerId` / `defaultTriggerId` + `AlertDialog.createHandle()`, payload-render `children`.
+- Root: `actionsRef`, `onOpenChangeComplete`, `handle` / `triggerId` /
+  `defaultTriggerId` + `AlertDialog.createHandle()`, payload-render `children`.
 - Popup: `initialFocus`, `finalFocus`.
 - Backdrop: `forceRender`. New part: `Viewport`.
 
 ## Data attributes (alert-dialog)
 
-Identical table to dialog: `data-state="open"/"closed"` → `data-open`/`data-closed` (Backdrop, Popup, Viewport); Trigger `data-state` → `data-popup-open`; Base-only `data-disabled` (Trigger, Close), `data-starting-style`, `data-ending-style`, `data-nested`, `data-nested-dialog-open`.
+Identical table to dialog: `data-state="open"/"closed"` →
+`data-open`/`data-closed` (Backdrop, Popup, Viewport); Trigger `data-state` →
+`data-popup-open`; Base-only `data-disabled` (Trigger, Close),
+`data-starting-style`, `data-ending-style`, `data-nested`,
+`data-nested-dialog-open`.
 
 ## CSS variables (alert-dialog)
 
@@ -177,7 +218,11 @@ Identical table to dialog: `data-state="open"/"closed"` → `data-open`/`data-cl
 
 # popover
 
-Part mapping: Root→Root, Trigger→Trigger, Anchor→(Positioner `anchor` prop), Portal→Portal, Content→Portal>Positioner>Popup (positioning props move to Positioner; focus/dismiss concerns split between Popup and Root), Close→Close, Arrow→Arrow. Base UI also has Backdrop, Title, Description, Viewport parts with no Radix counterpart.
+Part mapping: Root→Root, Trigger→Trigger, Anchor→(Positioner `anchor` prop),
+Portal→Portal, Content→Portal>Positioner>Popup (positioning props move to
+Positioner; focus/dismiss concerns split between Popup and Root), Close→Close,
+Arrow→Arrow. Base UI also has Backdrop, Title, Description, Viewport parts with
+no Radix counterpart.
 
 ## Root → Root
 
@@ -246,11 +291,16 @@ Part mapping: Root→Root, Trigger→Trigger, Anchor→(Positioner `anchor` prop
 
 ## Base UI only props worth knowing (popover)
 
-- Root: `actionsRef`, `onOpenChangeComplete`, `handle` / `triggerId` / `defaultTriggerId` + `Popover.createHandle()`, payload-render `children`, `modal: 'trap-focus'`.
-- Trigger: `openOnHover` + `delay` + `closeDelay` (hover-open popovers), `payload`, `nativeButton`, `id`.
-- Positioner: `positionMethod` (`'absolute' \| 'fixed'`), `disableAnchorTracking`, `anchor`, `collisionAvoidance`.
+- Root: `actionsRef`, `onOpenChangeComplete`, `handle` / `triggerId` /
+  `defaultTriggerId` + `Popover.createHandle()`, payload-render `children`,
+  `modal: 'trap-focus'`.
+- Trigger: `openOnHover` + `delay` + `closeDelay` (hover-open popovers),
+  `payload`, `nativeButton`, `id`.
+- Positioner: `positionMethod` (`'absolute' \| 'fixed'`),
+  `disableAnchorTracking`, `anchor`, `collisionAvoidance`.
 - Popup: `initialFocus`, `finalFocus`.
-- New parts: `Backdrop`, `Title`, `Description`, `Viewport` (animated content swaps between multiple triggers).
+- New parts: `Backdrop`, `Title`, `Description`, `Viewport` (animated content
+  swaps between multiple triggers).
 
 ## Data attributes (popover)
 
@@ -280,7 +330,10 @@ Part mapping: Root→Root, Trigger→Trigger, Anchor→(Positioner `anchor` prop
 
 # tooltip
 
-Part mapping: Provider→Provider, Root→Root, Trigger→Trigger, Portal→Portal, Content→Portal>Positioner>Popup, Arrow→Arrow. Delay control moves: Radix `delayDuration` lives on Provider/Root; Base UI open/close delays live on Provider (`delay`/`closeDelay`) and Trigger (`delay`/`closeDelay`).
+Part mapping: Provider→Provider, Root→Root, Trigger→Trigger, Portal→Portal,
+Content→Portal>Positioner>Popup, Arrow→Arrow. Delay control moves: Radix
+`delayDuration` lives on Provider/Root; Base UI open/close delays live on
+Provider (`delay`/`closeDelay`) and Trigger (`delay`/`closeDelay`).
 
 ## Provider → Provider
 
@@ -343,10 +396,14 @@ Part mapping: Provider→Provider, Root→Root, Trigger→Trigger, Portal→Port
 
 ## Base UI only props worth knowing (tooltip)
 
-- Root: `trackCursorAxis` (`'none' \| 'x' \| 'y' \| 'both'`, default `'none'`), `disabled`, `disableHoverablePopup`, `actionsRef`, `onOpenChangeComplete`, `handle` / `triggerId` / `defaultTriggerId` + `Tooltip.createHandle()`, payload-render `children`.
+- Root: `trackCursorAxis` (`'none' \| 'x' \| 'y' \| 'both'`, default `'none'`),
+  `disabled`, `disableHoverablePopup`, `actionsRef`, `onOpenChangeComplete`,
+  `handle` / `triggerId` / `defaultTriggerId` + `Tooltip.createHandle()`,
+  payload-render `children`.
 - Provider: `closeDelay` (shared close delay, no Radix counterpart).
 - Trigger: `closeOnClick`, `disabled`, `delay`, `closeDelay`, `payload`.
-- Positioner: `positionMethod`, `disableAnchorTracking`, `anchor`, `collisionAvoidance`.
+- Positioner: `positionMethod`, `disableAnchorTracking`, `anchor`,
+  `collisionAvoidance`.
 - New part: `Viewport`.
 
 ## Data attributes (tooltip)
@@ -376,7 +433,9 @@ Part mapping: Provider→Provider, Root→Root, Trigger→Trigger, Portal→Port
 
 # hover-card → preview-card
 
-Part mapping: HoverCard.Root→PreviewCard.Root, Trigger→Trigger, Portal→Portal, Content→Portal>Positioner>Popup, Arrow→Arrow. Delays move from Root to Trigger. Both libraries render the trigger as an `<a>` element.
+Part mapping: HoverCard.Root→PreviewCard.Root, Trigger→Trigger, Portal→Portal,
+Content→Portal>Positioner>Popup, Arrow→Arrow. Delays move from Root to Trigger.
+Both libraries render the trigger as an `<a>` element.
 
 ## Root → Root
 
@@ -418,7 +477,9 @@ Part mapping: HoverCard.Root→PreviewCard.Root, Trigger→Trigger, Portal→Por
 | `sticky`            | `"partial" \| "always"` / `"partial"` | dropped (repurposed name)                | Same caveat as popover/tooltip.                                            |
 | `hideWhenDetached`  | `boolean` / `false`                   | dropped (with workaround)                | Style `[data-anchor-hidden]` on Positioner.                                |
 
-(Radix HoverCard.Content documents no dismiss callbacks; escape/outside dismissal maps to Root `onOpenChange` reasons `'escape-key'` / `'outside-press'` if needed.)
+(Radix HoverCard.Content documents no dismiss callbacks; escape/outside
+dismissal maps to Root `onOpenChange` reasons `'escape-key'` / `'outside-press'`
+if needed.)
 
 ## Arrow → Arrow
 
@@ -430,9 +491,11 @@ Part mapping: HoverCard.Root→PreviewCard.Root, Trigger→Trigger, Portal→Por
 
 ## Base UI only props worth knowing (preview-card)
 
-- Root: `actionsRef`, `onOpenChangeComplete`, `handle` / `triggerId` / `defaultTriggerId` + `PreviewCard.createHandle()`, payload-render `children`.
+- Root: `actionsRef`, `onOpenChangeComplete`, `handle` / `triggerId` /
+  `defaultTriggerId` + `PreviewCard.createHandle()`, payload-render `children`.
 - Trigger: `payload`, `handle`, per-trigger `delay`/`closeDelay`.
-- Positioner: `positionMethod`, `disableAnchorTracking`, `anchor`, `collisionAvoidance`.
+- Positioner: `positionMethod`, `disableAnchorTracking`, `anchor`,
+  `collisionAvoidance`.
 - New parts: `Backdrop`, `Viewport`.
 
 ## Data attributes (preview-card)

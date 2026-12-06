@@ -1,6 +1,7 @@
 # new-tool-domain · skeleton templates
 
-Used by step 3 of `SKILL.md`. Fill only real content; leave sections empty rather than inventing placeholders.
+Used by step 3 of `SKILL.md`. Fill only real content; leave sections empty
+rather than inventing placeholders.
 
 ## Template A · Tool mode → `src/tools/<slug>/rules.md`
 

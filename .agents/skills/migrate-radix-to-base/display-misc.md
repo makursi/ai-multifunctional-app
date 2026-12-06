@@ -1,18 +1,30 @@
 # Radix UI → Base UI props mapping: progress, scroll-area, separator, avatar, toast, form
 
-Sources: radix-ui/website `data/primitives/docs/components/*.mdx` (full inline prop tables) and base-ui.com `/react/components/{progress,scroll-area,separator,avatar,toast,form,field,fieldset}.md` (fetched 2026-07-02, `@base-ui/react`, formerly `@base-ui-components/react`).
+Sources: radix-ui/website `data/primitives/docs/components/*.mdx` (full inline
+prop tables) and base-ui.com
+`/react/components/{progress,scroll-area,separator,avatar,toast,form,field,fieldset}.md`
+(fetched 2026-07-02, `@base-ui/react`, formerly `@base-ui-components/react`).
 
 Universal conventions (apply to every part below, not repeated per table):
 
-- `asChild` (boolean) → `render` (`ReactElement | ((props: HTMLProps, state) => ReactElement)`). Signature changed: `<Part asChild><a/></Part>` → `<Part render={<a/>} />`.
-- Base UI `className` and `style` also accept a function of the part's `State` object.
-- Every Base part exposes `Part.Props` and `Part.State` types (e.g. `Progress.Root.Props`).
+- `asChild` (boolean) → `render`
+  (`ReactElement | ((props: HTMLProps, state) => ReactElement)`). Signature
+  changed: `<Part asChild><a/></Part>` → `<Part render={<a/>} />`.
+- Base UI `className` and `style` also accept a function of the part's `State`
+  object.
+- Every Base part exposes `Part.Props` and `Part.State` types (e.g.
+  `Progress.Root.Props`).
 
 ---
 
 # progress
 
-Part mapping: `Progress.Root` → `Progress.Root`, `Progress.Indicator` → `Progress.Indicator` (now MUST be nested in the new `Progress.Track`). Base UI adds `Track`, `Label`, `Value` parts. The primitive computes the Indicator fill width itself (inline style), so the Radix pattern `style={{ transform: translateX(-(100 - value)%) }}` on Indicator is deleted, not ported.
+Part mapping: `Progress.Root` → `Progress.Root`, `Progress.Indicator` →
+`Progress.Indicator` (now MUST be nested in the new `Progress.Track`). Base UI
+adds `Track`, `Label`, `Value` parts. The primitive computes the Indicator fill
+width itself (inline style), so the Radix pattern
+`style={{ transform: translateX(-(100 - value)%) }}` on Indicator is deleted,
+not ported.
 
 ## Progress.Root → Progress.Root
 
@@ -31,8 +43,11 @@ Part mapping: `Progress.Root` → `Progress.Root`, `Progress.Indicator` → `Pro
 
 ### Base UI only props worth knowing
 
-- Root: `min` (`0`), `format` (`Intl.NumberFormatOptions`), `locale` (`Intl.LocalesArgument`), `aria-valuetext`.
-- New parts: `Progress.Track` (contains Indicator), `Progress.Label` (accessible label, `<span>`), `Progress.Value` (formatted value text, `<span>`, `children` render fn `(formattedValue, value) => ReactNode`).
+- Root: `min` (`0`), `format` (`Intl.NumberFormatOptions`), `locale`
+  (`Intl.LocalesArgument`), `aria-valuetext`.
+- New parts: `Progress.Track` (contains Indicator), `Progress.Label` (accessible
+  label, `<span>`), `Progress.Value` (formatted value text, `<span>`, `children`
+  render fn `(formattedValue, value) => ReactNode`).
 
 ### Data attributes
 
@@ -43,7 +58,8 @@ Part mapping: `Progress.Root` → `Progress.Root`, `Progress.Indicator` → `Pro
 | `[data-state="indeterminate"]` | `[data-indeterminate]`                                                                   |
 | `[data-value]`, `[data-max]`   | Dropped. Read `value` in a `className`/`style` state function or set your own attribute. |
 
-All Base attrs are present on Root, Track, Indicator, Label, and Value alike. State type: `{ status: 'indeterminate' | 'progressing' | 'complete' }`.
+All Base attrs are present on Root, Track, Indicator, Label, and Value alike.
+State type: `{ status: 'indeterminate' | 'progressing' | 'complete' }`.
 
 ### CSS variables
 
@@ -53,7 +69,11 @@ None on either side.
 
 # scroll-area
 
-Part mapping: `ScrollArea.Root` → `ScrollArea.Root`, `ScrollArea.Viewport` → `ScrollArea.Viewport`, `ScrollAreaScrollbar` → `ScrollArea.Scrollbar`, `ScrollAreaThumb` → `ScrollArea.Thumb`, `ScrollArea.Corner` → `ScrollArea.Corner`. Base UI adds `ScrollArea.Content` (wraps content inside Viewport, needed for horizontal overflow measurement).
+Part mapping: `ScrollArea.Root` → `ScrollArea.Root`, `ScrollArea.Viewport` →
+`ScrollArea.Viewport`, `ScrollAreaScrollbar` → `ScrollArea.Scrollbar`,
+`ScrollAreaThumb` → `ScrollArea.Thumb`, `ScrollArea.Corner` →
+`ScrollArea.Corner`. Base UI adds `ScrollArea.Content` (wraps content inside
+Viewport, needed for horizontal overflow measurement).
 
 ## ScrollArea.Root → ScrollArea.Root
 
@@ -93,8 +113,11 @@ Part mapping: `ScrollArea.Root` → `ScrollArea.Root`, `ScrollArea.Viewport` →
 
 ### Base UI only props worth knowing
 
-- Root: `overflowEdgeThreshold` (`number | Partial<{ xStart; xEnd; yStart; yEnd }>`, default `0`), threshold before the overflow edge attributes flip.
-- New part: `ScrollArea.Content` (div inside Viewport; same overflow data attributes as Root).
+- Root: `overflowEdgeThreshold`
+  (`number | Partial<{ xStart; xEnd; yStart; yEnd }>`, default `0`), threshold
+  before the overflow edge attributes flip.
+- New part: `ScrollArea.Content` (div inside Viewport; same overflow data
+  attributes as Root).
 
 ### Data attributes
 
@@ -106,7 +129,8 @@ Part mapping: `ScrollArea.Root` → `ScrollArea.Root`, `ScrollArea.Viewport` →
 
 ### CSS variables
 
-Radix's scroll-area docs list no CSS variables (its implementation ships undocumented `--radix-scroll-area-thumb-*`/`corner-*` vars). Base UI documents:
+Radix's scroll-area docs list no CSS variables (its implementation ships
+undocumented `--radix-scroll-area-thumb-*`/`corner-*` vars). Base UI documents:
 
 | Base UI variable                                                           | Where                                                            |
 | -------------------------------------------------------------------------- | ---------------------------------------------------------------- |
@@ -134,7 +158,8 @@ None beyond the universal `className`/`style`/`render`. Renders a `<div>`.
 
 ### Data attributes
 
-`[data-orientation]` with values `horizontal | vertical`: identical on both sides.
+`[data-orientation]` with values `horizontal | vertical`: identical on both
+sides.
 
 ### CSS variables
 
@@ -144,7 +169,9 @@ None on either side.
 
 # avatar
 
-Part mapping: `Avatar.Root` → `Avatar.Root`, `Avatar.Image` → `Avatar.Image`, `Avatar.Fallback` → `Avatar.Fallback`. Same anatomy. Base Root renders `<span>`, Image `<img>`, Fallback `<span>`.
+Part mapping: `Avatar.Root` → `Avatar.Root`, `Avatar.Image` → `Avatar.Image`,
+`Avatar.Fallback` → `Avatar.Fallback`. Same anatomy. Base Root renders `<span>`,
+Image `<img>`, Fallback `<span>`.
 
 ## Avatar.Root → Avatar.Root
 
@@ -168,11 +195,13 @@ Part mapping: `Avatar.Root` → `Avatar.Root`, `Avatar.Image` → `Avatar.Image`
 
 ### Base UI only props worth knowing
 
-Nothing beyond the universal trio. Part `State` exposes `imageLoadingStatus` (and `transitionStatus` on Image) for `className`/`style` functions.
+Nothing beyond the universal trio. Part `State` exposes `imageLoadingStatus`
+(and `transitionStatus` on Image) for `className`/`style` functions.
 
 ### Data attributes
 
-Radix documents none. Base UI Image adds `data-starting-style` / `data-ending-style` for enter/exit transitions.
+Radix documents none. Base UI Image adds `data-starting-style` /
+`data-ending-style` for enter/exit transitions.
 
 ### CSS variables
 
@@ -182,7 +211,13 @@ None on either side.
 
 # toast
 
-The mental model changes completely: Radix toast is declarative (you render `<Toast.Root open>` yourself), Base UI toast is manager-driven. Toasts are created imperatively via `Toast.useToastManager().add({ title, description, ... })` (or a global `Toast.createToastManager()` passed to `Provider toastManager`), and you render `useToastManager().toasts.map((toast) => <Toast.Root key={toast.id} toast={toast} />)` inside the Viewport.
+The mental model changes completely: Radix toast is declarative (you render
+`<Toast.Root open>` yourself), Base UI toast is manager-driven. Toasts are
+created imperatively via
+`Toast.useToastManager().add({ title, description, ... })` (or a global
+`Toast.createToastManager()` passed to `Provider toastManager`), and you render
+`useToastManager().toasts.map((toast) => <Toast.Root key={toast.id} toast={toast} />)`
+inside the Viewport.
 
 Part mapping:
 
@@ -232,7 +267,10 @@ Base UI only: `Portal.container` (`HTMLElement | ShadowRoot | ref | null`).
 | `onSwipeStart` / `onSwipeMove` / `onSwipeEnd` / `onSwipeCancel` | `(event: SwipeEvent) => void` / -               | Dropped (workaround)          | Swiping is styled, not scripted: `[data-swiping]`, `[data-swipe-direction]` and `--toast-swipe-movement-x/y` replace the event hooks.                                                                                                       |
 | `forceMount`                                                    | `boolean` / -                                   | Dropped                       | Roots render from the `toasts` array; exit animations get `data-ending-style` + `toast.transitionStatus: 'ending'` before removal (`onRemove` fires after).                                                                                 |
 
-Base UI only on Root: `toast` (required `Toast.Root.ToastObject`: `id`, `title`, `description`, `type`, `timeout`, `priority`, `updateKey`, `limited`, `height`, `onClose`, `onRemove`, `actionProps`, `positionerProps`, `data`), `swipeDirection` (single or array).
+Base UI only on Root: `toast` (required `Toast.Root.ToastObject`: `id`, `title`,
+`description`, `type`, `timeout`, `priority`, `updateKey`, `limited`, `height`,
+`onClose`, `onRemove`, `actionProps`, `positionerProps`, `data`),
+`swipeDirection` (single or array).
 
 ## Toast.Title → Toast.Title
 
@@ -253,7 +291,8 @@ Base UI only on Root: `toast` (required `Toast.Root.ToastObject`: `id`, `title`,
 | `asChild`            | `boolean` / `false` | `render`           | Signature changed.                                                                                                                                         |
 | `altText` (required) | `string` / -        | Dropped            | No equivalent prop. When creating toasts via the manager, pass the button's props (including handlers and aria attributes) through `add({ actionProps })`. |
 
-Base UI only: `nativeButton` (`boolean`, default `true`, set `false` when `render` is not a button).
+Base UI only: `nativeButton` (`boolean`, default `true`, set `false` when
+`render` is not a button).
 
 ## Toast.Close → Toast.Close
 
@@ -265,9 +304,18 @@ Base UI only: `nativeButton` (as on Action).
 
 ### Base UI only props worth knowing
 
-- Provider: `limit` (`number`, default `3`; overflowing toasts get `data-limited` + `inert` instead of being removed), `toastManager` (from `Toast.createToastManager()` for use outside React).
-- Manager API (`useToastManager()` return / `createToastManager()`): `toasts`, `add(options) => id`, `close(id?)`, `update(id, options)`, `promise(promise, { loading, success, error })`.
-- New parts: `Toast.Content` (clips overflow while the stack is collapsed; `data-behind`, `data-expanded`), `Toast.Positioner`/`Toast.Arrow` for anchored toasts (full popup positioning surface: `anchor`, `side` default `'top'`, `align`, `sideOffset`, `alignOffset`, `collisionAvoidance`, `collisionBoundary`, `collisionPadding`, `arrowPadding`, `sticky`, `positionMethod`, `disableAnchorTracking`).
+- Provider: `limit` (`number`, default `3`; overflowing toasts get
+  `data-limited` + `inert` instead of being removed), `toastManager` (from
+  `Toast.createToastManager()` for use outside React).
+- Manager API (`useToastManager()` return / `createToastManager()`): `toasts`,
+  `add(options) => id`, `close(id?)`, `update(id, options)`,
+  `promise(promise, { loading, success, error })`.
+- New parts: `Toast.Content` (clips overflow while the stack is collapsed;
+  `data-behind`, `data-expanded`), `Toast.Positioner`/`Toast.Arrow` for anchored
+  toasts (full popup positioning surface: `anchor`, `side` default `'top'`,
+  `align`, `sideOffset`, `alignOffset`, `collisionAvoidance`,
+  `collisionBoundary`, `collisionPadding`, `arrowPadding`, `sticky`,
+  `positionMethod`, `disableAnchorTracking`).
 
 ### Data attributes
 
@@ -290,7 +338,11 @@ Base UI only: `nativeButton` (as on Action).
 
 # form
 
-Base UI splits Radix Form across three components: `Form` (`@base-ui/react/form`, a callable single part rendering `<form>`), `Field` (`@base-ui/react/field`: `Root`, `Label`, `Control`, `Error`, `Description`, `Validity`, `Item`), and `Fieldset` (`@base-ui/react/fieldset`: `Root`, `Legend`).
+Base UI splits Radix Form across three components: `Form`
+(`@base-ui/react/form`, a callable single part rendering `<form>`), `Field`
+(`@base-ui/react/field`: `Root`, `Label`, `Control`, `Error`, `Description`,
+`Validity`, `Item`), and `Fieldset` (`@base-ui/react/fieldset`: `Root`,
+`Legend`).
 
 Part mapping:
 
@@ -312,7 +364,10 @@ Part mapping:
 | `asChild`             | `boolean` / `false` | `render`             | Signature changed.                                                                                                                                                                                                                         |
 | `onClearServerErrors` | `() => void` / -    | Dropped (workaround) | The server-error model changed: pass an `errors` object (keys = `Field.Root` `name`, values = message(s)) to `Form`; clear your own error state in `onFormSubmit` (Base calls `preventDefault()` for you) or in `onValueChange` per field. |
 
-Base UI only on Form: `errors` (`Errors`), `onFormSubmit` (`(formValues, eventDetails) => void`), `validationMode` (`'onSubmit' | 'onBlur' | 'onChange'`, default `'onSubmit'`), `actionsRef` (`{ validate(fieldName?) }`).
+Base UI only on Form: `errors` (`Errors`), `onFormSubmit`
+(`(formValues, eventDetails) => void`), `validationMode`
+(`'onSubmit' | 'onBlur' | 'onChange'`, default `'onSubmit'`), `actionsRef`
+(`{ validate(fieldName?) }`).
 
 ## Form.Field → Field.Root
 
@@ -322,7 +377,11 @@ Base UI only on Form: `errors` (`Errors`), `onFormSubmit` (`(formValues, eventDe
 | `name` (required) | `string` / -        | `name`               | Same purpose (submission identity + matching `Form errors` keys); optional in Base UI and takes precedence over `name` on `Field.Control`.                                            |
 | `serverInvalid`   | `boolean` / -       | Dropped (workaround) | Either supply the message via `Form errors={{ [name]: message }}` (field becomes invalid and `Field.Error` shows it), or force state with the `invalid` boolean prop on `Field.Root`. |
 
-Base UI only on Field.Root: `validate` (`(value, formValues) => string | string[] | Promise<...> | null`, the custom-validation replacement for Radix function `match`), `validationMode`, `validationDebounceTime` (`0`), `disabled`, `invalid`, `dirty`, `touched`, `actionsRef` (`{ validate() }`).
+Base UI only on Field.Root: `validate`
+(`(value, formValues) => string | string[] | Promise<...> | null`, the
+custom-validation replacement for Radix function `match`), `validationMode`,
+`validationDebounceTime` (`0`), `disabled`, `invalid`, `dirty`, `touched`,
+`actionsRef` (`{ validate() }`).
 
 ## Form.Label → Field.Label
 
@@ -330,7 +389,9 @@ Base UI only on Field.Root: `validate` (`(value, formValues) => string | string[
 | ---------- | ------------------- | ------------------ | ------------------------------------------------------------------ |
 | `asChild`  | `boolean` / `false` | `render`           | Signature changed. Auto-association with the control is preserved. |
 
-Base UI only: `nativeLabel` (`boolean`, default `true`; set `false` when `render` swaps in a non-label element, e.g. a `<div>` labelling a `<Select.Trigger>` button).
+Base UI only: `nativeLabel` (`boolean`, default `true`; set `false` when
+`render` swaps in a non-label element, e.g. a `<div>` labelling a
+`<Select.Trigger>` button).
 
 ## Form.Control → Field.Control
 
@@ -338,7 +399,8 @@ Base UI only: `nativeLabel` (`boolean`, default `true`; set `false` when `render
 | ---------- | ------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `asChild`  | `boolean` / `false` | `render`           | Signature changed. For composite widgets, skip Control entirely: Base UI inputs (Input, Checkbox, Select, ...) wire into `Field.Root` directly, which Radix Form could not do. |
 
-Base UI only: `defaultValue` (`string | number | string[]`), `onValueChange` (`(value, eventDetails) => void`).
+Base UI only: `defaultValue` (`string | number | string[]`), `onValueChange`
+(`(value, eventDetails) => void`).
 
 ## Form.Message → Field.Error
 
@@ -349,7 +411,11 @@ Base UI only: `defaultValue` (`string | number | string[]`), `onValueChange` (`(
 | `forceMatch` | `boolean` / `false`                                                                                                                                                                                                            | `match={true}`     | Renamed/absorbed: `match` accepting `true` always shows the message (the documented hook for external libraries and server errors).                                                                                                                                                                                                                                                                                             |
 | `name`       | `string` / -                                                                                                                                                                                                                   | Dropped            | `Field.Error` cannot target a field from outside; it must be nested in the owning `Field.Root`.                                                                                                                                                                                                                                                                                                                                 |
 
-Note: Radix rendered default English messages per `match` when `children` were omitted; Base UI renders the error string coming from `validate`/`Form errors`, otherwise provide `children`. `Field.Description` (className/style/render only) is the new home for non-error helper text. Error renders a `<div>`, Description a `<p>`.
+Note: Radix rendered default English messages per `match` when `children` were
+omitted; Base UI renders the error string coming from `validate`/`Form errors`,
+otherwise provide `children`. `Field.Description` (className/style/render only)
+is the new home for non-error helper text. Error renders a `<div>`, Description
+a `<p>`.
 
 ## Form.ValidityState → Field.Validity
 
@@ -366,13 +432,18 @@ Note: Radix rendered default English messages per `match` when `children` were o
 
 ## (new) Fieldset.Root and Fieldset.Legend
 
-No Radix counterpart. `Fieldset.Root` renders a native `<fieldset>` (props: `className`/`style`/`render`; state `{ disabled }`, `data-disabled`). `Fieldset.Legend` renders a `<div>` automatically associated as the accessible legend. Use to group related fields under one label.
+No Radix counterpart. `Fieldset.Root` renders a native `<fieldset>` (props:
+`className`/`style`/`render`; state `{ disabled }`, `data-disabled`).
+`Fieldset.Legend` renders a `<div>` automatically associated as the accessible
+legend. Use to group related fields under one label.
 
 ### Base UI only props worth knowing (form-wide)
 
-- Validation timing is configurable (`validationMode` on Form or per Field, `validationDebounceTime`).
+- Validation timing is configurable (`validationMode` on Form or per Field,
+  `validationDebounceTime`).
 - `actionsRef` imperative `validate()` on both Form and Field.Root.
-- `Field.Item` groups a single checkbox/radio inside a group with its own label/description (`disabled` prop).
+- `Field.Item` groups a single checkbox/radio inside a group with its own
+  label/description (`disabled` prop).
 - Focus is moved to the first invalid field on submit, matching Radix behavior.
 
 ### Data attributes
@@ -391,20 +462,31 @@ None on either side.
 
 # No Base UI counterpart
 
-Radix utilities with no Base UI equivalent, and the recommended plain replacements:
+Radix utilities with no Base UI equivalent, and the recommended plain
+replacements:
 
 ## Label (radix `Label.Root`: `asChild`, `htmlFor`)
 
-Use a native `<label htmlFor="...">`, or `Field.Label` when inside a `Field.Root` (which auto-wires the association, no `htmlFor` needed). Radix's only behavioral extra (preventing text selection on double click) is one line of CSS: `select-none` / `user-select: none`.
+Use a native `<label htmlFor="...">`, or `Field.Label` when inside a
+`Field.Root` (which auto-wires the association, no `htmlFor` needed). Radix's
+only behavioral extra (preventing text selection on double click) is one line of
+CSS: `select-none` / `user-select: none`.
 
 ## AspectRatio (radix `AspectRatio.Root`: `asChild`, `ratio` default `1`)
 
-Use the CSS `aspect-ratio` property, which is what the prop mapped to: `ratio={16 / 9}` → `aspect-video` or `aspect-[16/9]` (`aspect-ratio: 16 / 9`), plus `w-full` and `object-cover` on the media child.
+Use the CSS `aspect-ratio` property, which is what the prop mapped to:
+`ratio={16 / 9}` → `aspect-video` or `aspect-[16/9]` (`aspect-ratio: 16 / 9`),
+plus `w-full` and `object-cover` on the media child.
 
 ## VisuallyHidden (radix `VisuallyHidden.Root`: `asChild`)
 
-Use Tailwind's `sr-only` class on a `<span>` (the standard clip-rect pattern). Note: some Base UI popup components in other files still need hidden titles for a11y; `<span className="sr-only">` covers that too.
+Use Tailwind's `sr-only` class on a `<span>` (the standard clip-rect pattern).
+Note: some Base UI popup components in other files still need hidden titles for
+a11y; `<span className="sr-only">` covers that too.
 
 ## AccessibleIcon (radix `AccessibleIcon.Root`: `label` required)
 
-It was only VisuallyHidden + `aria-hidden` composed: render the icon with `aria-hidden="true"` (or `focusable="false"`) and add `<span className="sr-only">{label}</span>` next to it, or put `aria-label={label}` on the interactive parent (button/link) instead.
+It was only VisuallyHidden + `aria-hidden` composed: render the icon with
+`aria-hidden="true"` (or `focusable="false"`) and add
+`<span className="sr-only">{label}</span>` next to it, or put
+`aria-label={label}` on the interactive parent (button/link) instead.

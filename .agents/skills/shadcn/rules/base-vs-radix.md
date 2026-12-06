@@ -1,6 +1,7 @@
 # Base vs Radix
 
-API differences between `base` and `radix`. Check the `base` field from `npx shadcn@latest info`.
+API differences between `base` and `radix`. Check the `base` field from
+`npx shadcn@latest info`.
 
 ## Contents
 
@@ -15,7 +16,8 @@ API differences between `base` and `radix`. Check the `base` field from `npx sha
 
 ## Composition: asChild (radix) vs render (base)
 
-Radix uses `asChild` to replace the default element. Base uses `render`. Don't wrap triggers in extra elements.
+Radix uses `asChild` to replace the default element. Base uses `render`. Don't
+wrap triggers in extra elements.
 
 **Incorrect:**
 
@@ -41,13 +43,17 @@ Radix uses `asChild` to replace the default element. Base uses `render`. Don't w
 <DialogTrigger render={<Button />}>Open</DialogTrigger>
 ```
 
-This applies to all trigger and close components: `DialogTrigger`, `SheetTrigger`, `AlertDialogTrigger`, `DropdownMenuTrigger`, `PopoverTrigger`, `TooltipTrigger`, `CollapsibleTrigger`, `DialogClose`, `SheetClose`, `NavigationMenuLink`, `BreadcrumbLink`, `SidebarMenuButton`, `Badge`, `Item`.
+This applies to all trigger and close components: `DialogTrigger`,
+`SheetTrigger`, `AlertDialogTrigger`, `DropdownMenuTrigger`, `PopoverTrigger`,
+`TooltipTrigger`, `CollapsibleTrigger`, `DialogClose`, `SheetClose`,
+`NavigationMenuLink`, `BreadcrumbLink`, `SidebarMenuButton`, `Badge`, `Item`.
 
 ---
 
 ## Button / trigger as non-button element (base only)
 
-When `render` changes an element to a non-button (`<a>`, `<span>`), add `nativeButton={false}`.
+When `render` changes an element to a non-button (`<a>`, `<span>`), add
+`nativeButton={false}`.
 
 **Incorrect (base):** missing `nativeButton={false}`.
 
@@ -84,7 +90,8 @@ Same for triggers whose `render` is not a `Button`:
 
 ## Select
 
-**items prop (base only).** Base requires an `items` prop on the root. Radix uses inline JSX only.
+**items prop (base only).** Base requires an `items` prop on the root. Radix
+uses inline JSX only.
 
 **Incorrect (base):**
 
@@ -135,9 +142,11 @@ const items = [
 </Select>
 ```
 
-**Placeholder.** Base uses a `{ value: null }` item in the items array. Radix uses `<SelectValue placeholder="...">`.
+**Placeholder.** Base uses a `{ value: null }` item in the items array. Radix
+uses `<SelectValue placeholder="...">`.
 
-**Content positioning.** Base uses `alignItemWithTrigger`. Radix uses `position`.
+**Content positioning.** Base uses `alignItemWithTrigger`. Radix uses
+`position`.
 
 ```tsx
 // base.
@@ -151,7 +160,8 @@ const items = [
 
 ## Select — multiple selection and object values (base only)
 
-Base supports `multiple`, render-function children on `SelectValue`, and object values with `itemToStringValue`. Radix is single-select with string values only.
+Base supports `multiple`, render-function children on `SelectValue`, and object
+values with `itemToStringValue`. Radix is single-select with string values only.
 
 **Correct (base — multiple selection):**
 
@@ -159,7 +169,9 @@ Base supports `multiple`, render-function children on `SelectValue`, and object 
 <Select items={items} multiple defaultValue={[]}>
   <SelectTrigger>
     <SelectValue>
-      {(value: string[]) => (value.length === 0 ? "Select fruits" : `${value.length} selected`)}
+      {(value: string[]) =>
+        value.length === 0 ? "Select fruits" : `${value.length} selected`
+      }
     </SelectValue>
   </SelectTrigger>
   ...
@@ -181,7 +193,8 @@ Base supports `multiple`, render-function children on `SelectValue`, and object 
 
 ## ToggleGroup
 
-Base uses a `multiple` boolean prop. Radix uses `type="single"` or `type="multiple"`.
+Base uses a `multiple` boolean prop. Radix uses `type="single"` or
+`type="multiple"`.
 
 **Incorrect (base):**
 
@@ -259,7 +272,8 @@ Base accepts a plain number for a single thumb. Radix always requires an array.
 <Slider defaultValue={[50]} max={100} step={1} />
 ```
 
-Both use arrays for range sliders. Controlled `onValueChange` in base may need a cast:
+Both use arrays for range sliders. Controlled `onValueChange` in base may need a
+cast:
 
 ```tsx
 // base.
@@ -275,7 +289,9 @@ const [value, setValue] = React.useState([0.3, 0.7])
 
 ## Accordion
 
-Radix requires `type="single"` or `type="multiple"` and supports `collapsible`. `defaultValue` is a string. Base uses no `type` prop, uses `multiple` boolean, and `defaultValue` is always an array.
+Radix requires `type="single"` or `type="multiple"` and supports `collapsible`.
+`defaultValue` is a string. Base uses no `type` prop, uses `multiple` boolean,
+and `defaultValue` is always an array.
 
 **Incorrect (base):**
 

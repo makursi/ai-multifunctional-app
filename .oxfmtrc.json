@@ -1,5 +1,14 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "proseWrap": "always",
+  "overrides": [
+    {
+      "files": ["**/*.md"],
+      "options": {
+        "printWidth": 80
+      }
+    }
+  ],
   "sortImports": true,
   "sortTailwindcss": {
     "stylesheet": "apps/web/src/app/globals.css",
