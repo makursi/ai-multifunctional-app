@@ -179,3 +179,15 @@ a condition the module states.
   of this round's scope: usage is read where the run happens, and a rule is read
   by whoever is changing it — a different reader, at a different moment, in the
   doc set.
+
+## Update — 2026-12-06 (#288): the tier rule's one owner is the root agent file
+
+The paragraph above that begins "This reverses a split made one round earlier"
+says "The package file keeps the tier paragraph and the directory paragraph."
+The package file no longer keeps the tier paragraph. The tier rule now has one
+statement, in the root `AGENTS.md`, and `apps/web/AGENTS.md` points at it from
+its own section rather than carrying a second copy; the only package-level fact
+left there is where the gate's `webServer` lives, and it is written as a pointer
+to `playwright.config.ts`. The root's tier bullet also carries the naming clause
+the pruning had dropped, so the root owns the rule and its names, one copy of
+each, and the package file owns neither.

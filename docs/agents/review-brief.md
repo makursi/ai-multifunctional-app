@@ -3,9 +3,10 @@
 The invariant half of a review axis's dispatch: what every review does, whatever
 the ticket. A dispatch names the ticket, the worktree, the branch and the fixed
 point the diff is taken from, and which axis the reviewer is — standards or
-spec; it adds the ticket's own scope and nothing else. A dispatch names a
-section, a symbol or a document, never a line number, because a line number rots
-on the next commit.
+spec; it adds the ticket's own scope and nothing else. The dispatch protocol it
+shares with an implementer, including why a pointer names a section, a symbol or
+a document rather than a line, is the implementer brief's; this file adds only
+what a review does with it.
 
 ## Setup
 
@@ -17,8 +18,10 @@ on the next commit.
   `git -C <worktree> log --oneline <fixed-point>..HEAD` lists the commits, and
   `git -C <worktree> status --porcelain` is empty. A bad ref or an empty diff
   fails here, not after the reading.
-- Read the ticket and its spec (`gh issue view <n>`). The spec axis measures the
-  diff against them; the standards axis measures it against the sources below.
+- When the dispatch names a ticket, read it and its spec (`gh issue view <n>`);
+  otherwise the diff's commit messages name the issues. The spec axis measures
+  the diff against them; the standards axis measures it against the sources
+  below.
 - Issue every command with `git -C <worktree>`, never a `cd <worktree>;` prefix:
   the tree is named on the command, so a line copied out of the report still
   runs against the tree it was run on.
@@ -45,16 +48,14 @@ on the next commit.
 
 ## Landing
 
-- Report once, in this order: the verdict and the findings — each finding as its
-  kind (a documented breach, or a judgement call), its `file:symbol`, the source
-  or spec line it breaks and the repair, worst first — then the commands and
-  their outcomes, what is unresolved, and the branch and the commit reviewed.
-  Those are the implementer brief's four parts, with the findings where its
-  "what landed" goes, so a parent reads both reports the same way.
-- Keep it to a few hundred words — a finding is a sentence and its evidence, not
-  an essay — and put the reasoning in the source the finding names rather than
-  in the report, because the parent reads the report to decide what to apply. A
-  second copy by message is processed as new input.
+- The implementer brief owns the report — its shape, its budget and its
+  single-report rule; read them there. This axis changes one part of the shape:
+  the verdict and the findings go where the implementer brief's "what landed"
+  goes, so a parent reads both reports the same way.
+- What this axis adds is what a finding is: its kind (a documented breach, or a
+  judgement call), its `file:symbol`, the source or spec line it breaks and the
+  repair, worst first — a sentence and its evidence, not an essay, with the
+  reasoning in the source the finding names rather than in the report.
 
 ## What this file does not repeat
 

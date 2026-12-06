@@ -158,7 +158,10 @@ ten minutes into one.
   an expectation. Both words are defined in `CONTEXT.md` and the reasoning is in
   `docs/adr/0012-playwright-for-the-browser-gate.md`. The instrument that
   carries a threshold — the hit areas — runs in CI as well; the one whose
-  "before" is a file a person saved stays local.
+  "before" is a file a person saved stays local. **The directories are named for
+  the tier, not for the tool, and neither is a `tests/`**: the unit tests are
+  already `__tests__/*.test.ts` beside the code they cover, so a third name
+  would say nothing about which runner runs what.
 - **CI is the eight steps in `.github/workflows/ci.yml`, and `pnpm gate` is that
   chain locally** — format, the document checks and the source rules with their
   falsification runs, lint, types, tests, then `--full` adds `build` and `e2e`;
