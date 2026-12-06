@@ -227,17 +227,6 @@ export const BLOCK_NODE_ROWS: readonly BlockNodeRowSpec[] = [
 ];
 
 /**
- * The conversion row's words, and the accessible name of the menu it opens.
- *
- * The word itself is `core/copy.ts`'s `CONVERT_LABEL` (#286): three surfaces draw it
- * now — this submenu, the slash menu's group and the selection row's leading control
- * — and the pure copy layer is where a word a screen reader reads is declared. This
- * export keeps the block menu's own name for it, so the row plan and every reader of
- * this module keep their shape.
- */
-export const BLOCK_CONVERT_LABEL = CONVERT_LABEL;
-
-/**
  * The alignment row's words, and the accessible name of the menu it opens (#249).
  *
  * It is the second submenu of 块操作, beside 转换为. Its three rows are the command
@@ -372,7 +361,7 @@ export function blockMenuRows(target: BlockMenuTarget): readonly BlockMenuRow[] 
   const nodeRows: BlockMenuRow[] = [];
 
   if (convertible(target.node)) {
-    submenus.push({ id: "convert", kind: "submenu", label: BLOCK_CONVERT_LABEL });
+    submenus.push({ id: "convert", kind: "submenu", label: CONVERT_LABEL });
   }
   if (target.alignment !== null) {
     submenus.push({ id: "align", kind: "submenu", label: BLOCK_ALIGN_LABEL });

@@ -96,6 +96,27 @@ const SLASH_MENU_CAP = 352;
 const SLASH_MENU_VIEWPORT_GUARD = 112;
 
 /**
+ * The 转换为 menu's own height ceiling, and the height its rows ask for (#286).
+ *
+ * 12 is the command table's `convertsBlock` conversion rows — 正文, 标题 1–6, the
+ * three lists, 引用 and 代码块 — and 44 is the row height the shared value list
+ * draws, the same 44px box every other row of that list carries (`MIN` is the
+ * probe's 43px floor, not a row height). Both numbers are written here rather than
+ * read off the page: the list's `max-height` is what the placement gives it and
+ * what the claim is about, and a threshold taken from the value under test could
+ * never fail — the rule the slash menu's own cap records just above.
+ *
+ * `CONVERT_MENU_NATURAL` is the height the twelve rows ask for when nothing caps
+ * them. A window with less room than that below the menu's own top must be given a
+ * menu shorter than it; a window with at least that room may leave the list at its
+ * natural height. That is the half a finite but too-large cap cannot satisfy, and
+ * it is why the claim does not need to read the cap back.
+ */
+const CONVERT_MENU_ROWS = 12;
+const CONVERT_MENU_ROW_HEIGHT = 44;
+const CONVERT_MENU_NATURAL = CONVERT_MENU_ROWS * CONVERT_MENU_ROW_HEIGHT;
+
+/**
  * The six pages, and the controls each one has to carry **by name**.
  *
  * A page whose controls only exist after a file is dropped names the input that
@@ -455,9 +476,9 @@ const PAGES = [
      * selected, so it is not in `controls` either; `convertMenu` is the hook that
      * reaches the row the way a visitor does — the `selection` probe, then the
      * trigger pressed by name — and `convert-menu-box` reads the menu's own box
-     * against the viewport and against the cap the placement gave it. Its rows are
-     * the shared list's and are already measured twice by `block-submenus`, so the
-     * claim reads the box and not a third walk of the same 44px.
+     * against the viewport and against the height its own twelve rows ask for. Its
+     * rows are the shared list's and are already measured twice by `block-submenus`,
+     * so the claim reads the box and not a third walk of the same 44px.
      */ controls: [
       "切换到",
       "返回首页",
@@ -1197,7 +1218,7 @@ assertNoDanglingInterpolation(
 );
 
 /**
- * The 转换为 menu's own box, and the height the placement gave it (#286).
+ * The 转换为 menu's own box (#286).
  *
  * The menu is transient — it exists between the press on the selection row's leading
  * control and the close — so the reading is taken while the `measureConvertMenu` hook
@@ -1206,12 +1227,15 @@ assertNoDanglingInterpolation(
  * measured twice by the block menu's claim, so what this expression reads is the box
  * the visitor sees rather than a third walk of the same 44px.
  *
- * `max-height` is read because it is the cap the placement gave the list: the surface
- * passes Radix's measured available height as a class, so the resolved value is the
- * height the menu was *given*. `none` is the answer of a list nothing capped — which
- * is what the falsification injection leaves behind — and the predicate has to treat
- * that as a red rather than as an unbounded pass. The reading does not decide; the
- * claim's predicate does.
+ * It reads the box and the viewport and **nothing else**: every threshold the claim
+ * judges is a number this script owns, derived from the command table's twelve
+ * conversion rows and the shared list's 44px row (`CONVERT_MENU_NATURAL`), not from
+ * the page's `max-height`. A cap read back off the page is the value under test
+ * answering its own question — the rule `slash-menu-box` records — and the
+ * falsification injection removes exactly that cap, which is why the predicate has
+ * to know what the cap should have been.
+ *
+ * The reading does not decide; the claim's predicate does.
  *
  * No backticks in here: the expression is itself a template literal (#108).
  */
@@ -1227,7 +1251,6 @@ const CONVERT_MENU_BOX = (convert) => `(() => {
       right: Math.round(box.right),
       top: Math.round(box.top),
     },
-    given: getComputedStyle(menu).maxHeight,
     viewport: { height: window.innerHeight, width: window.innerWidth },
   });
 })()`;
@@ -4377,25 +4400,22 @@ const CLAIMS = [
   {
     name: "convert-menu-box",
     about:
-      "the 转换为 menu in the selection row is drawn with height, inside the viewport, and never taller than the height it was given",
+      "the 转换为 menu in the selection row is drawn with height, inside the viewport, never taller than its twelve rows, and shorter than them when the window has less room",
     /*
-     * The menu is transient and its cap is placement's own answer, so this is a
+     * The menu is transient and its cap is the placement's own answer, so this is a
      * state-reaching claim with an injected falsification: `measureConvertMenu`
      * presses the row's leading control the way a visitor does, and the entry in the
-     * list removes the cap from the list's own `role="menu"` element. The rows inside
-     * it are the shared value list's and are already measured twice by
+     * list removes the cap from the list's own `role="menu"` element. The
+     * predicate's numbers are the script's — twelve rows of 44px — not the page's
+     * `max-height`, so removing the cap reddens it on both halves: at 375×667 the
+     * uncapped list is its natural 528px, which is not shorter than the room the
+     * window leaves below its top, and its bottom lands past the viewport. The rows
+     * inside it are the shared value list's and are already measured twice by
      * `block-submenus`, so this claim reads the box and not a third row walk.
      */
     falsification: { injection: true },
     per: "page",
     only: (ctx) => ctx.page.convertMenu !== undefined,
-    prepare: async (ctx) => {
-      ctx.reset();
-      await selectTextOnce(ctx.client, {
-        block: `${ctx.page.convertMenu.editable} > :first-child`,
-      });
-      await waitForElement(ctx.client, ctx.page.convertMenu.trigger);
-    },
     read: (ctx) => measureConvertMenu(ctx.client, ctx.page.convertMenu),
     judge: (reading) => {
       if (reading.missing !== undefined) {
@@ -4406,35 +4426,40 @@ const CLAIMS = [
           },
         ];
       }
-      const { box, given, viewport } = reading;
-      // The height the placement gave the list is the `max-height` class it was
-      // handed. `none` is a list nothing capped — the state the falsification leaves
-      // behind — and it is a failure rather than an unbounded pass.
-      const givenPx = given === "none" ? null : Number.parseFloat(given);
+      const { box, viewport } = reading;
+      // Every number here is the script's own: twelve conversion rows at the shared
+      // list's 44px row height, and the room the window leaves below the menu's own
+      // top. The page's `max-height` is not read at all — it is the value this claim
+      // is about, and a predicate that judged the box against it would be satisfied
+      // by any finite cap (and by `none` until the box left the viewport).
       const drawn = box.height > 0;
       const inside =
         box.left >= 0 &&
         box.top >= 0 &&
         box.right <= viewport.width + 1 &&
         box.bottom <= viewport.height + 1;
-      const capped = givenPx !== null && box.height <= givenPx + 1;
+      const noTallerThanItsRows = box.height <= CONVERT_MENU_NATURAL + 1;
+      const roomBelow = viewport.height - box.top;
+      const shrunkToTheRoom =
+        roomBelow >= CONVERT_MENU_NATURAL || box.height < CONVERT_MENU_NATURAL;
       const problems = [
         drawn ? null : "the menu was drawn with no height",
         inside
           ? null
           : `its box ${box.left}..${box.right} x ${box.top}..${box.bottom} is outside the ${viewport.width}x${viewport.height} viewport`,
-        capped
+        noTallerThanItsRows
           ? null
-          : givenPx === null
-            ? "the menu has no height cap at all"
-            : `its ${box.height}px is past the ${given} it was given`,
+          : `its ${box.height}px is taller than its own ${CONVERT_MENU_ROWS} rows (${CONVERT_MENU_NATURAL}px)`,
+        shrunkToTheRoom
+          ? null
+          : `the window leaves ${roomBelow}px below its top, less than its ${CONVERT_MENU_NATURAL}px of rows, but its ${box.height}px is not shorter than them`,
       ].filter((problem) => problem !== null);
       const ok = problems.length === 0;
 
       return [
         {
           ok,
-          line: `  ${ok ? "PASS" : "FAIL"}  the 转换为 menu is ${box.height}px tall from ${box.top} to ${box.bottom} in a ${viewport.height}px viewport, inside it horizontally (${box.left}..${box.right} of ${viewport.width}), and its cap is ${given}${
+          line: `  ${ok ? "PASS" : "FAIL"}  the 转换为 menu is ${box.height}px tall from ${box.top} to ${box.bottom} in a ${viewport.height}px viewport (${roomBelow}px below its top), inside it horizontally (${box.left}..${box.right} of ${viewport.width}), against its ${CONVERT_MENU_NATURAL}px of ${CONVERT_MENU_ROWS} rows${
             ok ? "" : ` — ${problems.join("; ")}`
           }`,
         },
@@ -5180,7 +5205,7 @@ const FALSIFY = [
   {
     case: { height: 667, width: 375 },
     claim: "convert-menu-box",
-    note: "the selection row's 转换为 menu cap (#286): 375×667 is the case where the twelve 44px rows cannot fit below the row, so `max-height: none` on the list's own element leaves it 528px tall with no height it was given — the predicate reads `max-height: none` as the failure of the cap rather than as an unbounded pass. The injection is the list's own role=menu element, so no other claim's subject is touched: the rows stay 44px, and only this reading moves",
+    note: "the selection row's 转换为 menu cap (#286): 375×667 is the case where the twelve 44px rows cannot fit below the menu's own top, so `max-height: none` on the list's own element leaves it at its natural 528px. The predicate's second half is what that reddens: a window with less room than the rows ask for must show a menu shorter than them, and the uncapped list is not shorter — its bottom also lands past the 667px viewport. Both halves are the script's numbers (12 rows × 44px), not the page's `max-height`, so removing the cap cannot pass. The injection is the list's own role=menu element, so no other claim's subject is touched: the rows stay 44px, and only this reading moves",
     page: "rich-text-editor",
     property: "max-height",
     selector: '[role="menu"][aria-label="转换为"]',

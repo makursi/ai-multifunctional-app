@@ -7,6 +7,7 @@ import {
   conversionCommands,
   filterCommands,
   headingCommand,
+  headingLevelOf,
   slashCommands,
   type CommandGroup,
 } from "@/tools/rich-text-editor/core/commands";
@@ -418,6 +419,44 @@ describe("the heading level commands 4-6", () => {
 
     expect(headingCommand(0)).toBeNull();
     expect(headingCommand(7)).toBeNull();
+  });
+});
+
+/**
+ * The inverse lookup (#286): `headingLevelOf` is `headingCommand` read backwards.
+ *
+ * The selection's 转换为 marks the row in force from the level the block carries,
+ * so the six heading rows have to answer their own level and **every other row of
+ * the table** has to answer `null`. A non-heading row that returned a number would
+ * mark a heading the block is not; the rows a conversion also draws (正文, the
+ * three lists, 引用 and 代码块) are the ones most likely to be added here by
+ * mistake, and the marks, history, alignment and insert rows are checked with
+ * them. The two halves are spelled out rather than derived: an expectation read
+ * from `headingCommand` would agree with it either way.
+ */
+describe("the heading level lookup", () => {
+  it("maps 标题 1-6 to their levels and answers null for every other command", () => {
+    for (const level of [1, 2, 3, 4, 5, 6] as const) {
+      expect(headingLevelOf(`heading-${level}`)).toBe(level);
+    }
+
+    // The six heading ids, spelled out, are the only rows the loop skips. Every
+    // other id in the table is walked, so a row added later is covered without a
+    // second edit and a row that started answering a level is a red test.
+    const headingIds = new Set([
+      "heading-1",
+      "heading-2",
+      "heading-3",
+      "heading-4",
+      "heading-5",
+      "heading-6",
+    ]);
+    const others = COMMANDS.map((command) => command.id).filter((id) => !headingIds.has(id));
+
+    expect(others.length).toBeGreaterThan(0);
+    for (const id of others) {
+      expect(headingLevelOf(id), id).toBeNull();
+    }
   });
 });
 

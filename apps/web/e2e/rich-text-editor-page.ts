@@ -312,6 +312,23 @@ export async function selectBodyText(page: Page): Promise<void> {
 }
 
 /**
+ * Extend a selection from the body's first line up into the title block (#286).
+ *
+ * `selectBodyText` selects one block's words with Home + Shift+End. This aims the
+ * same two keys the other way: Home collapses the selection a conversion left on
+ * the body block to that block's first line, and Shift+ArrowUp takes the head into
+ * the title block, so the range spans two top-level constructs without a drag — a
+ * mousedown inside a selection is where ProseMirror starts one. The body block is
+ * whatever the case made it before calling this (the mixed-selection case converts
+ * it to 标题 2), which is why this takes no locator: `bodyParagraph` only finds a
+ * `p`, and the selection the previous press left is already in that block.
+ */
+export async function selectUpIntoTitleBlock(page: Page): Promise<void> {
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Shift+ArrowUp");
+}
+
+/**
  * The file menu's trigger. 导入, 清空 and the two exports are inside the popover,
  * so the gate opens the menu by pressing this and then presses the item.
  */

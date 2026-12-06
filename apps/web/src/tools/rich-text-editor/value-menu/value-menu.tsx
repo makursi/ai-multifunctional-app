@@ -4,6 +4,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 import { firstEnabledRow, stepMenuFocus } from "./menu-focus";
 
@@ -90,7 +91,9 @@ export interface ValueMenuListProps<Id extends string = string> {
  * The list's own frame, before the surface that places it adds anything.
  *
  * It is a column of rows and nothing else: the placement surface supplies the card,
- * the padding and — where it needs one — the height.
+ * the padding and — where it needs one — the height. The two are merged through the
+ * site's `cn` rather than concatenated, so a class a future placement passes that
+ * conflicts with `flex flex-col` replaces it instead of surviving beside it.
  */
 const LIST_CLASS = "flex flex-col";
 
@@ -138,7 +141,7 @@ export function ValueMenuList<Id extends string>({
   return (
     <div
       aria-label={label}
-      className={className === undefined ? LIST_CLASS : `${LIST_CLASS} ${className}`}
+      className={cn(LIST_CLASS, className)}
       onKeyDown={onKeyDown}
       ref={menu}
       role="menu"

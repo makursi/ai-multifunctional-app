@@ -75,6 +75,7 @@ import {
   saveStatus,
   selectBodyText,
   selectImage,
+  selectUpIntoTitleBlock,
   selectionControl,
   selectionConvertMenu,
   selectionConvertTrigger,
@@ -146,6 +147,29 @@ const MARKS = [
   { element: "s", label: "删除线" },
   { element: "code", label: "行内代码" },
 ] as const;
+
+/**
+ * The twelve conversion rows, in the command table's order, as a screen reader
+ * hears them: 正文, 标题 1–6, the three lists, 引用 and 代码块.
+ *
+ * Shared by the block menu's #235 case and the selection row's #286 one, because
+ * both count the same list. Spelled out on purpose rather than read from the table:
+ * an expectation derived from the module under test would agree with it either way.
+ */
+const CONVERSION_LABELS = [
+  "正文",
+  "标题 1",
+  "标题 2",
+  "标题 3",
+  "标题 4",
+  "标题 5",
+  "标题 6",
+  "项目符号列表",
+  "编号列表",
+  "任务列表",
+  "引用",
+  "代码块",
+];
 
 /** `YYYY-MM-DD` on this machine's own calendar day, the day the name carries. */
 function todayStamp(date: Date = new Date()): string {
@@ -1124,22 +1148,6 @@ test("the selection toolbar offers the six marks and the link, and each mark tog
 });
 
 test.describe("转换为 in the selection row (#286)", () => {
-  /** The twelve rows, in the command table's order, as a screen reader hears them. */
-  const CONVERSION_LABELS = [
-    "正文",
-    "标题 1",
-    "标题 2",
-    "标题 3",
-    "标题 4",
-    "标题 5",
-    "标题 6",
-    "项目符号列表",
-    "编号列表",
-    "任务列表",
-    "引用",
-    "代码块",
-  ];
-
   /*
    * One case, beside the selection toolbar's existing one: the control is reached
    * the way every control of this row is — a real press at its coordinates — and
@@ -1216,6 +1224,47 @@ test.describe("转换为 in the selection row (#286)", () => {
     await titleBlock(page).click();
     await expect(menu).toHaveCount(0);
     await expect(selectionToolbar(page)).toBeHidden();
+  });
+
+  /*
+   * User story 5, the half no other case reaches: a selection whose blocks are not
+   * all one construct marks no row (#286).
+   *
+   * The title block is the document's H1 and the body starts as a paragraph, so
+   * converting the body to 标题 2 leaves two different heading levels above and
+   * below the selection's two ends. Extending the selection across both blocks is
+   * the visitor's own gesture — Home collapses it to the heading's first line and
+   * Shift+ArrowUp takes the head into the title — and the menu still lists all
+   * twelve rows, because the list is the table's and does not narrow: only the
+   * `aria-current` marker is the library's answer, and with the selection covering
+   * two constructs it names neither.
+   */
+  test("a selection across the title and the heading marks no row", async ({ page }) => {
+    await open(page);
+    await writeInBody(page, "选中这一段话。");
+    await selectBodyText(page);
+
+    const menu = selectionConvertMenu(page);
+    await pressAt(page, selectionConvertTrigger(page));
+    await expect(menu).toBeVisible();
+    await pressAt(page, menu.getByRole("menuitem", { name: "标题 2", exact: true }));
+    await expect(menu).toHaveCount(0);
+
+    const body = documentBlocks(page).nth(1);
+    await expect(body).toHaveJSProperty("tagName", "H2");
+    await expect(selectionToolbar(page)).toBeVisible();
+
+    // The conversion left the selection on the heading's words. Home collapses it
+    // to the heading's first line and Shift+ArrowUp extends it into the title, so
+    // the range now spans the H1 and the H2 without a pointer ever landing inside
+    // the selection.
+    await selectUpIntoTitleBlock(page);
+    await expect(selectionToolbar(page)).toBeVisible();
+
+    await pressAt(page, selectionConvertTrigger(page));
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("menuitem")).toHaveText(CONVERSION_LABELS);
+    await expect(menu.locator('[aria-current="true"]')).toHaveCount(0);
   });
 });
 
@@ -2585,21 +2634,6 @@ test("Tab reaches 块手柄, and Enter or Space opens the menu", async ({ page }
  * assertion, which is the bug the existing block-menu case was written for.
  */
 test.describe("the conversion menu (#235)", () => {
-  const CONVERSION_LABELS = [
-    "正文",
-    "标题 1",
-    "标题 2",
-    "标题 3",
-    "标题 4",
-    "标题 5",
-    "标题 6",
-    "项目符号列表",
-    "编号列表",
-    "任务列表",
-    "引用",
-    "代码块",
-  ];
-
   /** The rows and the block each one produces from a paragraph. */
   const CONVERSIONS = [
     { label: "正文", tag: "P" },

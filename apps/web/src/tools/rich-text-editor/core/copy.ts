@@ -114,7 +114,8 @@ export const SLASH_MENU_EMPTY = "没有匹配的命令";
  * line a `/` was typed on and the words a selection holds. The word was declared
  * once beside the block menu and once beside the slash menu while two surfaces were
  * all that drew it; a third reader is what turns a duplicate into a drift, so it
- * lives in this layer now and both existing declarations read it.
+ * lives in this layer now and the block menu's row plan, the slash menu's group and
+ * the selection row's control all read it from here.
  *
  * The row it opens from keeps its own name, 选中文本的格式: a block construct is a
  * format of the selected text, and renaming the row would move two gate locators,

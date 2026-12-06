@@ -9,7 +9,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { conversionCommands, type CommandId } from "../core/commands";
 import { CONVERT_LABEL } from "../core/copy";
 import { activeConversionCommand, runCommand } from "../editor/execute";
-import { firstEnabledRow } from "../value-menu/menu-focus";
 import { ValueMenuList } from "../value-menu/value-menu";
 
 /**
@@ -148,12 +147,10 @@ export function ConvertControl({ editor }: { editor: Editor }) {
         onOpenAutoFocus={(event) => {
           // The popover's own container is prevented: the row is what a keyboard acts
           // on, and a nameless stop before it is a stop the visitor has to Tab past.
-          // The shared list focuses its first row on mount too; this prevents Radix's
-          // focus from winning the race against that effect.
+          // The prevent is also what stops Radix winning the race against the list's
+          // own mount focus — `ValueMenuList` focuses its first row on mount, which is
+          // why 块操作's submenus need no call here.
           event.preventDefault();
-
-          const content = event.currentTarget;
-          if (content instanceof HTMLElement) firstEnabledRow(content);
         }}
         onPointerDownOutside={() => {
           outsidePress.current = true;

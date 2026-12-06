@@ -378,10 +378,10 @@ export function runCommandOnBlock(editor: Editor, id: CommandId, pos: number): v
  * (#286).
  *
  * The set of constructs is the command table's own `convertsBlock` rows, so there is
- * no second list: eleven rows carry the ProseMirror node name in `block`, and the six
- * heading rows are the one case that also needs its level — `core/commands.ts`'s
- * `headingLevelOf` is the inverse of the mapping `headingCommand` already reads, so
- * the level↔row fact stays in one place.
+ * no second list: the six non-heading rows name their node in `block`, and the six
+ * heading rows need their level as well — `core/commands.ts`'s `headingLevelOf` is
+ * the inverse of the mapping `headingCommand` already reads, so the level↔row fact
+ * stays in one place.
  *
  * The candidate is the **outermost** convertible node the selection starts in, not its
  * immediate parent: a paragraph inside a list item or a quote is that construct's

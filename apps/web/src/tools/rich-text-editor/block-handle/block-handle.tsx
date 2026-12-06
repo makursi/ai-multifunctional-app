@@ -24,7 +24,6 @@ import { Separator } from "@/components/ui/separator";
 import { blockAlignment, type TextAlignment } from "../core/align";
 import {
   BLOCK_ALIGN_LABEL,
-  BLOCK_CONVERT_LABEL,
   BLOCK_HANDLE_LABEL,
   BLOCK_INSERT_LABEL,
   BLOCK_MENU_LABEL,
@@ -55,7 +54,7 @@ import {
   type CommandId,
   type CommandSpec,
 } from "../core/commands";
-import { BLOCK_DISABLED_REASON } from "../core/copy";
+import { BLOCK_DISABLED_REASON, CONVERT_LABEL } from "../core/copy";
 import type { ImageDestination } from "../core/image";
 import { FLOATING_LAYER_Z_INDEX } from "../core/layers";
 import {
@@ -1121,7 +1120,7 @@ export function BlockHandle({
                   <div className="ml-1 w-40 border-l border-border pl-1">
                     {submenu === "convert" ? (
                       <ValueMenuList
-                        label={BLOCK_CONVERT_LABEL}
+                        label={CONVERT_LABEL}
                         onExit={() => closeSubmenu("convert", true)}
                         onSelect={applyCommandToBlock}
                         rows={conversionCommands().map((command) => ({
