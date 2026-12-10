@@ -302,9 +302,12 @@ test("a mixed batch keeps the accepted files and lists every refusal once", asyn
   await expect(refusalLines.filter({ hasText: "not-really.png" })).toHaveCount(1);
 
   // The full drop zone has collapsed to one line, and the picker keeps the
-  // accessible name the hit-area instrument declares in both states.
+  // accessible name the hit-area instrument declares in both states. `exact`
+  // because since #306 the hidden file input carries its own name
+  // (`选择图片文件`) and an `input[type=file]` maps to the button role, so a
+  // substring match would resolve both.
   await expect(page.getByText("继续添加")).toBeVisible();
-  await expect(page.getByRole("button", { name: "选择图片" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "选择图片", exact: true })).toBeVisible();
 
   // A second batch appends without disturbing the first, and the collapsed line
   // is still a real drop target.

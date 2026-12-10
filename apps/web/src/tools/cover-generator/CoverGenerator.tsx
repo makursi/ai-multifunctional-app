@@ -902,7 +902,10 @@ export function CoverGenerator() {
           >
             <CompositionCanvas composition={composition} iconSet={iconSet} />
           </div>
-          <span className="absolute top-2 left-2 text-sm text-muted-foreground" aria-hidden>
+          <span
+            className="absolute top-2 left-2 rounded-sm bg-card px-2 py-0.5 text-sm text-muted-foreground"
+            aria-hidden
+          >
             {composition.ratioId} · {pixelCaption(composition.ratioId)}
           </span>
         </div>

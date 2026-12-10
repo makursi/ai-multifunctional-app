@@ -213,6 +213,7 @@ export function ImageConverter() {
                 file twice would fire no change event at all.
               */}
               <input
+                aria-label="选择图片文件"
                 className="sr-only"
                 disabled={running}
                 multiple
