@@ -213,6 +213,7 @@ export function ImageToPdf() {
             pick, or choosing the same file twice would fire no change event.
           */}
           <input
+            aria-label="选择图片文件"
             className="sr-only"
             disabled={building}
             multiple

@@ -511,3 +511,31 @@ announcer，而 `readyState`
 `apps/web/docs/design/log.md`
 第 3 条。**它不重启浏览器，这里和别处都不**：一次静默重启会把一个崩掉的浏览器变成一个量出来的通过。会断言的那一半不在这里，它跑在测试运行器上，在
 `apps/web/e2e/`（`docs/adr/0012-playwright-for-the-browser-gate.md`）。
+
+## 无障碍：门禁里的 axe 检查（#306）
+
+**这一节记的是门禁的一步，不是量具**：`apps/web/e2e/accessibility.spec.ts`
+在站点现有的五页——首页、image-converter、cover-generator、image-to-pdf、rich-text-editor——上各跑一遍axe（`@axe-core/playwright`），浅色与深色各一遍，视口是门禁自己的 1280×900，断言
+**WCAG 2.2
+AA 标签集**（`wcag2a`、`wcag2aa`、`wcag21a`、`wcag21aa`、`wcag22aa`，**不加
+`best-practice`**）**零违规**。每条用例先断言 `<html>` 上的 `data-color-scheme`
+真是它这一遍的配色，所以「两遍都跑成浅色」不会被读成绿灯；每遍都在页面自己的入场动画停下之后才分析（axe会透过动画的透明度算对比度，`.reveal`
+还在动时首页的工具卡描述会读出不存在的反差）。失败信息带 axe 的规则 id、`impact`
+与出问题的 `target` 选择器，修的时候不用再打开一份报告。
+
+**它为什么在门禁而不在这里**：一次 axe 的答案就是「过 / 不过」，没有要印的数字，也没有第二条注入路线可以当证伪表——按
+`docs/adr/0012-playwright-for-the-browser-gate.md`
+划的那条线，它是门禁的，所以搭 `pnpm e2e`
+的车，CI 仍是八步。五条路由在 spec 里声明，不从量具的页面表 import：两份清单靠「站点就这五页」对上，而不是靠共享一个常数。它也不拿 axe 的
+`target-size`（WCAG 2.2
+AA 的 24px）替代 44px 的命中区域：那条规则默认关闭，命中区域仍归本文件上一节的量具。
+
+**它能红**：把 `apps/web/src/tools/rich-text-editor/file-menu/file-menu.tsx` 里
+`文件` 按钮的 `aria-label` 拿掉，rich-text-editor 在两种配色下都会红在
+`button-name`
+与那枚按钮的 target 上；放回去就回绿（#306 就是这样证明的）。这条注入只写在 spec 与本段里，不留下一条永远失败的用例——故意弄坏的页面不在门禁要守的那份构建里。这张票之前站点上的四条是
+`label` （三个 `sr-only`
+文件输入：image-converter、image-to-pdf、rich-text-editor 的插入图片）与深色下封面生成器预览角标的一条
+`color-contrast`；角标因此是这张票唯一一处**有意**的渲染变化（它变成 `bg-card`
+的 chip，配 `text-muted-foreground`，仍是 `tokens.test.ts`
+量过的 AA 配对），其余四条只改属性、不画面。
