@@ -782,6 +782,43 @@ test("Escape closes the slash menu, and the slash it opened on stays text", asyn
 });
 
 /**
+ * A query that matches nothing closes the menu instead of drawing an empty box (#296).
+ *
+ * The reference closes at once, and the suggestion session stays open, so the typo
+ * is recoverable: one backspace back to a query that matches brings the session's
+ * menu back without retyping the slash. `标题a` matches no row because the six
+ * headings are called 标题 1–6 and none of their keywords holds the latin letter;
+ * `标题` matches all six.
+ */
+test("a query that matches no row closes the menu, and a backspace into a match brings it back", async ({
+  page,
+}) => {
+  await open(page);
+  await bodyParagraph(page).click();
+  await page.keyboard.type("/");
+
+  await expect(slashMenu(page)).toBeVisible();
+  await expect(slashMenuItems(page)).toHaveCount(15);
+
+  await page.keyboard.type("标题a");
+  await expect(slashMenu(page)).toBeHidden();
+  // No empty-state sentence stands in for the rows that matched nothing.
+  await expect(page.getByText("没有匹配的命令")).toHaveCount(0);
+
+  // One backspace leaves `标题`, which matches six headings: the session was
+  // still open, so the menu comes back without the slash being retyped.
+  await page.keyboard.press("Backspace");
+  await expect(slashMenu(page)).toBeVisible();
+  await expect(slashMenuItems(page)).toHaveCount(6);
+
+  // Escape is still the session's own exit: it drops the menu and leaves the
+  // typed `/query` as text.
+  await page.keyboard.press("Escape");
+  await expect(slashMenu(page)).toBeHidden();
+  await expect(bodyParagraph(page)).toHaveText("/标题");
+});
+
+/**
  * Put the caret immediately after the space in "前面 后面", with the keyboard.
  *
  * End then two ArrowLefts crosses the paragraph's last two characters (后面), so the

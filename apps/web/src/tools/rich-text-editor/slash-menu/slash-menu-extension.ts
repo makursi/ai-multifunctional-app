@@ -1,5 +1,5 @@
 import { Extension, ReactRenderer } from "@tiptap/react";
-import { Suggestion } from "@tiptap/suggestion";
+import { Suggestion, type SuggestionProps } from "@tiptap/suggestion";
 
 import { slashCommands, type CommandSpec } from "../core/commands";
 import { slashTriggerAllowed } from "../core/slash-trigger";
@@ -60,6 +60,12 @@ const MENU_SCROLL_CLASS =
  * The typing is not eaten: a space after the query ends the match, so `/标题 ` is a
  * slash, a word and a space rather than a command nobody can see.
  *
+ * A query that matches no row closes the menu (#296): the render callbacks take it
+ * down instead of drawing an empty box, while the suggestion session itself stays
+ * active. A later query that matches — the typo backspaced away — mounts the same
+ * menu again without the slash being retyped, and a space or Escape ends the
+ * session, which is why the two exits still leave `/query` as text.
+ *
  * The prefix rule is `core/slash-trigger.ts`'s, and it is the only one:
  * `startOfLine: false` and `allowedPrefixes: null` switch off the library's rule,
  * whose `[' ']` default anchors on a text node's start rather than the paragraph's
@@ -119,8 +125,35 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
           let component: ReactRenderer<SlashMenuHandle, SlashMenuPropsForRenderer> | null = null;
           let unmount: (() => void) | null = null;
 
-          return {
-            onStart: (props) => {
+          /**
+           * Take the menu down without ending the suggestion session: the plugin's
+           * `active` state, which decides whether the slash and the query are a
+           * trigger at all, does not change here. A later matching query mounts the
+           * menu again, which is what makes a typo recoverable with one backspace.
+           */
+          const close = () => {
+            unmount?.();
+            unmount = null;
+            component?.destroy();
+            component = null;
+          };
+
+          /**
+           * Draw the menu for one update, or take it away when the filter is empty.
+           *
+           * `items` is empty twice on the way to a filtered menu: once for the
+           * loading dispatch before the fetch and once with the fetched answer. The
+           * loading one is not an empty match — closing on it would unmount and
+           * remount the menu on every keystroke — so only a resolved empty answer
+           * closes the menu (#296).
+           */
+          const draw = (props: SuggestionProps<CommandSpec, CommandSpec>) => {
+            if (props.items.length === 0) {
+              if (!props.loading) close();
+              return;
+            }
+
+            if (component === null) {
               component = new ReactRenderer(SlashMenu, {
                 editor: props.editor,
                 // The cap is this path's: the popover 在上方插入 opens draws the
@@ -131,16 +164,16 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
               // the body, turns the caret's rectangle into coordinates and keeps them
               // right while the page scrolls or resizes.
               unmount = props.mount(component.element);
-            },
-            onUpdate: (props) => {
-              component?.updateProps({ command: props.command, items: props.items });
-            },
-            onExit: () => {
-              unmount?.();
-              unmount = null;
-              component?.destroy();
-              component = null;
-            },
+              return;
+            }
+
+            component.updateProps({ command: props.command, items: props.items });
+          };
+
+          return {
+            onStart: draw,
+            onUpdate: draw,
+            onExit: close,
             onKeyDown: (props) => {
               // Escape is the plugin's: it calls this handler and then closes the
               // menu itself, so answering it here would double-handle the key.
