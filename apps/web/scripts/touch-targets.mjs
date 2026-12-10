@@ -2554,7 +2554,7 @@ async function measureFileMenu(client, files) {
 /**
  * The slash menu's rows, reached by typing its trigger (#251).
  *
- * The rows exist only between typing `/` at the start of a body paragraph and
+ * The rows exist only between typing `/` at a line start in a body paragraph and
  * closing the menu, so this hook reaches that state the way a writer does and puts
  * it back afterwards. The caret is walked into the paragraph's first line with the
  * keyboard — the editor is focused, then Ctrl+Home and ArrowDown, the move a writer

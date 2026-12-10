@@ -217,14 +217,21 @@ machine here re-runs it.
       applies 标题 2, closes the menu and leaves no `/标题` in the document.
 - [ ] **▣** Escape closes the slash menu and leaves the slash it opened on as
       text.
+- [ ] **▣** `/` also opens after a space in the middle of a body paragraph and
+      after a hard break; a slash glued to a character is a slash (`and/or`,
+      `https://`, `12/06`, `一段话/后面`), and so is a slash in the document
+      title, a body heading, a list item, a quote, a table cell or a code block.
+      A 转换为 row chosen mid-line converts the whole line,
+      and 分隔线, 图片 and 表格 insert at the caret with the words on both sides
+      surviving.
 - [ ] **▣** Each Markdown block rule makes its block: `#`, `##`, `###`, `####`,
       `#####`, `######`, `-`, `1.`, `>`, a fenced backtick block and `---`.
 - [ ] **▣** Each Markdown mark rule marks its words: `**`, `*`, `~~` and a
       backtick pair, with the delimiters gone from the document.
 - [ ] **▣** A paragraph that begins with the same characters but makes no rule
       stays text (`#没有空格`, `>没有空格`, `-没有空格`, `1.没有空格`, an
-      unclosed backtick, an unclosed `**`), and a slash inside a sentence is a
-      slash.
+      unclosed backtick, an unclosed `**`), and a slash glued to a character
+      inside a sentence is a slash.
 - [ ] **▣** The selection toolbar shows the six marks and the link on a
       selection, applies 加粗 at its own coordinates, and is gone once the
       selection is a caret, and gone when a picture or an upload block is
@@ -445,9 +452,10 @@ machine here re-runs it.
       reached it. The menu's box, its cap and its own scroll are the
       instrument's `convert-menu-box`; the swipe, the real thumb and the feel of
       a twelve-row menu under one are a person's. (#286)
-- [ ] The slash menu opens where the caret is, does not open for a `/` typed in
-      the middle of a sentence, in the title heading, or in a list item's
-      paragraph, and the selection toolbar follows a page scroll while it is
+- [ ] The slash menu opens where the caret is — at a line start or immediately
+      after whitespace — does not open for a `/` glued to a character, in the
+      title heading, a body heading, a list item, a quote, a table cell or a
+      code block, and the selection toolbar follows a page scroll while it is
       open. Where it sits at rest — above a one-line selection, below one near
       the top of the viewport, inside the viewport at either margin — is the
       instrument's `selection-toolbar-clearance`; a person checks the follow.

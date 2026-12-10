@@ -583,9 +583,9 @@ export function tableMenuItem(page: Page, label: string): Locator {
  */
 export async function insertDefaultTable(page: Page): Promise<void> {
   await bodyParagraph(page).click();
-  // The slash menu opens only at the start of a paragraph (`startOfLine`), so a body
-  // paragraph that already carries words needs the caret put back at its first
-  // position before the trigger is typed.
+  // The trigger opens at a line start or after whitespace; this helper types it at
+  // the paragraph's first position, so a body paragraph that already carries words
+  // needs the caret put back there before the trigger is typed.
   await page.keyboard.press("Home");
   await page.keyboard.type("/");
   await expect(slashItem(page, "表格")).toHaveCount(1);

@@ -2,6 +2,7 @@ import { Extension, ReactRenderer } from "@tiptap/react";
 import { Suggestion } from "@tiptap/suggestion";
 
 import { slashCommands, type CommandSpec } from "../core/commands";
+import { slashTriggerAllowed } from "../core/slash-trigger";
 import { applySlashCommand } from "./apply-slash-command";
 import { SlashMenu, type SlashMenuHandle } from "./slash-menu";
 
@@ -47,8 +48,8 @@ const MENU_SCROLL_CLASS =
   "max-h-[min(22rem,calc(100dvh_-_7rem))] overflow-y-auto overscroll-contain scroll-py-1 [scrollbar-width:thin] [scrollbar-color:var(--site-dimmed)_transparent]";
 
 /**
- * The slash menu's wiring: `/` at the start of a paragraph opens the command table,
- * and what is typed after the slash filters it.
+ * The slash menu's wiring: `/` at a line start, or immediately after whitespace,
+ * opens the command table, and what is typed after the slash filters it.
  *
  * The plugin is `@tiptap/suggestion`'s, configured rather than reimplemented: it
  * matches the `/` in the text before the caret, keeps the menu anchored to the caret
@@ -57,10 +58,16 @@ const MENU_SCROLL_CLASS =
  * only answers the arrow keys and Enter.
  *
  * The typing is not eaten: a space after the query ends the match, so `/标题 ` is a
- * slash, a word and a space rather than a command nobody can see. `startOfLine`
- * keeps a `/` inside a sentence as a slash: the trigger only counts at the start of
- * the paragraph's text, and only in a paragraph — a slash in the title heading is a
- * slash.
+ * slash, a word and a space rather than a command nobody can see.
+ *
+ * The prefix rule is `core/slash-trigger.ts`'s, and it is the only one:
+ * `startOfLine: false` and `allowedPrefixes: null` switch off the library's rule,
+ * whose `[' ']` default anchors on a text node's start rather than the paragraph's
+ * line start (a slash typed after a mark boundary mid-line would open the menu) and
+ * knows only the ASCII space (a full-width space would not). The vertical scope is
+ * unchanged and lives below: only a top-level paragraph triggers, so the document
+ * title, a body heading, a list item, a quote, a table cell and a code block keep
+ * their slashes as text.
  */
 export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
   name: "slashMenu",
@@ -76,7 +83,8 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
       Suggestion<CommandSpec, CommandSpec>({
         editor: this.editor,
         char: "/",
-        startOfLine: true,
+        startOfLine: false,
+        allowedPrefixes: null,
         items: ({ query }) => [...slashCommands(query)],
         allow: ({ state, range }) => {
           const $from = state.doc.resolve(range.from);
@@ -84,7 +92,13 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
           // Depth 1 is a block directly in the document, and the type is the one
           // the placeholder sentence points at. The title heading and any nested
           // block keep their slashes as text.
-          return $from.depth === 1 && $from.parent.type.name === "paragraph";
+          if ($from.depth !== 1 || $from.parent.type.name !== "paragraph") return false;
+
+          // `range.from` is the position of the trigger, so the node before it is
+          // the character the prefix rule is about. A text node contributes its last
+          // character; the block's start (no node there) and a leaf such as a hard
+          // break contribute nothing, which is a line start.
+          return slashTriggerAllowed($from.nodeBefore?.text?.slice(-1) ?? "");
         },
         command: ({ editor, range, props }) => {
           // The typed `/query` is not document content: it is the filter, so it
