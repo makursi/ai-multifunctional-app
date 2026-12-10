@@ -103,9 +103,6 @@ export const CLIPBOARD_REFUSAL_TEXT = "浏览器拒绝了剪贴板写入，请�
 /** The accessible name of the slash menu, and what a menu region is called. */
 export const SLASH_MENU_LABEL = "插入内容";
 
-/** What the slash menu says when the typed query matches no command. */
-export const SLASH_MENU_EMPTY = "没有匹配的命令";
-
 /**
  * 转换为, the word three surfaces draw (#286).
  *

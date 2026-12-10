@@ -428,7 +428,7 @@ placeholders and why the canvas is not a `.touch-target`, are in
 RichTextEditor.tsx                       the writing surface: the draft gate, TipTap, the extensions, the canvas typography, the paste sanitiser
 toolbar/toolbar.tsx                      the row above the canvas: 撤销, 重做 and 插入图片 in the middle, the conditional 表格, the save status and 文件 at the right end
 file-menu/file-menu.tsx                  the file menu: 导入, the two exports and 清空, with its hidden input and its confirmation
-slash-menu/slash-menu-extension.ts       `/` at a line start or after whitespace, and the plugin that follows the caret
+slash-menu/slash-menu-extension.ts       `/` at a line start or after whitespace, and the plugin that follows the caret and takes the menu down when the query matches nothing
 slash-menu/slash-menu.tsx                the menu itself: its two labelled groups, rows, arrow keys, Enter — also drawn by 在上方插入
 slash-menu/apply-slash-command.ts        what applying one 插入内容 row does, shared by the slash menu and the insert button
 pinned-row/pinned-row.tsx                the wrapper that pins the row: `sticky top: 0`, the page background behind the card's corners, the layer under the floating surfaces, the band the three fixed surfaces read, and the caret's scroll padding
@@ -623,14 +623,16 @@ baseline is a local file, not a repository one.
    follows filters it (`标题` leaves the six headings), the arrow keys move the
    highlight, Enter deletes the typed `/query` and applies the command, and
    Escape closes the menu and leaves the slash as text. A space ends the match,
-   so `/标题 ` is text rather than a command nobody can see. The fifteen rows
-   are the table's block commands, drawn under two labelled groups: 转换为 holds
-   the twelve that replace the line's construct (正文, 标题 1–6, the three
-   lists, 引用, 代码块) and 插入 the three that put a new node there
-   (分隔线, 图片, 表格). The partition is the command table's own
-   `convertsBlock` predicate, a heading appears only while its group has a
-   matching row, and the arrow keys still walk the flat list — one index over
-   the same fifteen rows — so Enter can never land on a heading.
+   so `/标题 ` is text rather than a command nobody can see. A query that
+   matches no row closes the menu at once rather than drawing an empty box, and
+   the suggestion session stays open, so one backspace back to a matching query
+   brings the menu back. The fifteen rows are the table's block commands, drawn
+   under two labelled groups: 转换为 holds the twelve that replace the line's
+   construct (正文, 标题 1–6, the three lists, 引用, 代码块) and 插入 the three
+   that put a new node there (分隔线, 图片, 表格). The partition is the command
+   table's own `convertsBlock` predicate, a heading appears only while its group
+   has a matching row, and the arrow keys still walk the flat list — one index
+   over the same fifteen rows — so Enter can never land on a heading.
 9. **Type Markdown.** `#`/`##`/`###`, `-`, `1.`, `>`, a backtick pair, a fenced
    backtick block, `---`, `**`, `*` and `~~` become their block or mark as they
    are typed. Each rule needs its complete construct, so `#没有空格`,
@@ -760,13 +762,17 @@ real browser and covers the items marked **▣**:
   arrow keys move the highlight and Enter applies 标题 2, leaves no `/标题` in
   the document and closes the menu.
 - ▣ Escape closes the slash menu and leaves the slash it opened on as text.
+- ▣ A query that matches no row closes the menu rather than drawing an empty
+  box, and one backspace back into a matching query brings it back without the
+  slash being retyped.
 - ▣ Each Markdown block rule makes its block
   (`#`/`##`/`###`/`####`/`#####`/`######`, `-`, `1.`, `>`, a fenced backtick
   block, `---`), and each mark rule marks its words (`**`, `*`, `~~`, a backtick
   pair).
 - ▣ A paragraph that begins with the same characters but makes no rule stays
   text (`#没有空格`, `>没有空格`, `-没有空格`, `1.没有空格`, an unclosed
-  backtick, an unclosed `**`), and a slash inside a sentence is a slash.
+  backtick, an unclosed `**`), and a slash glued to a character inside a
+  sentence is a slash.
 - ▣ The selection toolbar shows the six marks and the link on a selection, each
   mark toggling at its own coordinates, and the link action sets a link on
   selected text, reopens with its address prefilled, edits it, and removes it;

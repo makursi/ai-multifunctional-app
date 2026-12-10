@@ -3,7 +3,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 
 import type { CommandSpec } from "../core/commands";
-import { SLASH_MENU_EMPTY, SLASH_MENU_GROUP_LABEL, SLASH_MENU_LABEL } from "../core/copy";
+import { SLASH_MENU_GROUP_LABEL, SLASH_MENU_LABEL } from "../core/copy";
 import { revealScrollTop } from "../core/menu-scroll";
 
 /**
@@ -34,6 +34,10 @@ import { revealScrollTop } from "../core/menu-scroll";
  * cannot disagree with the pinned toolbar about what exists or what a command is
  * called. What this component adds is the one thing a table cannot: which row the
  * arrow keys are on.
+ *
+ * It is only drawn while its rows exist. The `/` path unmounts it when the filter
+ * matches nothing and mounts it again when a later query matches (#296), so the
+ * empty state is the extension's absence rather than a branch in here.
  */
 export interface SlashMenuKeyDown {
   readonly event: KeyboardEvent;
@@ -239,55 +243,51 @@ export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(function Sl
       ref={root}
       role="menu"
     >
-      {items.length === 0 ? (
-        <p className="px-3 py-2 text-sm text-muted-foreground">{SLASH_MENU_EMPTY}</p>
-      ) : (
-        /*
-         * One heading per group, drawn from the rows themselves: a group with no
-         * surviving row has no heading, which is what a query that matches only
-         * 分隔线 leaves behind (插入 alone).
-         */
-        slashGroups(items).map((group) => {
-          const label = group.convertsBlock
-            ? SLASH_MENU_GROUP_LABEL.convert
-            : SLASH_MENU_GROUP_LABEL.insert;
+      {/*
+       * One heading per group, drawn from the rows themselves: a group with no
+       * surviving row has no heading, which is what a query that matches only
+       * 分隔线 leaves behind (插入 alone).
+       */}
+      {slashGroups(items).map((group) => {
+        const label = group.convertsBlock
+          ? SLASH_MENU_GROUP_LABEL.convert
+          : SLASH_MENU_GROUP_LABEL.insert;
 
-          return (
-            /*
-             * A `<fieldset>` is the native element whose implicit role is `group`:
-             * it is what makes each heading announce its rows as a list rather than
-             * as fifteen undifferentiated items, without a `role` standing in for an
-             * element the browser already has. `min-w-0` releases the fieldset's
-             * UA `min-inline-size` so the 224px menu can still clamp its rows.
-             */
-            <fieldset aria-label={label} className="min-w-0" key={group.start}>
-              <p aria-hidden className="px-3 py-1.5 text-xs font-medium text-muted-foreground">
-                {label}
-              </p>
-              {group.rows.map(({ index, item }) => (
-                <button
-                  aria-current={index === active ? "true" : undefined}
-                  className="touch-target flex h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm aria-[current=true]:bg-secondary"
-                  key={item.id}
-                  onClick={() => command(item)}
-                  onMouseDown={(event) => {
-                    // Keep the caret where it is: a mousedown that moves focus would
-                    // close the menu before the click that applies the command arrives.
-                    event.preventDefault();
-                  }}
-                  onMouseEnter={() => setSelected(index)}
-                  role="menuitem"
-                  tabIndex={-1}
-                  type="button"
-                >
-                  <span aria-hidden className={`icon ${item.icon} shrink-0`} />
-                  <span className="truncate">{item.label}</span>
-                </button>
-              ))}
-            </fieldset>
-          );
-        })
-      )}
+        return (
+          /*
+           * A `<fieldset>` is the native element whose implicit role is `group`:
+           * it is what makes each heading announce its rows as a list rather than
+           * as fifteen undifferentiated items, without a `role` standing in for an
+           * element the browser already has. `min-w-0` releases the fieldset's
+           * UA `min-inline-size` so the 224px menu can still clamp its rows.
+           */
+          <fieldset aria-label={label} className="min-w-0" key={group.start}>
+            <p aria-hidden className="px-3 py-1.5 text-xs font-medium text-muted-foreground">
+              {label}
+            </p>
+            {group.rows.map(({ index, item }) => (
+              <button
+                aria-current={index === active ? "true" : undefined}
+                className="touch-target flex h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm aria-[current=true]:bg-secondary"
+                key={item.id}
+                onClick={() => command(item)}
+                onMouseDown={(event) => {
+                  // Keep the caret where it is: a mousedown that moves focus would
+                  // close the menu before the click that applies the command arrives.
+                  event.preventDefault();
+                }}
+                onMouseEnter={() => setSelected(index)}
+                role="menuitem"
+                tabIndex={-1}
+                type="button"
+              >
+                <span aria-hidden className={`icon ${item.icon} shrink-0`} />
+                <span className="truncate">{item.label}</span>
+              </button>
+            ))}
+          </fieldset>
+        );
+      })}
     </div>
   );
 });
