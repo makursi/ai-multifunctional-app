@@ -22,7 +22,7 @@ named once; a row that names two trees is an area both settled.
 | 命令表 / 草稿与保存                                        | `Rich Text Editor`                               |
 | 块手柄与块菜单 / 高亮 / 对齐（含选中工具栏的横向滚动）     | `V3`                                             |
 | 块操作与转换为（六个动作、标题级别、代码语言）             | `V4`                                             |
-| 斜杠菜单（cap、滚动与量具的 `slash-menu-box`）/ 块手柄横排 | `V6`                                             |
+| 斜杠菜单（cap、滚动与量具的 `slash-menu-box`）/ 块手柄横排 | `V6`, `V8`                                       |
 | 菜单面与 registry 组件                                     | `The editor's menus against the shadcn registry` |
 | 图片、表格与图片面板                                       | `V2`                                             |
 | 图像上传 / 上传块（读取路由）                              | `Image upload`                                   |
@@ -1925,3 +1925,127 @@ change is one commit on `spec/286-selection-convert`.
 - **A second word for the selection's conversion** ("turn this line into" as
   opposed to the block menu's 转换为). Three subjects, one action: one word is
   how one list is learned once, and the Tool already records that lesson (#248).
+
+---
+
+# Rich Text Editor V8 — the slash trigger leaves the start of the paragraph (2026-12-10)
+
+## The question
+
+The owner reported that `/` opens the command menu only at the start of a body
+paragraph, while the template this Tool was written against opens it after a
+space anywhere in a line. The request was to make `/` work "at any position",
+with that template as the reference.
+
+The reference's own behaviour is narrower than its README's "type `/` anywhere":
+Nuxt UI passes only `char: '/'` to TipTap's Suggestion, so the library's
+defaults stand — `startOfLine: false` and `allowedPrefixes: [' ']`, which is a
+text-node start or an ASCII space, in any text block, with no `allow` gate. Two
+axes were hiding under "any position": where in the line, and in which block.
+This Tool's `allow` was answering both, and the second answer is what keeps
+every menu row applicable to the line it lands on.
+
+The tree settled in two rounds, 2026-12-06 and 2026-12-10. Its spec is #294; it
+changes one sentence of #208's spec ("Typing `/` at the start of a paragraph"),
+which stays closed as the record of the original gesture.
+
+## Settled branches
+
+1. **The prefix is a line start or a space, and that is the reference's actual
+   rule.** `startOfLine: true` retires. The plugin is reconfigured with
+   `startOfLine: false` and `allowedPrefixes: null`, and `allow` calls one pure
+   predicate: the character before the `/` is absent (the block's first
+   position, including the position after a hard break, which begins a new line)
+   or Unicode whitespace. `\s` minus U+FEFF: a byte-order mark is not a space.
+2. **The predicate is the Tool's, not the library's `allowedPrefixes: [' ']`.**
+   That default anchors on a text node's start rather than a paragraph's line
+   start, so a slash typed after a mark boundary mid-line would open the menu;
+   and it knows only the ASCII space, so a full-width space would not. The rule
+   file's sentence has to be true exactly, so the predicate lives in `core/`, is
+   unit-tested, and `allow` reads it.
+3. **The vertical scope is unchanged: a top-level paragraph.** Headings
+   (including the document title), list items, quotes, table cells and code
+   blocks keep their slashes as text. The reason is the one the old `allow`
+   carried: every row must be applicable to the line it acts on. A heading as a
+   `listItem`'s first child violates the schema (`listItem` is
+   `paragraph block*`), so the row would delete the typed query and write
+   nothing — the reference's unguarded trigger has that defect today, and parity
+   with a defect is not parity with a behaviour.
+4. **A conversion still acts on the whole line, and the slash is a control
+   gesture.** Only the typed `/query` is deleted; the caret's block is then
+   converted in place, so text before the slash and text after the caret stay in
+   the converted block: `前面 /h1 后面` becomes one heading-1 line. The insert
+   rows (分隔线, 图片, 表格) keep splitting at the caret, because they insert a
+   node rather than replace the line's construct. That is the reference's
+   behaviour and the meaning `convertsBlock` already had.
+5. **Only the half-width `/` triggers.** A full-width `／` stays text; the open
+   branch below says what would change that.
+6. **An empty match hides the menu, and a later match brings it back.** A query
+   that matches no row unmounts the menu instead of drawing
+   the 没有匹配的命令 sentence; the suggestion session stays active, so
+   backspacing the typo into a matching query remounts it, and a space or Escape
+   ends it. That is the reference's behaviour. `SLASH_MENU_EMPTY`, the empty
+   branch in `SlashMenu` and the sentence's entry in
+   `core/__tests__/copy.test.ts` retire with it.
+7. **No geometry changes.** The menu's placement, cap and rows are untouched,
+   and the Instrument's `slash` hook still reaches the state: it types `/` at
+   the body paragraph's first line, which is still a line start, so the
+   `slash-menu-box` claim and the rows' hit-area reading are unchanged.
+   `insertDefaultTable` keeps its `Home` press for the same reason.
+8. **The rule's sentence is amended where it is stated, in the same change.**
+   `rules.md` §斜杠菜单 (the trigger sentence, the vocabulary list's copy of it
+   and the retired empty sentence), the Tool's README (the trigger sentence, the
+   file-map line and the keyboard walkthrough), `qa-checklist.md` (the "slash
+   inside a sentence" item), the e2e helper's `insertDefaultTable` comment and
+   the Instrument's `slash` hook comment ("at the start of a body paragraph" was
+   the only place, not the place it types). The Gate gains a case that a space
+   prefix opens the menu mid-line and a case that a query matching nothing hides
+   the box and a backspace into a match brings it back; the near-miss case keeps
+   its absence assertion with a new reason and gains `https://`, `12/06` and
+   `and/or`.
+
+## Open branches
+
+- **A full-width `／`** is text. Most Chinese IMEs keep `/` half-width; if a
+  writer's IME emits `／`, the trigger needs a second character and a measured
+  IME pass.
+- **Whether the menu opens or filters mid-composition** with a Chinese IME is
+  unmeasured. TipTap's suggestion state computes matches while `view.composing`
+  is true, so a composition string may open it; the QA checklist's composition
+  item is about Enter applying a row, not about opening, so a real-device pass
+  decides whether an IME guard is needed.
+- **Widening the vertical scope** to list items, quotes and cells needs a
+  `can()` filter that drops the rows the caret's block cannot take, or the menu
+  deletes the query and writes nothing. That is a slice of its own, not a
+  configuration change.
+- **The reference's AI, mention and emoji groups** are outside this Tool's
+  command table and this tree.
+
+## Rejected branches, and why
+
+- **Keeping `startOfLine: true` and adding a second trigger.** Two plugins would
+  race for the same `/` and the same keystrokes, and the menu would have to know
+  which one opened it.
+- **Triggering after any character** (`allowedPrefixes: null` with no
+  predicate). URLs, dates, paths and `and/or` open the menu; the owner chose the
+  reference's whitespace prefix over the loose reading of "any position".
+- **Using the library's `allowedPrefixes: [' ']` as the rule.** It is a text
+  node's start or an ASCII space, not a paragraph's line start or a Unicode
+  whitespace; the rule file's sentence would not be true.
+- **Triggering in every text block with no filter** (the reference's vertical
+  scope). It inherits the silent schema failure above; parity is not worth a row
+  that deletes the typed query and writes nothing.
+- **Splitting the line at the slash when a conversion applies.** It
+  gives 转换为 a second meaning, needs a rule for which text follows the new
+  block, and contradicts the block menu and the selection row, which both
+  replace the named line's construct.
+- **Keeping 没有匹配的命令.** The owner chose the reference's immediate close.
+  The cost is recorded rather than accidental: a typo now looks like the menu
+  vanishing, and the only feedback is that nothing applies.
+- **Ending the suggestion session on no match instead of hiding the box.**
+  Backspacing a typo back into a match is the reference's behaviour and the one
+  a writer expects; ending the session would make the menu reopen only on a new
+  slash.
+- **A second predicate in the extension, or the rule file as its first copy.**
+  One pure function in `core/`, unit-tested; the rule file states the sentence
+  it implements.

@@ -14,7 +14,6 @@ import {
   SAVE_RETRY_LABEL,
   SAVE_STATUS_TEXT,
   SELECTION_TOOLBAR_LABEL,
-  SLASH_MENU_EMPTY,
   SLASH_MENU_LABEL,
   UPLOAD_CANCEL_LABEL,
   UPLOAD_CHOOSE_LABEL,
@@ -156,7 +155,7 @@ describe("the save status copy", () => {
  * where the punctuation can be read without a browser.
  */
 describe("the menu copy", () => {
-  const sentences = [SLASH_MENU_LABEL, SLASH_MENU_EMPTY, SELECTION_TOOLBAR_LABEL];
+  const sentences = [SLASH_MENU_LABEL, SELECTION_TOOLBAR_LABEL];
 
   it("says something", () => {
     for (const sentence of sentences) {
@@ -175,9 +174,6 @@ describe("the menu copy", () => {
     for (const sentence of sentences) {
       expect(sentence).not.toMatch(/[,.;:!?]$/);
     }
-
-    expect(SLASH_MENU_EMPTY.endsWith("。")).toBe(false);
-    expect(SLASH_MENU_EMPTY).toBe("没有匹配的命令");
   });
 });
 
