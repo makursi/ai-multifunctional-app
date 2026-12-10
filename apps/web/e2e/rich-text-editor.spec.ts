@@ -833,6 +833,20 @@ async function caretAfterMidLineSpace(page: Page): Promise<void> {
 }
 
 /**
+ * The state every mid-line case starts from: a paragraph reading "前面 后面", the
+ * caret between its space and 后, and the trigger typed with `query` as the filter.
+ *
+ * The words on both sides stay observable through whatever the chosen row does, and
+ * typing the query in the same breath as the trigger is what a writer does.
+ */
+async function openMidLineSlash(page: Page, query = ""): Promise<void> {
+  await writeInBody(page, "前面 后面");
+  await caretAfterMidLineSpace(page);
+  await page.keyboard.type(`/${query}`);
+  await expect(slashMenu(page)).toBeVisible();
+}
+
+/**
  * The trigger's new position (#295): a slash after whitespace mid-line opens the
  * menu, filters, moves and applies as it does at a line start.
  *
@@ -846,11 +860,8 @@ test("a slash after a space mid-line opens the menu, and 转换为 converts the 
   page,
 }) => {
   await open(page);
-  await writeInBody(page, "前面 后面");
-  await caretAfterMidLineSpace(page);
-  await page.keyboard.type("/");
+  await openMidLineSlash(page);
 
-  await expect(slashMenu(page)).toBeVisible();
   await expect(slashMenuItems(page)).toHaveCount(15);
 
   await page.keyboard.type("标题");
@@ -875,20 +886,14 @@ test("Escape and a space leave the slash as text when the trigger is mid-line", 
   page,
 }) => {
   await open(page);
-  await writeInBody(page, "前面 后面");
-  await caretAfterMidLineSpace(page);
-  await page.keyboard.type("/标题");
-  await expect(slashMenu(page)).toBeVisible();
+  await openMidLineSlash(page, "标题");
 
   await page.keyboard.press("Escape");
   await expect(slashMenu(page)).toBeHidden();
   await expect(bodyParagraph(page)).toHaveText("前面 /标题后面");
 
   await clearDocument(page);
-  await writeInBody(page, "前面 后面");
-  await caretAfterMidLineSpace(page);
-  await page.keyboard.type("/标题");
-  await expect(slashMenu(page)).toBeVisible();
+  await openMidLineSlash(page, "标题");
 
   await page.keyboard.type(" ");
   await expect(slashMenu(page)).toBeHidden();
@@ -932,31 +937,26 @@ test("a mid-line insert row puts its node at the caret and keeps the words on bo
 }) => {
   await open(page);
 
-  await writeInBody(page, "前面 后面");
-  await caretAfterMidLineSpace(page);
-  await page.keyboard.type("/分隔线");
-  await expect(slashMenuItems(page)).toHaveCount(1);
-  await page.keyboard.press("Enter");
+  const inserts = [
+    { query: "分隔线", node: canvas(page).locator("hr") },
+    { query: "表格", node: canvas(page).locator("table") },
+  ] as const;
 
-  await expect(slashMenu(page)).toBeHidden();
-  await expect(canvas(page).locator("hr")).toHaveCount(1);
-  expect(await blockTexts(page)).toEqual(["", "前面", "", "后面"]);
+  // The two rows whose construct is one step: the trigger and its filter, Enter,
+  // then the sentence the insert splits around the caret.
+  for (const insert of inserts) {
+    await openMidLineSlash(page, insert.query);
+    await expect(slashMenuItems(page)).toHaveCount(1);
+    await page.keyboard.press("Enter");
 
-  await clearDocument(page);
-  await writeInBody(page, "前面 后面");
-  await caretAfterMidLineSpace(page);
-  await page.keyboard.type("/表格");
-  await expect(slashMenuItems(page)).toHaveCount(1);
-  await page.keyboard.press("Enter");
+    await expect(slashMenu(page)).toBeHidden();
+    await expect(insert.node).toHaveCount(1);
+    expect(await blockTexts(page)).toEqual(["", "前面", "", "后面"]);
 
-  await expect(slashMenu(page)).toBeHidden();
-  await expect(canvas(page).locator("table")).toHaveCount(1);
-  expect(await blockTexts(page)).toEqual(["", "前面", "", "后面"]);
+    await clearDocument(page);
+  }
 
-  await clearDocument(page);
-  await writeInBody(page, "前面 后面");
-  await caretAfterMidLineSpace(page);
-  await page.keyboard.type("/图片");
+  await openMidLineSlash(page, "图片");
   await expect(slashMenuItems(page)).toHaveCount(1);
 
   const chooser = page.waitForEvent("filechooser");
@@ -1330,13 +1330,21 @@ test("a paragraph that begins with the same characters but makes no rule stays t
     await expect(bodyParagraph(page)).toHaveText(typed);
     await expect(slashMenu(page)).toBeHidden();
   }
+});
 
-  /*
-   * A slash glued to a character is a slash: the trigger opens at a line start or
-   * after whitespace, never by guessing about the script on either side (#295). A
-   * letter, a second slash, a digit pair and a Chinese character each keep it as
-   * text, and a match that did open would fail the absence assertion.
-   */
+/**
+ * A slash glued to a character is a slash: the trigger opens at a line start or
+ * after whitespace, never by guessing about the script on either side (#295).
+ *
+ * A letter, a scheme's colon and slashes, a digit pair and a Chinese character each
+ * keep it as text, and a match that did open would fail the absence assertion. `//`
+ * is the one transient case: a paragraph's first `/` opens the menu and the second
+ * closes it, so its assertion is the end state — the text `//` and no menu — rather
+ * than an absence observed straight after the trigger.
+ */
+test("a slash glued to a character stays text", async ({ page }) => {
+  await open(page);
+
   for (const typed of ["and/or", "https://", "12/06", "一段话/后面"]) {
     await clearDocument(page);
     await bodyParagraph(page).click();
@@ -1345,6 +1353,15 @@ test("a paragraph that begins with the same characters but makes no rule stays t
     await expect(bodyParagraph(page)).toHaveText(typed);
     await expect(slashMenu(page)).toBeHidden();
   }
+
+  // Both slashes of `//`, typed where a writer starts a paragraph: the first opens
+  // the menu, the second is the glued character that closes it again.
+  await clearDocument(page);
+  await bodyParagraph(page).click();
+  await page.keyboard.type("//");
+
+  await expect(bodyParagraph(page)).toHaveText("//");
+  await expect(slashMenu(page)).toBeHidden();
 });
 
 /**

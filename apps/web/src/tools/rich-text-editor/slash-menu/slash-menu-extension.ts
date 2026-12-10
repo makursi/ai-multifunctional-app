@@ -139,15 +139,20 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
           };
 
           /**
-           * Draw the menu for one update, or take it away when the filter is empty.
+           * Bring the menu in line with one suggestion dispatch: draw or update it
+           * for a filter with rows, take it down when a resolved filter matches no
+           * row.
            *
-           * `items` is empty twice on the way to a filtered menu: once for the
-           * loading dispatch before the fetch and once with the fetched answer. The
-           * loading one is not an empty match — closing on it would unmount and
+           * The plugin dispatches an empty item list while it loads. On the way in,
+           * `onStart` and the `onUpdate` its start transition dispatches before the
+           * fetch both carry `initialItems` (empty) and `loading: true`; every
+           * filtering keystroke dispatches one more such update before its answer.
+           * The fetched answer is the later `onUpdate` that carries the rows. A
+           * loading frame is not an empty match — closing on it would unmount and
            * remount the menu on every keystroke — so only a resolved empty answer
            * closes the menu (#296).
            */
-          const draw = (props: SuggestionProps<CommandSpec, CommandSpec>) => {
+          const sync = (props: SuggestionProps<CommandSpec, CommandSpec>) => {
             if (props.items.length === 0) {
               if (!props.loading) close();
               return;
@@ -171,8 +176,8 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
           };
 
           return {
-            onStart: draw,
-            onUpdate: draw,
+            onStart: sync,
+            onUpdate: sync,
             onExit: close,
             onKeyDown: (props) => {
               // Escape is the plugin's: it calls this handler and then closes the

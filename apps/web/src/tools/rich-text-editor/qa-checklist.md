@@ -455,16 +455,13 @@ machine here re-runs it.
       reached it. The menu's box, its cap and its own scroll are the
       instrument's `convert-menu-box`; the swipe, the real thumb and the feel of
       a twelve-row menu under one are a person's. (#286)
-- [ ] The slash menu opens where the caret is — at a line start or immediately
-      after whitespace — does not open for a `/` glued to a character, in the
-      title heading, a body heading, a list item, a quote, a table cell or a
-      code block, and the selection toolbar follows a page scroll while it is
-      open. Where it sits at rest — above a one-line selection, below one near
-      the top of the viewport, inside the viewport at either margin — is the
-      instrument's `selection-toolbar-clearance`; a person checks the follow.
-      With the row pinned, a tall menu that flips above a low caret is drawn
-      **over** the row, not behind it: `SlashMenu`'s root carries
-      `relative z-50` for exactly that overlap.
+- [ ] The slash menu opens where the caret is, and the selection toolbar follows
+      a page scroll while it is open. Where it sits at rest — above a one-line
+      selection, below one near the top of the viewport, inside the viewport at
+      either margin — is the instrument's `selection-toolbar-clearance`; a
+      person checks the follow. With the row pinned, a tall menu that flips
+      above a low caret is drawn **over** the row, not behind it: `SlashMenu`'s
+      root carries `relative z-50` for exactly that overlap.
 - [ ] Pressing Enter at the end of the paragraph creates a second paragraph that
       paints no placeholder of its own: the starting sentence belongs to the
       document's first body block, not to every empty line.
