@@ -57,7 +57,7 @@ const MENU_SCROLL_CLASS =
  * matches the `/` in the text before the caret, keeps the menu anchored to the caret
  * (`clientRect`, recomputed on scroll and resize), and forwards the keys. Escape is
  * the plugin's own — it closes the menu and consumes the key — so the menu component
- * only answers the arrow keys and Enter.
+ * only answers the arrow keys, Enter and Tab.
  *
  * The typing is not eaten: a space after the query ends the match, so `/标题 ` is a
  * slash, a word and a space rather than a command nobody can see.

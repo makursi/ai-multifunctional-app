@@ -213,11 +213,11 @@ machine here re-runs it.
       conversions (正文, 标题 1–6, the three lists, 引用, 代码块), 插入 with the
       three inserts (分隔线, 图片, 表格). `标题` filters it to six and leaves
       no 插入 heading; `分隔线` leaves 插入 alone, with no empty 转换为 heading.
-      The arrow keys move the highlighted row as one flat list and Enter
-      applies 标题 2, closes the menu and leaves no `/标题` in the document. A
-      query that matches no row closes the menu rather than drawing an empty box
-      — `/标题a` is one — and one Backspace back to `/标题` brings it back,
-      without the slash being retyped.
+      The arrow keys move the highlighted row as one flat list and Enter or Tab
+      applies 标题 2, closes the menu, leaves no `/标题` in the document and
+      leaves the focus in the editor. A query that matches no row closes the
+      menu rather than drawing an empty box — `/标题a` is one — and one
+      Backspace back to `/标题` brings it back, without the slash being retyped.
 - [ ] **▣** Escape closes the slash menu and leaves the slash it opened on as
       text.
 - [ ] **▣** `/` also opens after a space in the middle of a body paragraph and

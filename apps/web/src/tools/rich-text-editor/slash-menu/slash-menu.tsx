@@ -20,8 +20,8 @@ import { revealScrollTop } from "../core/menu-scroll";
  * this same component in a popover it opens itself. That is why the handle's key
  * event is a bare `{ event }` rather than the suggestion plugin's whole
  * `SuggestionKeyDownProps`: both callers have a keyboard event and nothing else
- * this component needs, so the two entries run the same arrow/Enter code rather
- * than growing a second copy of it.
+ * this component needs, so the two entries run the same arrow/Enter/Tab code
+ * rather than growing a second copy of it.
  *
  * #248 draws the list under two labelled groups: 转换为 (the twelve rows whose
  * `convertsBlock` is true) and 插入 (the three that insert a new node instead). The
@@ -47,7 +47,8 @@ export interface SlashMenuHandle {
   /**
    * Handle one key while the menu is open. `true` means the menu used it, and the
    * editor must not also act on it — Enter would otherwise insert a paragraph as
-   * well as apply a command.
+   * well as apply a command, and Tab would move the focus out of the editing
+   * surface.
    */
   onKeyDown: (props: SlashMenuKeyDown) => boolean;
 }
@@ -209,7 +210,20 @@ export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(function Sl
           return true;
         }
 
-        if (event.key === "Enter") {
+        /*
+         * Enter and Tab are the menu's two apply keys (#300). Tab is consumed
+         * for the same reason Enter is: unconsumed it would move the focus out
+         * of the editing surface (and, in a contenteditable, could insert a tab
+         * character) instead of applying the row the keys are on.
+         *
+         * The ticket names the `/` menu, but this handler is the component's:
+         * 在上方插入 draws the same component (#236) and its own handler turns
+         * `true` into `preventDefault` too. So the one key map is also that
+         * surface's — Tab applies its highlighted row exactly as Enter does
+         * there, and that row's command is what puts the focus back in the
+         * canvas. Neither entry grows a second copy of the rule.
+         */
+        if (event.key === "Enter" || event.key === "Tab") {
           const item = items[active];
           if (item === undefined) return false;
           command(item);

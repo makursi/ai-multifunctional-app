@@ -751,6 +751,54 @@ test("the slash menu filters by typing, moves with the arrow keys and applies wi
   await expect(canvas(page)).not.toContainText("/");
 });
 
+/**
+ * Tab is the menu's second apply key (#300).
+ *
+ * The reference applies the highlighted row with Tab as well as with Enter; this
+ * Tool only answered Enter, so Tab moved the focus out of the editing surface
+ * while the menu stayed open. The claim is the whole of what Enter does — the
+ * typed `/query` is removed, the command acts and the menu closes — plus the two
+ * things Tab could do instead: move the focus out of the editor and insert a tab
+ * character. The keystroke after the focus reading is the proof that the focus is
+ * the editor's: it can only land in the converted block from a caret the editing
+ * surface still holds.
+ */
+test("Tab applies the highlighted slash command and leaves the focus in the editor", async ({
+  page,
+}) => {
+  await open(page);
+  await bodyParagraph(page).click();
+  await page.keyboard.type("/");
+
+  await expect(slashMenu(page)).toBeVisible();
+
+  // The second heading row, reached the way the arrow keys reach it.
+  await page.keyboard.type("标题");
+  await expect(slashMenuItems(page)).toHaveCount(6);
+  await page.keyboard.press("ArrowDown");
+  await expect(slashItem(page, "标题 2")).toHaveAttribute("aria-current", "true");
+
+  await page.keyboard.press("Tab");
+
+  await expect(slashMenu(page)).toBeHidden();
+  const heading = canvas(page).locator("h2");
+  await expect(heading).toHaveCount(1);
+  // The query was the filter and not content, and Tab inserted no tab character:
+  // the heading is the empty block the conversion produced.
+  expect(await heading.textContent()).toBe("");
+  await expect(canvas(page)).not.toContainText("/");
+
+  // The focus never left the editing surface, and it is in the converted block
+  // rather than merely on the canvas.
+  await expect(editor(page)).toBeFocused();
+  expect((await caretBlock(page))?.tag).toBe("H2");
+
+  // The receiver the next keystroke needs is a caret the editor holds, so this
+  // character is the focus claim's proof rather than a second assertion of it.
+  await page.keyboard.type("接着写");
+  await expect(heading).toHaveText("接着写");
+});
+
 test("a query that matches only an insert leaves 插入 alone, with no empty 转换为 heading", async ({
   page,
 }) => {

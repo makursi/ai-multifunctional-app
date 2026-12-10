@@ -632,12 +632,13 @@ baseline is a local file, not a repository one.
    any depth — a body heading, a list item's first paragraph, a quote's
    paragraph or a table cell's paragraph — while the document title and a code
    block keep the slash as text. What follows filters it (`标题` leaves the six
-   headings), the arrow keys move the highlight, Enter deletes the typed
-   `/query` and applies the command, and Escape closes the menu and leaves the
-   slash as text. A space ends the match, so `/标题 ` is text rather than a
-   command nobody can see. A query that matches no row closes the menu at once
-   rather than drawing an empty box, and the suggestion session stays open, so
-   one backspace back to a matching query brings the menu back; a query whose
+   headings), the arrow keys move the highlight, Enter or Tab deletes the typed
+   `/query` and applies the command — Tab neither moves the focus out of the
+   editor nor inserts a tab — and Escape closes the menu and leaves the slash as
+   text. A space ends the match, so `/标题 ` is text rather than a command
+   nobody can see. A query that matches no row closes the menu at once rather
+   than drawing an empty box, and the suggestion session stays open, so one
+   backspace back to a matching query brings the menu back; a query whose
    matches the caret's block cannot take is the same empty match and closes the
    same way. The rows are the table's block commands, drawn under two labelled
    groups: 转换为 holds the twelve that replace the line's construct
