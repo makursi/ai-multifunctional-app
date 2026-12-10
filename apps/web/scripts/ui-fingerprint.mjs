@@ -598,8 +598,7 @@ async function capture(baseUrl, outFile) {
         ),
         outline: await client.evaluate(OUTLINE),
       };
-      report(`  captured ${name} @${width}-${scheme}`);
-      return { page: pageState, view };
+      return { line: `  captured ${name} @${width}-${scheme}`, page: pageState, view };
     } finally {
       handOver();
       if (client !== undefined) await client.close();
@@ -610,12 +609,15 @@ async function capture(baseUrl, outFile) {
    * The declared page → width → scheme order is the file's order, and it is the
    * one thing the pool may not write in: captures finish when they finish, so
    * they are looked up here instead of appended as they arrive. That is what
-   * makes the file byte-identical to a serial capture (#305).
+   * makes the file byte-identical to a serial capture (#305). The progress
+   * lines wait for the same order: they are buffered on each result and printed
+   * after the file's views are assembled, rather than in completion order.
    */
   const jobs = PAGES.flatMap((page) =>
     VIEWPORTS.flatMap((width) => SCHEMES.map((scheme) => ({ page, scheme, width }))),
   );
   const results = new Map();
+  const progress = [];
   await runPool(jobs, CAPTURE_POOL, async (job) => {
     results.set(
       viewKey(job.page, job.width, job.scheme),
@@ -633,6 +635,7 @@ async function capture(baseUrl, outFile) {
           throw new Error(`the pool captured no ${viewKey(page, width, scheme)}`);
         }
         views[`${width}-${scheme}`] = result.view;
+        progress.push(result.line);
         if (width === PAGE_VIEW.width && scheme === PAGE_VIEW.scheme) pageState = result.page;
       }
     }
@@ -646,6 +649,8 @@ async function capture(baseUrl, outFile) {
       outline: pageState.outline,
     };
   }
+
+  for (const line of progress) report(line);
 
   writeFileSync(outFile, JSON.stringify(fingerprint, null, 2));
   report(`wrote ${outFile}`);

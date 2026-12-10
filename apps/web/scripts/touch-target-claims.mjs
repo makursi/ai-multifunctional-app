@@ -29,6 +29,11 @@
  * the table is built. Nothing here touches the page, the clock or the
  * filesystem at evaluation time, so the order is fixed: build the closures,
  * then let the instrument's own body run.
+ *
+ * The one constraint that order puts on a future test: `touch-targets.mjs`
+ * runs `await sweep()` at top level, so importing this module first starts the
+ * instrument's CLI. A test that wants these tables must either import after
+ * the runner is gated, or the runner must be made import-safe.
  */
 
 import {

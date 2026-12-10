@@ -57,10 +57,12 @@ is drawn where, and how big a hit area really is. Some instruments read the same
 page twice on one machine and compare the two readings; others read it at
 several widths and colour schemes and hold a threshold. An instrument **reaches
 the state it measures** where a region only exists in that state — dropping a
-file, pressing the page's own action. The numbers are the output. _Avoid_:
-checker, browser test, snapshot test — and "probe" as a name for the Instrument:
-to probe a point, or to check that the browser is still there, is what the word
-is for
+file, pressing the page's own action. The numbers are the output. The launcher
+that starts the browser (`apps/web/scripts/instrument-browser.mjs`) is not one:
+it starts the Chromium the Instruments connect to, and it is the one file in
+that directory that imports `@playwright/test`. _Avoid_: checker, browser test,
+snapshot test — and "probe" as a name for the Instrument: to probe a point, or
+to check that the browser is still there, is what the word is for
 
 **Reading**: One number an Instrument takes off the rendered page, together with
 how it was sampled and what caps it: the walk's resolution (a 44px span reads

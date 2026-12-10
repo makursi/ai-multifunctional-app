@@ -45,6 +45,12 @@
   375px（屏高 56%），**只有 1:1 会碰到这条线**。45% 是这一条唯一的旋钮，值住在
   `.cover-preview-pane`
   里；量具按同一个数各自断言（不回头读样式表，否则守卫会跟着实现走）。
+- **预览角标带一块底（#306）**：比例与像素那句（`16:9 · 1280×720`）压在用户自己选的背景图上，所以它带
+  `bg-card px-2 py-0.5 rounded-sm` 的 chip，字是
+  `text-muted-foreground`。理由是**对比度不能取决于封面图**：`bg-card` 上的
+  `text-muted-foreground` 正是 `tokens.test.ts` 按 AA 守着的 `dimmed` on
+  `surface` 那一对；角标本身是 `aria-hidden`
+  的，读屏不从它取信息。这也是 #306 唯一一处有意改画面的地方。
 - 返回首页、标题、描述与 `metadata` 是站点级 `ToolPage`
   外壳的（`src/components/tool-page/`），不在本文件职权内。
 - **构图是定尺的盒子，脱离布局流**：预览框里那层 1280×720 的构图绝对定位于框内，框自己的高度只由

@@ -122,3 +122,29 @@ prerequisite for pushing: locally each wants a server and a Chrome that someone
 started, which is the part that differs per machine, so
 `apps/web/docs/adding-a-tool.md` asks for the other six checks before a push and
 leaves these two to CI.
+
+## Update — 2026-12-10 (#306): axe rides the gate
+
+The spec's user story 23 asked for an accessibility check, and the seam above
+already says where it belongs: **axe on the site's five routes, in both colour
+schemes, is a gate.** Its answer is pass or fail — no reading to print and no
+falsification table to re-run — so it rides `pnpm e2e`;
+`apps/web/e2e/accessibility.spec.ts` runs `@axe-core/playwright` against the
+WCAG 2.2 AA tag set and prints the rule id, impact and offending target, and the
+CI chain stays eight steps.
+
+The alternatives were considered, and are recorded so they are not re-derived:
+
+- **Lighthouse's `tap-targets`**: retired in v12, and its replacement is axe's
+  `target-size` — 24px, WCAG 2.2 AA, disabled by default in axe-core — not this
+  site's 44px hit-area rule. Neither states the claim the hit-area Instrument
+  already measures; adopting one would restate that rule at the wrong size.
+- **Playwright's screenshot diff**: it needs a baseline and a threshold before
+  it can answer anything, and then it answers "how much moved" — a reading, and
+  the question `ui-fingerprint.mjs` already owns with a file a person saved. An
+  axe run is already pass/fail, so a second rendering comparison would add a
+  second "before" rather than a criterion.
+
+`@axe-core/playwright` is the one dependency this adds: a dev dependency with a
+literal range in `apps/web/package.json`, the App's file, rather than a catalog
+entry.

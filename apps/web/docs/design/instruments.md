@@ -3,10 +3,11 @@
 > **管什么**：两个量具各自读什么、一次读数怎么取出来、以及它们共用的那层连接和那一行启动命令。**和它一起读**：`apps/web/docs/design/components.md`（44px 那条规则与它的例外）、`apps/web/docs/design/checklist.md`（合并前要跑的那一遍）、`docs/adr/0012-playwright-for-the-browser-gate.md`（量具与门禁的分工）、`docs/adr/0015-the-shared-connection-layer-owns-the-navigation.md`（共享连接层的边界）。
 
 **量具（Instrument）是 `apps/web/scripts/` 里的 `node:`
-脚本**：连上一个已经在跑的 Chrome，把渲染出来的页面读成数字；代码在那六个文件里（`touch-targets.mjs`
+脚本**：连上一个已经在跑的 Chrome，把渲染出来的页面读成数字；代码是**两个量具、它们的共享连接层与共用启动脚本**，一共六个文件（`touch-targets.mjs`
 与它旁边放名册的
-`touch-target-claims.mjs`、`ui-fingerprint.mjs`、`cdp.mjs`、`cdp-response.mjs`，以及两者共用的启动脚本
-`instrument-browser.mjs`），规则在本文件。`touch-targets` 与 `ui-fingerprint`
+`touch-target-claims.mjs`、`ui-fingerprint.mjs`、`cdp.mjs`、`cdp-response.mjs`，以及
+`instrument-browser.mjs`），规则在本文件；启动脚本只把浏览器起起来，什么也不量。`touch-targets`
+与 `ui-fingerprint`
 两节各自写全了它读什么、一次读数怎么取、它刻意不读什么，以及退出码 1 的条件（后者不进 CI）；`cdp`
 一节写全两个量具共用的那层连接，以及两者共用的那一行启动命令（`instrument-browser.mjs`，#303）；每个具名
 **Claim** 自己的话（它的 `about`、它的证伪路线、它印的行）跟着名册留在
@@ -515,11 +516,11 @@ announcer，而 `readyState`
 ## 无障碍：门禁里的 axe 检查（#306）
 
 **这一节记的是门禁的一步，不是量具**：`apps/web/e2e/accessibility.spec.ts`
-在站点现有的五页——首页、image-converter、cover-generator、image-to-pdf、rich-text-editor——上各跑一遍axe（`@axe-core/playwright`），浅色与深色各一遍，视口是门禁自己的 1280×900，断言
+在站点现有的五页——首页、image-converter、cover-generator、image-to-pdf、rich-text-editor——上各跑一遍 axe（`@axe-core/playwright`），浅色与深色各一遍，视口是门禁自己的 1280×900，断言
 **WCAG 2.2
 AA 标签集**（`wcag2a`、`wcag2aa`、`wcag21a`、`wcag21aa`、`wcag22aa`，**不加
 `best-practice`**）**零违规**。每条用例先断言 `<html>` 上的 `data-color-scheme`
-真是它这一遍的配色，所以「两遍都跑成浅色」不会被读成绿灯；每遍都在页面自己的入场动画停下之后才分析（axe会透过动画的透明度算对比度，`.reveal`
+真是它这一遍的配色，所以「两遍都跑成浅色」不会被读成绿灯；每遍都在页面自己的入场动画停下之后才分析（axe 会透过动画的透明度算对比度，`.reveal`
 还在动时首页的工具卡描述会读出不存在的反差）。失败信息带 axe 的规则 id、`impact`
 与出问题的 `target` 选择器，修的时候不用再打开一份报告。
 
