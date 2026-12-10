@@ -7,12 +7,14 @@ import { insertTable, runCommand } from "../editor/execute";
 /**
  * What applying one 插入内容 row does, for both entries into that menu (#208, #236).
  *
- * The slash menu and 在上方插入 draw the same rows from `slashCommands("")` and
- * run them through this function, so "apply a row" exists once: 表格 inserts the
- * documented 3 × 3 through the table command's one insert path (its row has no
- * second step, and since #250 this row is the only entrance that inserts a table),
- * 图片 asks the surface that owns the file input to open it (the row runs no
- * chain), and every other row is the command table's own executor.
+ * 在上方插入 draws the table's fifteen rows from `slashCommands("")` and the
+ * slash menu draws the subset that can act at the caret (#299) — the row list is
+ * the same command table either way — and both run a chosen row through this
+ * function, so "apply a row" exists once: 表格 inserts the documented 3 × 3
+ * through the table command's one insert path (its row has no second step, and
+ * since #250 this row is the only entrance that inserts a table), 图片 asks the
+ * surface that owns the file input to open it (the row runs no chain), and every
+ * other row is the command table's own executor.
  *
  * What is *not* here is where the block lands: typing `/` applies to the empty
  * paragraph the slash was typed into, while 在上方插入 first puts a paragraph above

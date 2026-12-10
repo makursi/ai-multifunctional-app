@@ -212,6 +212,19 @@ export function slashMenuItems(page: Page): Locator {
   return slashMenu(page).getByRole("menuitem");
 }
 
+/**
+ * The labels of the slash menu's rows, in the order the menu draws them (#299).
+ *
+ * A case that asserts the set for a block compares the whole list rather than a
+ * count: the filter has to keep the command table's order, and a row the caret's
+ * block cannot take has to be absent rather than greyed out.
+ */
+export async function slashMenuLabels(page: Page): Promise<string[]> {
+  return slashMenuItems(page).evaluateAll((items) =>
+    items.map((item) => (item.textContent ?? "").trim()),
+  );
+}
+
 /** One row of the slash menu, by the label the command table gives it. */
 export function slashItem(page: Page, label: string): Locator {
   return slashMenu(page).getByRole("menuitem", { name: label, exact: true });
