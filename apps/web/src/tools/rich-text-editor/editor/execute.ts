@@ -147,10 +147,18 @@ const EXECUTORS: Record<ExecutedCommandId, (editor: Editor) => void> = {
  * dispatching it, so the schema answers rather than a second list of contexts here.
  * That is what makes 标题 1 absent in a list item's first paragraph (a heading
  * cannot be a list item's first child) while 项目符号列表 stays (it lifts the item
- * out of its list), and what makes the list rows absent on a heading while 引用 and
- * 代码块 stay.
+ * out of its list).
  *
- * 正文 is the one exception, and it is why the entry is an `||` rather than a bare
+ * The three list rows on a heading are the one exception, and it is a decision
+ * rather than a `can()` answer (#298): TipTap's `toggleList` clears the heading to
+ * a paragraph before it wraps, so a dispatched run would act — but only by
+ * replacing the construct the row's label names, which is not the conversion
+ * 项目符号列表 / 编号列表 / 任务列表 offers. `can()` answers false only because
+ * `clearNodes()` returns early in a dry run, so the three entries below test the
+ * heading themselves: the rows stay absent by decision, and a TipTap change cannot
+ * silently add them back.
+ *
+ * 正文 is the other exception, and it is why the entry is an `||` rather than a bare
  * `can()`: `setParagraph` on a block that is already a paragraph changes nothing,
  * so `can()` answers `false` while the row must stay — it names the line's own
  * construct, and a top-level paragraph's fifteen rows are the surface #208 pinned.
@@ -175,9 +183,17 @@ const CAN_RUN: Record<ExecutedCommandId, (editor: Editor) => boolean> = {
   strike: (editor) => editor.can().toggleStrike(),
   code: (editor) => editor.can().toggleCode(),
   highlight: (editor) => editor.can().toggleHighlight(),
-  "bullet-list": (editor) => editor.can().toggleBulletList(),
-  "ordered-list": (editor) => editor.can().toggleOrderedList(),
-  "task-list": (editor) => editor.can().toggleTaskList(),
+  /*
+   * The three list rows are withheld on a heading by decision (#298), not by
+   * `can()`: a dispatched `toggleList` would clear the heading to a paragraph
+   * first, which is not the conversion the row's label names. `can()` answers
+   * false only because `clearNodes()` returns early in a dry run, so the heading
+   * test is written out and the rows stay absent by decision rather than by
+   * coincidence.
+   */
+  "bullet-list": (editor) => !editor.isActive("heading") && editor.can().toggleBulletList(),
+  "ordered-list": (editor) => !editor.isActive("heading") && editor.can().toggleOrderedList(),
+  "task-list": (editor) => !editor.isActive("heading") && editor.can().toggleTaskList(),
   "align-left": (editor) => editor.can().unsetTextAlign(),
   "align-center": (editor) => editor.can().setTextAlign("center"),
   "align-right": (editor) => editor.can().setTextAlign("right"),

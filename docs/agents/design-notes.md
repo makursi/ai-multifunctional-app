@@ -1974,12 +1974,14 @@ which stays closed as the record of the original gesture.
    slice)**: the vertical scope is now a paragraph or a heading at any depth — a
    list item's first paragraph, a quote's or a table cell's paragraph and a
    heading nested in a quote or a cell all open the menu — while the document
-   title and a code block keep their slashes as text. The sentence above is kept
-   because its reason is the shape of the fix rather than an argument for the
-   narrow scope: the schema defect is real, so widening needed the `can` filter
-   the branch below named as the blocker. In the widened scope a row the caret's
-   block cannot take is absent rather than disabled (the Tool's record is
-   `rules.md` §斜杠菜单), and the menu's surface — its fifteen rows for a
+   title and a code block keep their slashes as text. The title is the first
+   top-level heading, the rule `documentTitle` already read, not the first
+   top-level node when that node happens to be a heading. The sentence above is
+   kept because its reason is the shape of the fix rather than an argument for
+   the narrow scope: the schema defect is real, so widening needed the `can`
+   filter the branch below named as the blocker. In the widened scope a row the
+   caret's block cannot take is absent rather than disabled (the Tool's record
+   is `rules.md` §斜杠菜单), and the menu's surface — its fifteen rows for a
    top-level paragraph, groups, labels, roles, arrow keys, Enter, Escape, cap,
    scroll and placement — did not change.
 4. **A conversion still acts on the whole line, and the slash is a control
@@ -2033,12 +2035,15 @@ which stays closed as the record of the original gesture.
   TipTap's own `can()` so the schema decides, applied to the slash menu's rows
   in `items` — and eligibility is one pure predicate in `core/slash-scope.ts`.
   The menu opens in a heading, a list item, a quote and a cell; a heading offers
-  no list rows and a list item's first paragraph offers no
+  no list rows — a decision rather than a `can()` answer, because a dispatched
+  `toggleList` would clear the heading to a paragraph before wrapping, which is
+  not the conversion the row names — and a list item's first paragraph offers no
   heading, 引用 or 代码块 rows; a list item, quote or cell's paragraph offers
-  the subsets that act there; the title and a code block keep their slashes as
-  text. The three insert rows stay wherever an insert can land, because a block
-  inserted into a text block splits it. The rule file, README, QA checklist and
-  this note moved with it.
+  the subsets that act there; the title — the first top-level heading, as
+  `documentTitle` reads it — and a code block keep their slashes as text. The
+  three insert rows stay wherever an insert can land, because a block inserted
+  into a text block splits it. The rule file, README, QA checklist and this note
+  moved with it.
 - **The reference's AI, mention and emoji groups** are outside this Tool's
   command table and this tree.
 

@@ -92,8 +92,8 @@ machine here re-runs it.
       line; an eleventh image leaves a block reading 一份文档最多放十张图片; a
       file the rules take becomes its own picture while the refused blocks stay
       in the document.
-- [ ] **▣** `/图片` lists 图片 in the slash menu, and Enter opens the same
-      picker.
+- [ ] **▣** `/图片` lists 图片 in the slash menu, and Enter or Tab opens the
+      same picker.
 - [ ] **▣** Pressing an image shows the panel, and a caret in the title takes it
       away; its four controls are 替换, 替代文本, 删除 and 宽度 25 % / 50 % / 75
       % / 100 %.
@@ -230,11 +230,16 @@ machine here re-runs it.
       paragraph, a quote's paragraph and a table cell's paragraph, with only the
       rows that block can take: all fifteen in a quote and in a cell; 正文, the
       six headings, 引用, 代码块 and the three inserts in a heading (no list
-      rows); 正文, the three lists and the three inserts in a list item (no
+      rows — withheld by the #298 decision, not because the command cannot
+      act); 正文, the three lists and the three inserts in a list item (no
       heading, 引用 or 代码块 rows). A row the block cannot take is absent
       rather than disabled, and one of the context's own rows is applied in
       each: 正文 turns the heading back into a paragraph, 编号列表 converts the
       list, 标题 2 converts the quoted line and the cell's line.
+- [ ] **▣** A document whose first block is a paragraph and whose second is a
+      heading still has its title at that second block: the slash typed after a
+      space there stays text and opens no menu (the title is the first top-level
+      heading, not the first block).
 - [ ] **▣** A slash query whose matches the caret's block cannot take closes the
       menu the way an empty match does — `/li` in a heading is one — and one
       Backspace back to `/l` brings it back.

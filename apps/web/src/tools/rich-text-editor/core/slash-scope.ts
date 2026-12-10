@@ -11,12 +11,11 @@
  * either wherever its container holds it: a top-level block, a list item's first
  * paragraph, a quote's or a table cell's paragraph, and a heading nested in a
  * quote or a cell. The two exceptions are the document's own title — the first
- * top-level node when it is a heading, which the writer must not be able to turn
- * into a list or a quote — and a code block, whose slash is code rather than a
- * command gesture.
+ * top-level heading, which is what `core/document.ts`'s `documentTitle` reads —
+ * and a code block, whose slash is code rather than a command gesture.
  *
- * The predicate is pure and takes the three facts the editor state supplies, so
- * its truth table is the test beside it. The row filtering — which commands may be
+ * The predicate is pure and takes the facts the editor state supplies, so its
+ * truth table is the test beside it. The row filtering — which commands may be
  * offered in that block — is a separate question and lives with the executor map
  * (`editor/execute.ts`'s `canRunCommand`).
  */
@@ -26,12 +25,16 @@ export interface SlashScopeFacts {
   /** The block's depth in the document: 1 is a top-level block. */
   readonly depth: number;
   /**
-   * Whether the block is the document's first top-level node (`$from.index(0) === 0`).
+   * Whether the caret's block is the document's title: its heading at depth 1
+   * with no heading among the top-level siblings before it.
    *
-   * It can only be true for a top-level block; the depth is still part of the
-   * title's test, so a nested heading is never mistaken for the document's own.
+   * `allow` computes it, because scanning the document is ProseMirror's business
+   * and this module stays free of it. A nested heading is never the title, so the
+   * fact is only ever true at depth 1; the scan compares `$from.index(0)` with
+   * the top-level children before that ancestor, which is why a heading nested in
+   * the document's first block cannot be mistaken for it.
    */
-  readonly firstTopLevel: boolean;
+  readonly isDocumentTitle: boolean;
 }
 
 /**
@@ -39,10 +42,12 @@ export interface SlashScopeFacts {
  *
  * A block that is not a paragraph or a heading — a code block, a leaf, a wrapping
  * construct — is refused before the title question is asked, because the title can
- * only ever be a heading.
+ * only ever be a heading. The title's shape is stated here as well as in the fact:
+ * a caller that computed the fact for a nested block still cannot turn that block
+ * into the document's title.
  */
-export function slashScopeAllowed({ blockType, depth, firstTopLevel }: SlashScopeFacts): boolean {
+export function slashScopeAllowed({ blockType, depth, isDocumentTitle }: SlashScopeFacts): boolean {
   if (blockType !== "paragraph" && blockType !== "heading") return false;
 
-  return !(blockType === "heading" && depth === 1 && firstTopLevel);
+  return !(blockType === "heading" && depth === 1 && isDocumentTitle);
 }

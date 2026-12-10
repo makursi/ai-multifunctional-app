@@ -1023,9 +1023,10 @@ test("a mid-line insert row puts its node at the caret and keeps the words on bo
  * after the table's own predicates; a context's set is the rows whose command can
  * act at that caret. The fifteen-row list is the whole table — a top-level
  * paragraph, a quote's paragraph and a cell's paragraph keep all of it — while a
- * heading loses the three list rows (a list item's first child cannot be a heading)
- * and a list item's first paragraph loses the six headings, 引用 and 代码块 (a list
- * item's first child must be a paragraph).
+ * heading loses the three list rows by decision (#298: a dispatched list command
+ * would clear the heading to a paragraph first, which is not the conversion the row
+ * names) and a list item's first paragraph loses the six headings, 引用 and 代码块
+ * (a list item's first child must be a paragraph).
  */
 const ALL_SLASH_ROWS = [
   "正文",
@@ -1072,13 +1073,15 @@ const LIST_ITEM_SLASH_ROWS = [
 
 /**
  * The document title is the first vertical exclusion (#299): the first top-level
- * node when it is a heading.
+ * heading, the same rule `documentTitle` reads — not "the first top-level node if
+ * it is a heading".
  *
- * The rows that would turn it into a list or a quote cannot act without breaking
- * the document model, and the title is the page's own `<title>`/filename source. The
- * case types its own space first, so the prefix rule would allow the slash and only
- * the block's type can refuse it — a line-start test would pass even if the block
- * filter had been removed.
+ * The rows that would turn it into a list or a quote are withheld, and the title is
+ * the page's own `<title>`/filename source: converting it would remove the
+ * document's name and the export would fall back to 文档/无标题. The case types its
+ * own space first, so the prefix rule would allow the slash and only the block's
+ * type can refuse it — a line-start test would pass even if the block filter had
+ * been removed.
  */
 test("the document title keeps the slash as text", async ({ page }) => {
   await open(page);
@@ -1087,6 +1090,42 @@ test("the document title keeps the slash as text", async ({ page }) => {
   await page.keyboard.type("标题 /");
   await expect(slashMenu(page)).toBeHidden();
   expect(await textOf(titleBlock(page))).toBe("标题 /");
+});
+
+/**
+ * The title is the first top-level heading, not the first top-level block (#298).
+ *
+ * A document whose first block is a paragraph still has a title: the heading that
+ * follows it. Converting that heading is the harm the exclusion exists to prevent —
+ * the document would lose the name its export and the page's `<title>` come from —
+ * so the slash there stays text. The state is reached through the page's own
+ * gestures: the title block becomes 正文 through the block handle's 转换为, and the
+ * next block becomes the document's first heading with the `##` input rule. The scan
+ * is what this case proves: the old `$from.index(0) === 0` fact would open the menu
+ * at index 1.
+ */
+test("a heading after a leading paragraph is the title and keeps the slash as text", async ({
+  page,
+}) => {
+  await open(page);
+
+  // The title block stops being a heading through the page's own 转换为 menu.
+  await titleBlock(page).hover();
+  await openBlockConvertMenu(page);
+  await pressAt(page, blockConvertItem(page, "正文"));
+  await expect(documentBlocks(page).nth(0)).toHaveJSProperty("tagName", "P");
+
+  // The next block becomes the document's first heading. `documentTitle` reads the
+  // first top-level heading anywhere, so this is now the document's title.
+  await documentBlocks(page).nth(1).click();
+  await page.keyboard.type("## 新标题");
+  await expect(documentBlocks(page).nth(1)).toHaveJSProperty("tagName", "H2");
+
+  // A space first, so the prefix rule would allow the slash; only the title rule
+  // can keep it text at index 1.
+  await page.keyboard.type(" /");
+  await expect(slashMenu(page)).toBeHidden();
+  expect(await textOf(documentBlocks(page).nth(1))).toBe("新标题 /");
 });
 
 /**
@@ -1109,10 +1148,11 @@ test("a code block keeps the slash as text", async ({ page }) => {
 /**
  * A body heading opens the menu, with the rows a heading can take (#299).
  *
- * The three list rows are absent — a list item's first child must be a paragraph,
- * so 项目符号列表 would delete the typed `/正文` and write nothing — while 正文, the
- * six heading rows, 引用, 代码块 and the three inserts stay. 正文 is applied: the
- * heading becomes a paragraph and the slash is gone.
+ * The three list rows are absent by decision rather than because the command cannot
+ * act (#298): a dispatched list command would clear the heading to a paragraph
+ * first, which is not the conversion the row names. 正文, the six heading rows, 引用,
+ * 代码块 and the three inserts stay. 正文 is applied: the heading becomes a paragraph
+ * and the slash is gone.
  */
 test("a body heading opens the menu without the list rows, and 正文 turns the heading into a paragraph", async ({
   page,
@@ -3679,6 +3719,23 @@ test.describe("the block menu's actions and 在上方插入 (#236)", () => {
     await expect(insertAboveMenu(page)).toHaveCount(0);
     await expect(documentBlocks(page).nth(1)).toHaveJSProperty("tagName", "H2");
     await expect(documentBlocks(page).nth(2)).toHaveText("第二块");
+
+    /*
+     * The other half of the key map (#300, #298's Out of Scope): only the `/` path
+     * tells the shared component to answer Tab, so here the key is the browser's.
+     * The focus leaves the menu and Radix's own focus-outside rule dismisses the
+     * popover — the close is that dismissal, not an apply. The document is exactly
+     * as it was, which is what an unconsumed key means.
+     */
+    await documentBlocks(page).nth(2).hover();
+    await openInsertAboveMenu(page);
+    await expect(insertAboveMenu(page)).toBeVisible();
+    const before = await blockTexts(page);
+
+    await page.keyboard.press("Tab");
+    await expect(insertAboveMenu(page)).toHaveCount(0);
+    expect(await blockTexts(page), "Tab applied nothing here").toEqual(before);
+    await expect(documentBlocks(page)).toHaveCount(4);
   });
 
   test("dismissing 在上方插入 changes nothing", async ({ page }) => {

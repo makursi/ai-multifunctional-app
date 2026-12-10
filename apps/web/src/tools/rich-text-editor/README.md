@@ -276,19 +276,21 @@ file menu are untouched.
 This slice (#208) adds the three ways to write without leaving the keyboard.
 Typing `/` at a line start or immediately after whitespace opens a menu of the
 block commands; typing after the slash filters it, the arrow keys move the
-choice, Enter applies it and Escape closes it. Since #299 the same gesture works
-in a paragraph or a heading at any depth — a body heading, a list item's first
-paragraph, a quote's paragraph or a table cell's paragraph — while the document
-title and a code block keep their slashes as text, and the rows are narrowed to
-the commands that can act at that caret: a heading does not offer the list rows,
-a list item does not offer the heading, 引用 or 代码块 rows, and a row that
-cannot act is absent rather than disabled. The Markdown input rules turn
-`#`/`##`/`###`, `-`, `1.`, `>`, a backtick pair, ` ``` `, `---`, `**`, `*` and
-`~~` into their blocks and marks as they are typed, and a paragraph that begins
-with the same characters but makes no rule stays text. Selecting text shows a
-toolbar next to the selection with the inline marks and the link action, placed
-above it (or below it when there is no room above) so that it never covers the
-words.
+choice, Enter or Tab applies it, and Escape closes it. Since #299 the same
+gesture works in a paragraph or a heading at any depth — a body heading, a list
+item's first paragraph, a quote's paragraph or a table cell's paragraph — while
+the document title and a code block keep their slashes as text, and the rows are
+narrowed to the commands that can act at that caret. A heading does not offer
+the list rows: that one is a decision rather than a `can()` answer (#298) — a
+dispatched list command would clear the heading to a paragraph first, which is
+not the conversion the row names — while a list item does not offer the
+heading, 引用 or 代码块 rows, and a row that cannot act is absent rather than
+disabled. The Markdown input rules turn `#`/`##`/`###`, `-`, `1.`, `>`, a
+backtick pair, ` ``` `, `---`, `**`, `*` and `~~` into their blocks and marks as
+they are typed, and a paragraph that begins with the same characters but makes
+no rule stays text. Selecting text shows a toolbar next to the selection with
+the inline marks and the link action, placed above it (or below it when there is
+no room above) so that it never covers the words.
 
 This slice (#211) adds the import. The file menu's 导入 row opens a hidden file
 input that accepts `.md` and `.html`; the file is read as text, parsed, and put
@@ -435,8 +437,8 @@ placeholders and why the canvas is not a `.touch-target`, are in
 RichTextEditor.tsx                       the writing surface: the draft gate, TipTap, the extensions, the canvas typography, the paste sanitiser
 toolbar/toolbar.tsx                      the row above the canvas: 撤销, 重做 and 插入图片 in the middle, the conditional 表格, the save status and 文件 at the right end
 file-menu/file-menu.tsx                  the file menu: 导入, the two exports and 清空, with its hidden input and its confirmation
-slash-menu/slash-menu-extension.ts       `/` at a line start or after whitespace in a paragraph or heading at any depth, the rows filtered to the commands that can act at the caret, and the plugin that follows the caret and takes the menu down when the query matches nothing
-slash-menu/slash-menu.tsx                the menu itself: its two labelled groups, rows, arrow keys, Enter — also drawn by 在上方插入
+slash-menu/slash-menu-extension.ts       `/` at a line start or after whitespace in a paragraph or heading at any depth, the rows filtered to the commands that can act at the caret (with the list rows withheld on a heading by decision, #298), and the plugin that follows the caret and takes the menu down when the query matches nothing
+slash-menu/slash-menu.tsx                the menu itself: its two labelled groups, rows, arrow keys, Enter and — on the `/` path only — Tab, also drawn by 在上方插入
 slash-menu/apply-slash-command.ts        what applying one 插入内容 row does, shared by the slash menu and the insert button
 pinned-row/pinned-row.tsx                the wrapper that pins the row: `sticky top: 0`, the page background behind the card's corners, the layer under the floating surfaces, the band the three fixed surfaces read, and the caret's scroll padding
 selection-toolbar/selection-toolbar.tsx  the row that follows a selection: 转换为 at the leading edge, the marks and the link, drawn where `core/selection-toolbar.ts` places it; it receives the `Mod-K` request (#251) and mounts in its link-only state when that request arrives at a caret (#253)
@@ -645,12 +647,13 @@ baseline is a local file, not a repository one.
    (正文, 标题 1–6, the three lists, 引用, 代码块) and 插入 the three that put a
    new node there (分隔线, 图片, 表格). A top-level paragraph keeps all fifteen;
    a body heading keeps 正文, the six headings, 引用, 代码块 and the three
-   inserts and loses the list rows; a list item's first paragraph keeps 正文,
-   the three lists and the three inserts and loses the six
-   headings, 引用 and 代码块. The partition is the command table's own
-   `convertsBlock` predicate, a heading appears only while its group has a
-   matching row, and the arrow keys still walk the flat list — the filtered rows
-   in the table's order — so Enter can never land on a heading.
+   inserts and loses the list rows by the #298 decision rather than by `can()`;
+   a list item's first paragraph keeps 正文, the three lists and the three
+   inserts and loses the six headings, 引用 and 代码块. The partition is the
+   command table's own `convertsBlock` predicate, a heading appears only while
+   its group has a matching row, and the arrow keys still walk the flat list —
+   the filtered rows in the table's order — so neither Enter nor Tab can land on
+   a heading.
 9. **Type Markdown.** `#`/`##`/`###`, `-`, `1.`, `>`, a backtick pair, a fenced
    backtick block, `---`, `**`, `*` and `~~` become their block or mark as they
    are typed. Each rule needs its complete construct, so `#没有空格`,
@@ -777,8 +780,8 @@ real browser and covers the items marked **▣**:
   order, under the two labelled groups — 转换为 with the twelve
   conversions, 插入 with the three inserts; `标题` filters it to the six
   headings and leaves no 插入 heading, while `分隔线` leaves 插入 alone. The
-  arrow keys move the highlight and Enter applies 标题 2, leaves no `/标题` in
-  the document and closes the menu.
+  arrow keys move the highlight, Enter or Tab applies 标题 2, leaves no `/标题`
+  in the document and closes the menu.
 - ▣ Escape closes the slash menu and leaves the slash it opened on as text.
 - ▣ A query that matches no row closes the menu rather than drawing an empty
   box, and one backspace back into a matching query brings it back without the
@@ -846,22 +849,23 @@ real browser and covers the items marked **▣**:
   same 转换为 and 插入 groups (this surface never filters them; the `/` menu
   does, since #299), and pressing 标题 2 lands an H2 above the block the handle
   names (the draft's outline reads h1, h2, paragraph, paragraph). The arrow keys
-  move the highlight and Enter applies it, as they do in the slash menu. Escape
-  closes it, the focus returns to the button, and the document's blocks, types
-  and words are exactly what they were — no `/`, no empty paragraph.
-  Its 图片 row opens the picker and writes nothing, so dismissing that picker
-  leaves the blocks, their types, their words and the stored record exactly as
-  they were (the draft's own timestamp included, so the claim is "not written"
-  rather than "not written yet"), with the focus back in the canvas; a file
-  chosen there puts the image above the named block (the draft's outline reads
-  h1, image, paragraph, paragraph) with the node's own `src` and width. After a
-  dismissal the next image from 插入图片 lands at the caret, but that half
-  proves the button's own reset rather than the dismissal: `image-insert.tsx`
-  clears the destination when the toolbar's own button is pressed. The case that
-  proves the dismissal spent the position is the input reopened on its own — a
-  keyboard activates the hidden input directly, no request of ours runs, and the
-  image still lands at the caret; take the `cancel` listener away and that case
-  reddens with the picture above the block the dismissed row named.
+  move the highlight and Enter applies it, as they do in the slash menu; Tab is
+  the `/` menu's alone (#298). Escape closes it, the focus returns to the
+  button, and the document's blocks, types and words are exactly what they were
+  — no `/`, no empty paragraph. Its 图片 row opens the picker and writes
+  nothing, so dismissing that picker leaves the blocks, their types, their words
+  and the stored record exactly as they were (the draft's own timestamp
+  included, so the claim is "not written" rather than "not written yet"), with
+  the focus back in the canvas; a file chosen there puts the image above the
+  named block (the draft's outline reads h1, image, paragraph, paragraph) with
+  the node's own `src` and width. After a dismissal the next image
+  from 插入图片 lands at the caret, but that half proves the button's own reset
+  rather than the dismissal: `image-insert.tsx` clears the destination when the
+  toolbar's own button is pressed. The case that proves the dismissal spent the
+  position is the input reopened on its own — a keyboard activates the hidden
+  input directly, no request of ours runs, and the image still lands at the
+  caret; take the `cancel` listener away and that case reddens with the picture
+  above the block the dismissed row named.
 - ▣ 代码语言 appears only when the handle names a code block: the row reads the
   node's own attribute (代码语言：无 when there is none, 代码语言：ts after the
   field), opens one label, one input prefilled from that value and one 应用, and
@@ -962,74 +966,76 @@ command has a label and keywords, `commandsInGroup` keeps the table's order,
 query returns the whole table, and `slashCommands` offers exactly the fifteen
 block commands — filtering by the same keywords and never reaching a mark, the
 link, an alignment or a whole-document command. **The vertical scope (#299) is
-its own suite**: a top-level paragraph, a body heading and a paragraph or
-heading in a list item, a quote or a cell open the menu, while the document's
-title heading, a code block and every other block keep the slash as text. The
-three heading rows 4–6 are pinned by id, group and order, by
-`commandsInGroup("block")` returning seven, by `slashCommands("")` returning
-fifteen and by the level-to-row mapping the trigger and the block menu share.
-**The table's data is all a unit test can hold**: applying a command is a TipTap
-chain, and TipTap needs a DOM the Node tier does not have, so "the command in
-force produces this document" is the gate's claim (see `rules.md`). The
-conversion predicate: `convertsBlock` is true on exactly the twelve rows the
-ticket names and `conversionCommands()` returns them in the table's order, while
-the marks, the link, the image, the table, the rule, the three alignments and
-the two history commands are all refused; `commandsInGroup("block")` still
-returns the seven block rows and the slash menu still fifteen. Alignment's
-model: the two node types, the three values, the one canonical HTML form — left
-and anything outside the model answer no style, and both writers read it from
-there — and the scope constant admitting all six heading levels. The save
-machine: dirty → saving → saved, failure and retry, the hidden-page flush, a
-change during a write, a completion for an older revision, a debounce with no
-window to close, 清空 as a newer operation, and the 800ms constant. The copy:
-the four save sentences, the retry label, the two disabled history reasons, the
-three disabled block reasons, the clipboard refusal, the menus' sentences and
-the banned punctuation. The block handle: the menu's six operations, its three
-names (块手柄, 块操作, 转换为) and its fourth (对齐), the row plan for a
-paragraph, an image, a table, a rule and a code block — six operations, the
-hairline, then the submenu rows (转换为 wherever the block can become
-another, 对齐for the two types that carry the attribute, before the node's own
-rows), the node row each type carries (including 代码语言's value-in-force
-words), and the three end rows' disabled state (上移, 下移 and 拷贝文字 with no
-words) — 对齐's three rows with the value in force marked, the 4px drag
-threshold, the 44px control and the 92px rail (two controls and their 4px gap),
-the drop boundary at each block's midpoint (first, last, between, and an empty
-document), the move's index after the source is taken out (including the case
-where removing it shifts the target), the block under a pointer, the drop line's
-y, the two homes and their 952px crossing, and the placement at 390, 768, 856
-and 1440px, the pair clamped together at either viewport edge, and the text
-measure it must not reach. The code block's language: the submitted field's one
-rule — a trimmed value, and the empty or non-string value clearing the attribute
-— the row's words (代码语言：<当前> and 代码语言：无), the node attribute both
-writers read, and that both writers carry the trimmed value and write neither an
-info string nor a `class` once it is cleared. The record: the schema version,
-the timestamp and the ProseMirror document, with malformed values refused. The
-Markdown writer: headings, both kinds of list and their nesting, task items and
-their checked state, quotes, fenced code with its language and backtick growth,
-rules, every mark with underline and highlight as inline HTML, links, hard
-breaks, escaping, an image as `![alt](data:…)` with its width dropped, a GFM
-pipe table with its header row and its pipe-escaping, a highlight inside a bold
-run and inside a cell, an alignment dropped with its block kept, and the empty
-document's empty string. The standalone-HTML writer: doctype, charset, title,
-embedded stylesheet, every block and mark, a `mark` rule in both schemes, an
-alignment as a style with left as the absence of one, that style written on a
-heading 4–6 as well, escaping, both fallbacks, and an image that carries its
-width and a semantic table. The filename rule: title, date padding, invalid
-characters, the 40-character cap and the empty-title fallback, and the image's
-own name: its alt text (or 图片), the day, and the extension the `data:` URL's
-type names. The document's title and emptiness: the first heading wins, and the
-import's question counts text and a rule but not empty blocks or whitespace. The
-import format rule: the two extensions, the extension beating the content, the
-content sniff and the Markdown fallback. The Markdown reader: the writer's
-constructs read back, nested lists and task items, hard and soft breaks, the
-export's `<u>` underline and `<mark>` highlight, an alignment read as its
-absence, escapes, unknown syntax kept as text, and no throw on malformed input.
-The HTML sanitiser: kept blocks, head and scripts dropped, unsafe links
-unwrapped, the export's task list read back into the editor's markup, a kept
-`<mark>`, a `text-align` read from a p or an h1–h6 and re-emitted in its one
-canonical form, entity round-tripping, and no throw on malformed markup. The one
-structural claim a unit test cannot make, that every id has an executor, is the
-typed executor map in `editor/execute.ts`: `tsc` is what holds it.
+its own suite**: a top-level paragraph, a body heading, a list item's first
+paragraph, and a quote's or a cell's paragraph or heading open the menu, while
+the document's title heading, a code block and every other block keep the slash
+as text. The title is the first top-level heading, so it can follow a leading
+paragraph; the gate pins that non-zero-index state. The three heading rows 4–6
+are pinned by id, group and order, by `commandsInGroup("block")` returning
+seven, by `slashCommands("")` returning fifteen and by the level-to-row mapping
+the trigger and the block menu share. **The table's data is all a unit test can
+hold**: applying a command is a TipTap chain, and TipTap needs a DOM the Node
+tier does not have, so "the command in force produces this document" is the
+gate's claim (see `rules.md`). The conversion predicate: `convertsBlock` is true
+on exactly the twelve rows the ticket names and `conversionCommands()` returns
+them in the table's order, while the marks, the link, the image, the table, the
+rule, the three alignments and the two history commands are all refused;
+`commandsInGroup("block")` still returns the seven block rows and the slash menu
+still fifteen. Alignment's model: the two node types, the three values, the one
+canonical HTML form — left and anything outside the model answer no style, and
+both writers read it from there — and the scope constant admitting all six
+heading levels. The save machine: dirty → saving → saved, failure and retry, the
+hidden-page flush, a change during a write, a completion for an older revision,
+a debounce with no window to close, 清空 as a newer operation, and the 800ms
+constant. The copy: the four save sentences, the retry label, the two disabled
+history reasons, the three disabled block reasons, the clipboard refusal, the
+menus' sentences and the banned punctuation. The block handle: the menu's six
+operations, its three names (块手柄, 块操作, 转换为) and its fourth (对齐), the
+row plan for a paragraph, an image, a table, a rule and a code block — six
+operations, the hairline, then the submenu rows (转换为 wherever the block can
+become another, 对齐for the two types that carry the attribute, before the
+node's own rows), the node row each type carries (including 代码语言's
+value-in-force words), and the three end rows' disabled state
+(上移, 下移 and 拷贝文字 with no words) — 对齐's three rows with the value in
+force marked, the 4px drag threshold, the 44px control and the 92px rail (two
+controls and their 4px gap), the drop boundary at each block's midpoint (first,
+last, between, and an empty document), the move's index after the source is
+taken out (including the case where removing it shifts the target), the block
+under a pointer, the drop line's y, the two homes and their 952px crossing, and
+the placement at 390, 768, 856 and 1440px, the pair clamped together at either
+viewport edge, and the text measure it must not reach. The code block's
+language: the submitted field's one rule — a trimmed value, and the empty or
+non-string value clearing the attribute — the row's words (代码语言：<当前>
+and 代码语言：无), the node attribute both writers read, and that both writers
+carry the trimmed value and write neither an info string nor a `class` once it
+is cleared. The record: the schema version, the timestamp and the ProseMirror
+document, with malformed values refused. The Markdown writer: headings, both
+kinds of list and their nesting, task items and their checked state, quotes,
+fenced code with its language and backtick growth, rules, every mark with
+underline and highlight as inline HTML, links, hard breaks, escaping, an image
+as `![alt](data:…)` with its width dropped, a GFM pipe table with its header row
+and its pipe-escaping, a highlight inside a bold run and inside a cell, an
+alignment dropped with its block kept, and the empty document's empty string.
+The standalone-HTML writer: doctype, charset, title, embedded stylesheet, every
+block and mark, a `mark` rule in both schemes, an alignment as a style with left
+as the absence of one, that style written on a heading 4–6 as well, escaping,
+both fallbacks, and an image that carries its width and a semantic table. The
+filename rule: title, date padding, invalid characters, the 40-character cap and
+the empty-title fallback, and the image's own name: its alt text (or 图片), the
+day, and the extension the `data:` URL's type names. The document's title and
+emptiness: the first heading wins, and the import's question counts text and a
+rule but not empty blocks or whitespace. The import format rule: the two
+extensions, the extension beating the content, the content sniff and the
+Markdown fallback. The Markdown reader: the writer's constructs read back,
+nested lists and task items, hard and soft breaks, the export's `<u>` underline
+and `<mark>` highlight, an alignment read as its absence, escapes, unknown
+syntax kept as text, and no throw on malformed input. The HTML sanitiser: kept
+blocks, head and scripts dropped, unsafe links unwrapped, the export's task list
+read back into the editor's markup, a kept `<mark>`, a `text-align` read from a
+p or an h1–h6 and re-emitted in its one canonical form, entity round-tripping,
+and no throw on malformed markup. The one structural claim a unit test cannot
+make, that every id has an executor, is the typed executor map in
+`editor/execute.ts`: `tsc` is what holds it.
 
 Still by hand: opening the page in both colour schemes and reading the row and
 the floating row, the pressed state, the highlight's fill and the ink on

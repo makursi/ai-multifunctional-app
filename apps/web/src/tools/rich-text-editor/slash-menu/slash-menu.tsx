@@ -20,8 +20,10 @@ import { revealScrollTop } from "../core/menu-scroll";
  * this same component in a popover it opens itself. That is why the handle's key
  * event is a bare `{ event }` rather than the suggestion plugin's whole
  * `SuggestionKeyDownProps`: both callers have a keyboard event and nothing else
- * this component needs, so the two entries run the same arrow/Enter/Tab code
- * rather than growing a second copy of it.
+ * this component needs, so the two entries run the same arrow/Enter code rather
+ * than growing a second copy of it. Tab is the one key they do not share: #298's
+ * Out of Scope keeps 在上方插入 unchanged, so only the `/` path passes
+ * `tabsToApply` and the popover keeps the browser's Tab.
  *
  * #248 draws the list under two labelled groups: 转换为 (the twelve rows whose
  * `convertsBlock` is true) and 插入 (the three that insert a new node instead). The
@@ -47,8 +49,8 @@ export interface SlashMenuHandle {
   /**
    * Handle one key while the menu is open. `true` means the menu used it, and the
    * editor must not also act on it — Enter would otherwise insert a paragraph as
-   * well as apply a command, and Tab would move the focus out of the editing
-   * surface.
+   * well as apply a command, and where the entry answers Tab, Tab would otherwise
+   * move the focus out of the editing surface.
    */
   onKeyDown: (props: SlashMenuKeyDown) => boolean;
 }
@@ -68,6 +70,16 @@ export interface SlashMenuProps {
    * the popover passes nothing.
    */
   className?: string;
+  /**
+   * Whether Tab applies the highlighted row (#300).
+   *
+   * The `/` gesture owns Tab; the suggestion extension mounts the menu with this
+   * `true`. 在上方插入 draws the same component in a popover it opens itself and
+   * is outside #298's scope, so it passes nothing and keeps Enter as its only
+   * apply key. Shift+Tab is never the menu's at either entry: it stays the
+   * browser's move back through the page.
+   */
+  tabsToApply?: boolean;
 }
 
 /**
@@ -146,7 +158,7 @@ function slashGroups(items: readonly CommandSpec[]): readonly SlashGroup[] {
 }
 
 export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(function SlashMenu(
-  { className, items, command },
+  { className, items, command, tabsToApply = false },
   ref,
 ) {
   const [selected, setSelected] = useState(0);
@@ -211,19 +223,15 @@ export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(function Sl
         }
 
         /*
-         * Enter and Tab are the menu's two apply keys (#300). Tab is consumed
-         * for the same reason Enter is: unconsumed it would move the focus out
-         * of the editing surface (and, in a contenteditable, could insert a tab
-         * character) instead of applying the row the keys are on.
-         *
-         * The ticket names the `/` menu, but this handler is the component's:
-         * 在上方插入 draws the same component (#236) and its own handler turns
-         * `true` into `preventDefault` too. So the one key map is also that
-         * surface's — Tab applies its highlighted row exactly as Enter does
-         * there, and that row's command is what puts the focus back in the
-         * canvas. Neither entry grows a second copy of the rule.
+         * Enter is the menu's apply key at both entries; Tab is the `/` gesture's
+         * second one (#300), and only when this component is told to answer it.
+         * Unconsumed, Tab would move the focus out of the editing surface (and, in
+         * a contenteditable, could insert a tab character) instead of applying the
+         * row the keys are on. 在上方插入 keeps that native behaviour, because
+         * #298's Out of Scope leaves it unchanged. Shift+Tab is never consumed at
+         * either entry: it is the browser's move back through the page.
          */
-        if (event.key === "Enter" || event.key === "Tab") {
+        if (event.key === "Enter" || (tabsToApply && event.key === "Tab" && !event.shiftKey)) {
           const item = items[active];
           if (item === undefined) return false;
           command(item);
@@ -235,7 +243,7 @@ export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(function Sl
         return false;
       },
     }),
-    [active, command, items],
+    [active, command, items, tabsToApply],
   );
 
   return (

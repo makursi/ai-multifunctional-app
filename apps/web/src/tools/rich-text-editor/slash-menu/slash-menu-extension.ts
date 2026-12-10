@@ -57,7 +57,10 @@ const MENU_SCROLL_CLASS =
  * matches the `/` in the text before the caret, keeps the menu anchored to the caret
  * (`clientRect`, recomputed on scroll and resize), and forwards the keys. Escape is
  * the plugin's own — it closes the menu and consumes the key — so the menu component
- * only answers the arrow keys, Enter and Tab.
+ * only answers the arrow keys, Enter and — on this path — Tab. Tab is the `/`
+ * gesture's second apply key (#300); `tabsToApply` is passed only by the renderer
+ * below, because 在上方插入 draws the same component and #298's Out of Scope keeps
+ * that entry unchanged.
  *
  * The typing is not eaten: a space after the query ends the match, so `/标题 ` is a
  * slash, a word and a space rather than a command nobody can see.
@@ -77,13 +80,18 @@ const MENU_SCROLL_CLASS =
  * mid-line would open the menu) and knows only the ASCII space (a full-width space
  * would not). The vertical scope is `core/slash-scope.ts`'s (#299): a paragraph or
  * a heading at any depth opens the menu, except the document title and a code block.
- * `allow` reads both and holds no copy of either.
+ * The title is the first top-level heading — the same rule `core/document.ts`'s
+ * `documentTitle` reads — so a document whose first block is a paragraph still has
+ * one; `allow` computes that fact from the document and holds no copy of either
+ * predicate.
  *
  * The rows are then filtered once more, by `editor/execute.ts`'s `canRunCommand`:
  * only the commands whose chain can act at this caret are offered, so a heading in
  * a list item's first paragraph is absent rather than deleting the typed `/query`
- * and writing nothing. The filter runs after the table's own predicates, so the
- * table's order and the two-group partition survive it.
+ * and writing nothing. The three list rows on a heading are the one decision rather
+ * than a chain answer (#298), and `CAN_RUN` states it. The filter runs after the
+ * table's own predicates, so the table's order and the two-group partition survive
+ * it.
  */
 export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
   name: "slashMenu",
@@ -105,17 +113,38 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
           slashCommands(query).filter((command) => canRunCommand(editor, command.id)),
         allow: ({ state, range }) => {
           const $from = state.doc.resolve(range.from);
+          const blockType = $from.parent.type.name;
 
-          // Which block may open the menu at all — the vertical scope (#299). The
-          // document title is the first top-level node when it is a heading, and
-          // `index(0)` names the top-level node a nested block sits in.
-          if (
-            !slashScopeAllowed({
-              blockType: $from.parent.type.name,
-              depth: $from.depth,
-              firstTopLevel: $from.index(0) === 0,
-            })
-          ) {
+          /*
+           * Which block may open the menu at all — the vertical scope (#299).
+           *
+           * The document title is the first top-level heading, not the first
+           * top-level node when that node happens to be a heading: `documentTitle`
+           * (`core/document.ts`) reads the title that way, and a document whose
+           * first block is a paragraph therefore still has one. Converting that
+           * heading would remove the document's name — the export falls back to
+           * 文档/无标题 — which is the harm the exclusion exists to prevent.
+           *
+           * The scan compares `$from.index(0)` with the top-level children before
+           * that ancestor, and it only runs for a depth-1 heading, so a heading
+           * nested in a quote or a cell can never be taken for the title.
+           */
+          let isDocumentTitle = false;
+          if (blockType === "heading" && $from.depth === 1) {
+            const index = $from.index(0);
+            let earlierHeading = false;
+
+            for (let child = 0; child < index; child += 1) {
+              if (state.doc.child(child).type.name === "heading") {
+                earlierHeading = true;
+                break;
+              }
+            }
+
+            isDocumentTitle = !earlierHeading;
+          }
+
+          if (!slashScopeAllowed({ blockType, depth: $from.depth, isDocumentTitle })) {
             return false;
           }
 
@@ -181,9 +210,15 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
             if (component === null) {
               component = new ReactRenderer(SlashMenu, {
                 editor: props.editor,
-                // The cap is this path's: the popover 在上方插入 opens draws the
-                // same component and keeps its own Radix height (#258).
-                props: { className: MENU_SCROLL_CLASS, command: props.command, items: props.items },
+                props: {
+                  className: MENU_SCROLL_CLASS,
+                  command: props.command,
+                  items: props.items,
+                  // The `/` path owns Tab (#300); the popover 在上方插入 opens
+                  // draws the same component without it, because that entry is
+                  // outside #298's scope and keeps Enter as its apply key.
+                  tabsToApply: true,
+                },
               });
               // `mount` is the plugin's own positioning: it appends the element to
               // the body, turns the caret's rectangle into coordinates and keeps them
@@ -218,4 +253,5 @@ type SlashMenuPropsForRenderer = {
   className?: string;
   command: (item: CommandSpec) => void;
   items: readonly CommandSpec[];
+  tabsToApply?: boolean;
 };
