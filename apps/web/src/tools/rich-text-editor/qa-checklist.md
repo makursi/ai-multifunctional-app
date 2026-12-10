@@ -47,8 +47,8 @@ machine here re-runs it.
       (and so on for 5 and 6), the Markdown file keeps the level's markers and
       drops the layout, and importing that HTML file back draws the alignment at
       every level.
-- [ ] **▣** Alignment is offered by neither the slash menu (fifteen rows)
-      nor 转换为 (twelve rows).
+- [ ] **▣** Alignment is offered by neither the slash menu (a body paragraph's
+      fifteen rows) nor 转换为 (twelve rows).
 - [ ] **▣** The Markdown export writes `<mark>` and drops the alignment; the
       HTML export writes `<mark>`, the stylesheet's `mark` rule and
       `style="text-align: center"`, and importing that file back draws both.
@@ -223,10 +223,21 @@ machine here re-runs it.
 - [ ] **▣** `/` also opens after a space in the middle of a body paragraph and
       after a hard break; a slash glued to a character is a slash (`and/or`,
       `https://`, `12/06`, `一段话/后面`), and so is a slash in the document
-      title, a body heading, a list item, a quote, a table cell or a code block.
-      A 转换为 row chosen mid-line converts the whole line,
-      and 分隔线, 图片 and 表格 insert at the caret with the words on both sides
-      surviving.
+      title or a code block. A 转换为 row chosen mid-line converts the whole
+      line, and 分隔线, 图片 and 表格 insert at the caret with the words on both
+      sides surviving.
+- [ ] **▣** `/` opens the same menu in a body heading, a list item's first
+      paragraph, a quote's paragraph and a table cell's paragraph, with only the
+      rows that block can take: all fifteen in a quote and in a cell; 正文, the
+      six headings, 引用, 代码块 and the three inserts in a heading (no list
+      rows); 正文, the three lists and the three inserts in a list item (no
+      heading, 引用 or 代码块 rows). A row the block cannot take is absent
+      rather than disabled, and one of the context's own rows is applied in
+      each: 正文 turns the heading back into a paragraph, 编号列表 converts the
+      list, 标题 2 converts the quoted line and the cell's line.
+- [ ] **▣** A slash query whose matches the caret's block cannot take closes the
+      menu the way an empty match does — `/li` in a heading is one — and one
+      Backspace back to `/l` brings it back.
 - [ ] **▣** Each Markdown block rule makes its block: `#`, `##`, `###`, `####`,
       `#####`, `######`, `-`, `1.`, `>`, a fenced backtick block and `---`.
 - [ ] **▣** Each Markdown mark rule marks its words: `**`, `*`, `~~` and a

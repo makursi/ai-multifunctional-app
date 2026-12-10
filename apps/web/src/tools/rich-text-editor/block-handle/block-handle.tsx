@@ -86,12 +86,14 @@ import { ValueMenuList } from "../value-menu/value-menu";
  *
  * 在上方插入 is the rail's second control: a 44×44 button to the left of the
  * handle, in the same row, that opens the command table's own 插入内容 menu — the
- * same `SlashMenu` component the `/` gesture draws, with the same rows and the same
- * arrow/Enter handling. Its menu opens without a suggestion state and never touches
- * the document: applying a row first inserts an empty paragraph above the named
- * block and then runs that row through `applySlashCommand`, while dismissing the
- * menu — Escape or a press outside — changes nothing. There is no stray `/` and no
- * empty paragraph left behind, because neither is written until a row is chosen.
+ * same `SlashMenu` component the `/` gesture draws, with the table's fifteen rows
+ * (the `/` menu narrows its rows to the caret's block since #299; this surface
+ * always offers all of them) and the same arrow/Enter handling. Its menu opens
+ * without a suggestion state and never touches the document: applying a row first
+ * inserts an empty paragraph above the named block and then runs that row through
+ * `applySlashCommand`, while dismissing the menu — Escape or a press outside —
+ * changes nothing. There is no stray `/` and no empty paragraph left behind,
+ * because neither is written until a row is chosen.
  * Its popover opens `side="bottom"` (#266): `side="right"` meant "toward the text"
  * while the `+` sat at the top of a column, but in a row the same value would put
  * the menu over its own sibling. The handle's menu keeps its own anchoring, below

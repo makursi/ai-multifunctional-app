@@ -2,7 +2,9 @@ import { Extension, ReactRenderer } from "@tiptap/react";
 import { Suggestion, type SuggestionProps } from "@tiptap/suggestion";
 
 import { slashCommands, type CommandSpec } from "../core/commands";
+import { slashScopeAllowed } from "../core/slash-scope";
 import { slashTriggerAllowed } from "../core/slash-trigger";
+import { canRunCommand } from "../editor/execute";
 import { applySlashCommand } from "./apply-slash-command";
 import { SlashMenu, type SlashMenuHandle } from "./slash-menu";
 
@@ -62,18 +64,26 @@ const MENU_SCROLL_CLASS =
  *
  * A query that matches no row closes the menu (#296): the render callbacks take it
  * down instead of drawing an empty box, while the suggestion session itself stays
- * active. A later query that matches — the typo backspaced away — mounts the same
- * menu again without the slash being retyped, and a space or Escape ends the
- * session, which is why the two exits still leave `/query` as text.
+ * active. A resolved empty match includes the rows this caret's block cannot take
+ * (#299) — `/列表` in a heading matches three rows and offers none — so the same
+ * close serves both. A later query that matches — the typo backspaced away — mounts
+ * the same menu again without the slash being retyped, and a space or Escape ends
+ * the session, which is why the two exits still leave `/query` as text.
  *
- * The prefix rule is `core/slash-trigger.ts`'s, and it is the only one:
- * `startOfLine: false` and `allowedPrefixes: null` switch off the library's rule,
- * whose `[' ']` default anchors on a text node's start rather than the paragraph's
- * line start (a slash typed after a mark boundary mid-line would open the menu) and
- * knows only the ASCII space (a full-width space would not). The vertical scope is
- * unchanged and lives below: only a top-level paragraph triggers, so the document
- * title, a body heading, a list item, a quote, a table cell and a code block keep
- * their slashes as text.
+ * Two rules decide the menu, and each is one predicate outside this file. The prefix
+ * rule is `core/slash-trigger.ts`'s: `startOfLine: false` and `allowedPrefixes: null`
+ * switch off the library's rule, whose `[' ']` default anchors on a text node's
+ * start rather than the paragraph's line start (a slash typed after a mark boundary
+ * mid-line would open the menu) and knows only the ASCII space (a full-width space
+ * would not). The vertical scope is `core/slash-scope.ts`'s (#299): a paragraph or
+ * a heading at any depth opens the menu, except the document title and a code block.
+ * `allow` reads both and holds no copy of either.
+ *
+ * The rows are then filtered once more, by `editor/execute.ts`'s `canRunCommand`:
+ * only the commands whose chain can act at this caret are offered, so a heading in
+ * a list item's first paragraph is absent rather than deleting the typed `/query`
+ * and writing nothing. The filter runs after the table's own predicates, so the
+ * table's order and the two-group partition survive it.
  */
 export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
   name: "slashMenu",
@@ -91,14 +101,23 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
         char: "/",
         startOfLine: false,
         allowedPrefixes: null,
-        items: ({ query }) => [...slashCommands(query)],
+        items: ({ editor, query }) =>
+          slashCommands(query).filter((command) => canRunCommand(editor, command.id)),
         allow: ({ state, range }) => {
           const $from = state.doc.resolve(range.from);
 
-          // Depth 1 is a block directly in the document, and the type is the one
-          // the placeholder sentence points at. The title heading and any nested
-          // block keep their slashes as text.
-          if ($from.depth !== 1 || $from.parent.type.name !== "paragraph") return false;
+          // Which block may open the menu at all — the vertical scope (#299). The
+          // document title is the first top-level node when it is a heading, and
+          // `index(0)` names the top-level node a nested block sits in.
+          if (
+            !slashScopeAllowed({
+              blockType: $from.parent.type.name,
+              depth: $from.depth,
+              firstTopLevel: $from.index(0) === 0,
+            })
+          ) {
+            return false;
+          }
 
           // `range.from` is the position of the trigger, so the node before it is
           // the character the prefix rule is about. A text node contributes its last
@@ -140,8 +159,9 @@ export const SlashMenuExtension = Extension.create<SlashMenuOptions>({
 
           /**
            * Bring the menu in line with one suggestion dispatch: draw or update it
-           * for a filter with rows, take it down when a resolved filter matches no
-           * row.
+           * for a filter with rows, take it down when a resolved filter has no row
+           * to draw — either the query matches nothing, or every matching row is
+           * one this caret's block cannot take (#299).
            *
            * The plugin dispatches an empty item list while it loads. On the way in,
            * `onStart` and the `onUpdate` its start transition dispatches before the

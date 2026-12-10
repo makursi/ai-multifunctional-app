@@ -257,8 +257,8 @@ export const SlashMenu = forwardRef<SlashMenuHandle, SlashMenuProps>(function Sl
           /*
            * A `<fieldset>` is the native element whose implicit role is `group`:
            * it is what makes each heading announce its rows as a list rather than
-           * as fifteen undifferentiated items, without a `role` standing in for an
-           * element the browser already has. `min-w-0` releases the fieldset's
+           * as one undifferentiated run of items, without a `role` standing in for
+           * an element the browser already has. `min-w-0` releases the fieldset's
            * UA `min-inline-size` so the 224px menu can still clamp its rows.
            */
           <fieldset aria-label={label} className="min-w-0" key={group.start}>

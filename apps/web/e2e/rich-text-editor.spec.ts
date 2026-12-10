@@ -85,6 +85,7 @@ import {
   slashMenu,
   slashMenuGroup,
   slashMenuItems,
+  slashMenuLabels,
   storedDraft,
   tableMenu,
   tableMenuItem,
@@ -968,61 +969,244 @@ test("a mid-line insert row puts its node at the caret and keeps the words on bo
 });
 
 /**
- * The vertical scope did not widen (#295): only a top-level paragraph triggers.
+ * The rows the menu offers in each block (#299), spelled out rather than derived.
  *
- * Each case types its own space first, so the prefix rule would allow the slash and
- * only the block's type can refuse it — a line-start test would pass even if the
- * block filter had been removed. The title is the document's own heading; a list
- * item, a quote and a table cell are other blocks' paragraphs; a code block is a
- * different top-level type.
+ * The table's order is the list's order in every context, because the filter runs
+ * after the table's own predicates; a context's set is the rows whose command can
+ * act at that caret. The fifteen-row list is the whole table — a top-level
+ * paragraph, a quote's paragraph and a cell's paragraph keep all of it — while a
+ * heading loses the three list rows (a list item's first child cannot be a heading)
+ * and a list item's first paragraph loses the six headings, 引用 and 代码块 (a list
+ * item's first child must be a paragraph).
  */
-test("the title, a body heading, a list item, a quote, a table cell and a code block keep the slash as text", async ({
-  page,
-}) => {
+const ALL_SLASH_ROWS = [
+  "正文",
+  "标题 1",
+  "标题 2",
+  "标题 3",
+  "标题 4",
+  "标题 5",
+  "标题 6",
+  "项目符号列表",
+  "编号列表",
+  "任务列表",
+  "引用",
+  "代码块",
+  "分隔线",
+  "图片",
+  "表格",
+];
+
+const HEADING_SLASH_ROWS = [
+  "正文",
+  "标题 1",
+  "标题 2",
+  "标题 3",
+  "标题 4",
+  "标题 5",
+  "标题 6",
+  "引用",
+  "代码块",
+  "分隔线",
+  "图片",
+  "表格",
+];
+
+const LIST_ITEM_SLASH_ROWS = [
+  "正文",
+  "项目符号列表",
+  "编号列表",
+  "任务列表",
+  "分隔线",
+  "图片",
+  "表格",
+];
+
+/**
+ * The document title is the first vertical exclusion (#299): the first top-level
+ * node when it is a heading.
+ *
+ * The rows that would turn it into a list or a quote cannot act without breaking
+ * the document model, and the title is the page's own `<title>`/filename source. The
+ * case types its own space first, so the prefix rule would allow the slash and only
+ * the block's type can refuse it — a line-start test would pass even if the block
+ * filter had been removed.
+ */
+test("the document title keeps the slash as text", async ({ page }) => {
   await open(page);
 
   await titleBlock(page).click();
   await page.keyboard.type("标题 /");
   await expect(slashMenu(page)).toBeHidden();
   expect(await textOf(titleBlock(page))).toBe("标题 /");
+});
 
-  await clearDocument(page);
-  await bodyParagraph(page).click();
-  await page.keyboard.type("## 正文标题 ");
-  await page.keyboard.type("/");
-  await expect(canvas(page).locator("h2")).toHaveText("正文标题 /");
-  await expect(slashMenu(page)).toBeHidden();
-
-  await clearDocument(page);
-  await bodyParagraph(page).click();
-  await applySlashCommand(page, "项目符号列表");
-  await page.keyboard.type("列表字 ");
-  await page.keyboard.type("/");
-  await expect(canvas(page).locator("ul li").first()).toHaveText("列表字 /");
-  await expect(slashMenu(page)).toBeHidden();
-
-  await clearDocument(page);
-  await bodyParagraph(page).click();
-  await applySlashCommand(page, "引用");
-  await page.keyboard.type("引用字 ");
-  await page.keyboard.type("/");
-  await expect(canvas(page).locator("blockquote")).toHaveText("引用字 /");
-  await expect(slashMenu(page)).toBeHidden();
-
-  await clearDocument(page);
-  await insertDefaultTable(page);
-  await page.keyboard.type("格 ");
-  await page.keyboard.type("/");
-  await expect(canvas(page).locator("table th").first()).toHaveText("格 /");
-  await expect(slashMenu(page)).toBeHidden();
-
-  await clearDocument(page);
+/**
+ * The code block is the second vertical exclusion (#299): a slash inside code is
+ * code, not a command gesture.
+ *
+ * The caret reaches the code block through the page's own `/代码块` row, and the
+ * slash is typed after a space so the prefix rule would allow it.
+ */
+test("a code block keeps the slash as text", async ({ page }) => {
+  await open(page);
   await bodyParagraph(page).click();
   await applySlashCommand(page, "代码块");
   await page.keyboard.type("const ");
   await page.keyboard.type("/");
   await expect(canvas(page).locator("pre")).toHaveText("const /");
   await expect(slashMenu(page)).toBeHidden();
+});
+
+/**
+ * A body heading opens the menu, with the rows a heading can take (#299).
+ *
+ * The three list rows are absent — a list item's first child must be a paragraph,
+ * so 项目符号列表 would delete the typed `/正文` and write nothing — while 正文, the
+ * six heading rows, 引用, 代码块 and the three inserts stay. 正文 is applied: the
+ * heading becomes a paragraph and the slash is gone.
+ */
+test("a body heading opens the menu without the list rows, and 正文 turns the heading into a paragraph", async ({
+  page,
+}) => {
+  await open(page);
+  await bodyParagraph(page).click();
+  await page.keyboard.type("## 正文标题");
+  await page.keyboard.type(" /");
+
+  await expect(slashMenu(page)).toBeVisible();
+  expect(await slashMenuLabels(page)).toEqual(HEADING_SLASH_ROWS);
+  await expect(slashMenuGroup(page, "转换为").getByRole("menuitem")).toHaveCount(9);
+  await expect(slashMenuGroup(page, "插入").getByRole("menuitem")).toHaveCount(3);
+  // Absent, not disabled: the rows a heading cannot take are not drawn at all.
+  await expect(slashItem(page, "项目符号列表")).toHaveCount(0);
+  await expect(slashItem(page, "编号列表")).toHaveCount(0);
+  await expect(slashItem(page, "任务列表")).toHaveCount(0);
+
+  await page.keyboard.type("正文");
+  await expect(slashMenuItems(page)).toHaveCount(1);
+  await page.keyboard.press("Enter");
+
+  await expect(slashMenu(page)).toBeHidden();
+  await expect(canvas(page).locator("h2")).toHaveCount(0);
+  expect(await textOf(bodyParagraph(page))).toBe("正文标题");
+});
+
+/**
+ * A list item's first paragraph opens the menu with its own subset (#299).
+ *
+ * The six heading rows, 引用 and 代码块 cannot replace a list item's first child
+ * (the schema requires a paragraph there), so they are absent rather than deleting
+ * the query and writing nothing; 正文, the three list rows and the three inserts
+ * stay. 编号列表 is applied and converts the enclosing bullet list, which is the
+ * change that row names.
+ */
+test("a list item's first paragraph opens the menu without the heading, quote or code-block rows", async ({
+  page,
+}) => {
+  await open(page);
+  await bodyParagraph(page).click();
+  await applySlashCommand(page, "项目符号列表");
+  await page.keyboard.type("列表字");
+  await page.keyboard.type(" /");
+
+  await expect(slashMenu(page)).toBeVisible();
+  expect(await slashMenuLabels(page)).toEqual(LIST_ITEM_SLASH_ROWS);
+  await expect(slashMenuGroup(page, "转换为").getByRole("menuitem")).toHaveCount(4);
+  await expect(slashMenuGroup(page, "插入").getByRole("menuitem")).toHaveCount(3);
+  await expect(slashItem(page, "标题 1")).toHaveCount(0);
+  await expect(slashItem(page, "引用")).toHaveCount(0);
+  await expect(slashItem(page, "代码块")).toHaveCount(0);
+
+  await page.keyboard.type("编号列表");
+  await expect(slashMenuItems(page)).toHaveCount(1);
+  await page.keyboard.press("Enter");
+
+  await expect(slashMenu(page)).toBeHidden();
+  await expect(canvas(page).locator("ol li")).toHaveText("列表字");
+  await expect(canvas(page).locator("ul")).toHaveCount(0);
+});
+
+/**
+ * A quote's paragraph opens the whole menu, and a conversion acts inside the quote
+ * (#299). 引用 itself is offered as a toggle: pressing it would lift the paragraph
+ * out of the quote, so the row does act here.
+ */
+test("a quote's paragraph opens the whole menu, and 标题 2 converts the quoted line", async ({
+  page,
+}) => {
+  await open(page);
+  await bodyParagraph(page).click();
+  await applySlashCommand(page, "引用");
+  await page.keyboard.type("引用字");
+  await page.keyboard.type(" /");
+
+  await expect(slashMenu(page)).toBeVisible();
+  expect(await slashMenuLabels(page)).toEqual(ALL_SLASH_ROWS);
+  await expect(slashMenuGroup(page, "转换为").getByRole("menuitem")).toHaveCount(12);
+  await expect(slashMenuGroup(page, "插入").getByRole("menuitem")).toHaveCount(3);
+
+  await page.keyboard.type("标题");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+
+  await expect(slashMenu(page)).toBeHidden();
+  await expect(canvas(page).locator("blockquote h2")).toHaveText("引用字");
+});
+
+/**
+ * A table cell's paragraph opens the whole menu, and a conversion acts inside the
+ * cell (#299). The Markdown export flattens a cell's blocks to words by the Tool's
+ * existing cell rule; the HTML export keeps them, which is why the conversion is
+ * offered rather than special-cased.
+ */
+test("a table cell's paragraph opens the whole menu, and 标题 2 converts the cell's line", async ({
+  page,
+}) => {
+  await open(page);
+  await insertDefaultTable(page);
+  await page.keyboard.type("格");
+  await page.keyboard.type(" /");
+
+  await expect(slashMenu(page)).toBeVisible();
+  expect(await slashMenuLabels(page)).toEqual(ALL_SLASH_ROWS);
+  await expect(slashMenuGroup(page, "转换为").getByRole("menuitem")).toHaveCount(12);
+  await expect(slashMenuGroup(page, "插入").getByRole("menuitem")).toHaveCount(3);
+
+  await page.keyboard.type("标题");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+
+  await expect(slashMenu(page)).toBeHidden();
+  await expect(canvas(page).locator("table h2")).toHaveText("格");
+});
+
+/**
+ * The empty match also covers rows the caret's block cannot take (#299).
+ *
+ * `l` matches 引用, 代码块, 分隔线 and 表格 at a heading's caret; `li` matches only
+ * 项目符号列表, which a heading does not offer, so the resolved filter is empty and
+ * the menu goes at once. Backspace returns to `l`, whose four rows are offered
+ * again — the session never ended, so the slash is not retyped.
+ */
+test("a query that matches no applicable row closes the menu in a nested context", async ({
+  page,
+}) => {
+  await open(page);
+  await bodyParagraph(page).click();
+  await page.keyboard.type("## 正文标题");
+  await page.keyboard.type(" /l");
+
+  await expect(slashMenu(page)).toBeVisible();
+  expect(await slashMenuLabels(page)).toEqual(["引用", "代码块", "分隔线", "表格"]);
+
+  await page.keyboard.type("i");
+  await expect(slashMenu(page)).toBeHidden();
+  await expect(page.getByText("没有匹配的命令")).toHaveCount(0);
+
+  await page.keyboard.press("Backspace");
+  await expect(slashMenu(page)).toBeVisible();
+  expect(await slashMenuLabels(page)).toEqual(["引用", "代码块", "分隔线", "表格"]);
 });
 
 /**
