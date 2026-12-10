@@ -8,6 +8,7 @@
     "dev": "next dev",
     "e2e": "playwright test",
     "fingerprint": "node scripts/ui-fingerprint.mjs",
+    "instrument-browser": "node scripts/instrument-browser.mjs",
     "start": "next start",
     "touch-targets": "node scripts/touch-targets.mjs",
     "lint": "oxlint --type-aware --deny-warnings",

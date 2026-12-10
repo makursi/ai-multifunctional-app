@@ -4,15 +4,14 @@
  * The UI fingerprint: a structural snapshot of the pages, and a comparison of
  * two of them.
  *
- * Usage — the Chrome has to be running already, because launching it is the part
- * that differs per machine:
+ * Usage — the browser has to be running already, and one command starts it (#303):
  *
  *   pnpm build && pnpm --filter @toolbox/web start -p 3111
- *   chrome --headless=new --remote-debugging-port=9333 --user-data-dir=<tmp dir>
+ *   pnpm --filter @toolbox/web instrument-browser
  *   node scripts/ui-fingerprint.mjs capture http://127.0.0.1:3111 before.json
  *   node scripts/ui-fingerprint.mjs compare before.json after.json
  *
- * `CDP_PORT` overrides the debugging port.
+ * `CDP_PORT` overrides the debugging port, for the browser and the instrument alike.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

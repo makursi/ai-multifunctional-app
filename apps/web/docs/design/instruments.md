@@ -1,18 +1,20 @@
 # 量具
 
-> **管什么**：两个量具各自读什么、一次读数怎么取出来、以及它们共用的那层连接。**和它一起读**：`apps/web/docs/design/components.md`（44px 那条规则与它的例外）、`apps/web/docs/design/checklist.md`（合并前要跑的那一遍）、`docs/adr/0012-playwright-for-the-browser-gate.md`（量具与门禁的分工）、`docs/adr/0015-the-shared-connection-layer-owns-the-navigation.md`（共享连接层的边界）。
+> **管什么**：两个量具各自读什么、一次读数怎么取出来、以及它们共用的那层连接和那一行启动命令。**和它一起读**：`apps/web/docs/design/components.md`（44px 那条规则与它的例外）、`apps/web/docs/design/checklist.md`（合并前要跑的那一遍）、`docs/adr/0012-playwright-for-the-browser-gate.md`（量具与门禁的分工）、`docs/adr/0015-the-shared-connection-layer-owns-the-navigation.md`（共享连接层的边界）。
 
 **量具（Instrument）是 `apps/web/scripts/` 里的 `node:`
-脚本**：连上一个已经在跑的 Chrome，把渲染出来的页面读成数字；代码在那四个文件里（`touch-targets.mjs`、`ui-fingerprint.mjs`、`cdp.mjs`、`cdp-response.mjs`），规则在本文件。`touch-targets`
-与 `ui-fingerprint`
+脚本**：连上一个已经在跑的 Chrome，把渲染出来的页面读成数字；代码在那五个文件里（`touch-targets.mjs`、`ui-fingerprint.mjs`、`cdp.mjs`、`cdp-response.mjs`，以及两者共用的启动脚本
+`instrument-browser.mjs`），规则在本文件。`touch-targets` 与 `ui-fingerprint`
 两节各自写全了它读什么、一次读数怎么取、它刻意不读什么，以及退出码 1 的条件（后者不进 CI）；`cdp`
-一节写全两个量具共用的那层连接；每个具名 **Claim** 自己的话（它的
+一节写全两个量具共用的那层连接，以及两者共用的那一行启动命令（`instrument-browser.mjs`，#303）；每个具名
+**Claim** 自己的话（它的
 `about`、它的证伪路线、它印的行）跟着名册留在脚本里。两个量具共用的读数语义在下一节。
 
 **不归本文件**：44px 规则归 `apps/web/docs/design/components.md`；层顺序归
 `apps/web/docs/design/checklist.md`；一个 Tool 自己的规则归
 `src/tools/<slug>/rules.md`；量具与门禁谁断言什么归
-`docs/adr/0012-playwright-for-the-browser-gate.md`。**用法也不在这里**（命令行、以及它要的那个已经跑着的 Chrome）：那待在每个脚本的头注释里，跑的地方就是查到它的地方。
+`docs/adr/0012-playwright-for-the-browser-gate.md`。**用法也不在这里**（命令行、以及它要的那个已经跑着的 Chrome）：那待在每个脚本的头注释里，跑的地方就是查到它的地方；启动浏览器的那一行只有一处，见
+`cdp` 一节。
 
 ## 读数的语义
 
@@ -431,9 +433,15 @@ Chrome（`apps/web/scripts/cdp.mjs`，它的响应分类在
 `/json/version`——探的是调试端口而不是这条 socket，因为 socket 是这个页面的、要问的是它背后那台浏览器还在不在——探不到就抛出**同一句话**，那句话里有三样东西：**端口**、**能原样粘进 shell 的完整启动命令**、以及「中途死掉的浏览器是失败，绝不重启」。socket 中途关掉或报错时，所有在途命令也以同一句话失败，因为那才是中途杀掉浏览器真正会命中的一条；而「没启动过」与「跑到一半没了」对要动手的人来说是同一件事，所以共用同一句话，而不是 runtime 自己那句没东西可照做的
 `fetch failed`（#99）。
 
-**启动命令的文本是故意重复的**（#99）：那条 CI 外壳、两个脚本的头部、加上故障消息里这一份，一共四处——因为**启动正是因机器而异的那部分**（CI 里起的是
-`@playwright/test`
-钉的那一个，人起的是这台机器上装的那个 Chrome），而一条没人能照做的失败情报不值得印。重复的是文本，不是规则：规则在这里，那段能照抄的命令留在人读到它的地方。
+**启动命令曾经故意重复**（#99）：CI 外壳、两个脚本的头部、加上故障消息里这一份，一共四处，因为**启动正是因机器而异的那部分**，而一条没人能照做的失败情报不值得印。**#303 把它收成一处**：`apps/web/scripts/instrument-browser.mjs`（`pnpm --filter @toolbox/web instrument-browser`）是唯一的一份文本——CI 调它，两个脚本的头部指向它，`cdp.mjs`
+的故障消息报出它的命令。
+
+那个脚本起的是 `@playwright/test`
+钉的那一个 Chromium——无头（`--headless=new`）、在
+`CDP_PORT`（默认 9333）上开远程调试、用 OS 临时目录里的一个一次性 profile，其余参数原样交给 Chromium，CI 就是这样带上 runner 自己的
+`--no-sandbox` 与
+`--disable-dev-shm-usage`。它**只起浏览器，不起站点**：server 与它的环境是调用方的事，因为那部分归构建。它把
+`SIGTERM` / `SIGINT` 转给浏览器，所以调用方 `kill` 启动脚本就停得掉浏览器。
 
 **它拥有「导航成功了」**（#104）：`navigate` 先探端口，再发
 `Page.navigate`——**结果里带着 `errorText`
