@@ -96,7 +96,91 @@ export async function connect(port) {
       `No page target on port ${port}: start the instruments' browser with\n  ${startCommand(port)}`,
     );
 
-  const socket = new WebSocket(page.webSocketDebuggerUrl);
+  return attach(port, page.webSocketDebuggerUrl);
+}
+
+/**
+ * Close one tab through the debugging port, rather than only detaching from it:
+ * a tab nobody closes outlives the reading, and the next run's `/json/list`
+ * would find it first. Best effort — a browser that is already gone has no tab
+ * left to close, and that is not what a caller's failure should be about.
+ */
+async function closeTab(port, id) {
+  try {
+    await fetch(`http://127.0.0.1:${port}/json/close/${id}`, {
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    });
+  } catch {
+    // The browser is gone or the tab with it; there is nothing left to close.
+  }
+}
+
+/**
+ * Open one tab of the instruments' browser and attach to it, rather than to the
+ * page `connect` reuses (#305). Chrome 111+ opens a tab with `PUT /json/new`;
+ * the answer carries the tab's own `webSocketDebuggerUrl`, so the new tab is
+ * addressed through the target it just created, never through "the first page
+ * in the listing" — a concurrent capture would find another capture's tab
+ * there.
+ *
+ * The returned client's `close()` closes the tab as well as the socket: the
+ * caller that opened a tab owns it, and a reading that fails must not leave an
+ * empty tab behind for the next run to measure.
+ */
+export async function openTab(port) {
+  if (typeof WebSocket === "undefined") {
+    throw new Error("This check needs Node 22+ (global WebSocket). `node --version` first.");
+  }
+
+  let target;
+  try {
+    const created = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, {
+      method: "PUT",
+      signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS),
+    });
+    if (!created.ok) throw new Error(`answered ${created.status}`);
+    target = await created.json();
+  } catch (cause) {
+    throw new Error(
+      gone(
+        port,
+        `PUT http://127.0.0.1:${port}/json/new?about:blank did not open a tab (${
+          cause instanceof Error ? cause.message : String(cause)
+        })`,
+      ),
+      { cause: cause },
+    );
+  }
+  if (typeof target?.id !== "string" || typeof target?.webSocketDebuggerUrl !== "string") {
+    throw new Error(
+      `http://127.0.0.1:${port}/json/new answered, but not with a tab — something else is on that port`,
+    );
+  }
+
+  let client;
+  try {
+    client = await attach(port, target.webSocketDebuggerUrl);
+  } catch (cause) {
+    await closeTab(port, target.id);
+    throw cause;
+  }
+
+  return {
+    ...client,
+    close: async () => {
+      client.close();
+      await closeTab(port, target.id);
+    },
+  };
+}
+
+/**
+ * The commands, the waits and the client over one target's DevTools socket. It is
+ * the half `connect` and `openTab` share; which target it is attached to is the
+ * caller's decision, and only `openTab` takes on closing it.
+ */
+async function attach(port, socketUrl) {
+  const socket = new WebSocket(socketUrl);
   await new Promise((resolve, reject) => {
     const timer = setTimeout(
       () => reject(new Error(`the DevTools socket on port ${port} never opened`)),
@@ -252,9 +336,16 @@ export async function connect(port) {
    * Go to a page and come back only once it can be measured: the navigation must
    * have arrived (see `send`), React must have claimed the document, and the page
    * must have stopped changing (see `waitForStillness`).
+   *
+   * `beforeHydration` runs after the navigation has been answered and before
+   * either wait. A caller that owns several tabs of one browser uses it to keep
+   * the new tab in the foreground until the document has drawn its first frame:
+   * a tab hidden before that frame never starts its entrance animation, and the
+   * stillness wait would wait forever (#305).
    */
-  const navigate = async (url) => {
+  const navigate = async (url, { beforeHydration } = {}) => {
     await send("Page.navigate", { url });
+    if (beforeHydration !== undefined) await beforeHydration();
     await waitForHydration();
     await waitForStillness();
   };
