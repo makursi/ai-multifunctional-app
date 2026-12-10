@@ -132,6 +132,61 @@ const EXECUTORS: Record<ExecutedCommandId, (editor: Editor) => void> = {
 };
 
 /**
+ * Whether each command of the table can act at the caret (#299).
+ *
+ * It is the executor map's counterpart: the same ids, one check each, and the typed
+ * record makes a command that gains an executor without a check — or a check
+ * without an executor — a `tsc` error. The slash menu reads it when it builds its
+ * rows, because a row whose command cannot act at the caret is **absent rather than
+ * disabled**: the plugin deletes the typed `/query` before it runs anything, so a
+ * visible row that cannot act would only delete the writer's query and write
+ * nothing.
+ *
+ * TipTap's own `can()` is the check, because "can this command change this
+ * selection" is exactly its question: it runs the command's transaction without
+ * dispatching it, so the schema answers rather than a second list of contexts here.
+ * That is what makes 标题 1 absent in a list item's first paragraph (a heading
+ * cannot be a list item's first child) while 项目符号列表 stays (it lifts the item
+ * out of its list), and what makes the list rows absent on a heading while 引用 and
+ * 代码块 stay.
+ *
+ * 正文 is the one exception, and it is why the entry is an `||` rather than a bare
+ * `can()`: `setParagraph` on a block that is already a paragraph changes nothing,
+ * so `can()` answers `false` while the row must stay — it names the line's own
+ * construct, and a top-level paragraph's fifteen rows are the surface #208 pinned.
+ *
+ * The rows that are not slash rows are checked too, because this map mirrors the
+ * executor map rather than the menu: the menu narrows the table before it asks, so
+ * a mark's or a history command's answer is simply never read here.
+ */
+const CAN_RUN: Record<ExecutedCommandId, (editor: Editor) => boolean> = {
+  undo: (editor) => editor.can().undo(),
+  redo: (editor) => editor.can().redo(),
+  paragraph: (editor) => editor.isActive("paragraph") || editor.can().setParagraph(),
+  "heading-1": (editor) => editor.can().toggleHeading({ level: 1 }),
+  "heading-2": (editor) => editor.can().toggleHeading({ level: 2 }),
+  "heading-3": (editor) => editor.can().toggleHeading({ level: 3 }),
+  "heading-4": (editor) => editor.can().toggleHeading({ level: 4 }),
+  "heading-5": (editor) => editor.can().toggleHeading({ level: 5 }),
+  "heading-6": (editor) => editor.can().toggleHeading({ level: 6 }),
+  bold: (editor) => editor.can().toggleBold(),
+  italic: (editor) => editor.can().toggleItalic(),
+  underline: (editor) => editor.can().toggleUnderline(),
+  strike: (editor) => editor.can().toggleStrike(),
+  code: (editor) => editor.can().toggleCode(),
+  highlight: (editor) => editor.can().toggleHighlight(),
+  "bullet-list": (editor) => editor.can().toggleBulletList(),
+  "ordered-list": (editor) => editor.can().toggleOrderedList(),
+  "task-list": (editor) => editor.can().toggleTaskList(),
+  "align-left": (editor) => editor.can().unsetTextAlign(),
+  "align-center": (editor) => editor.can().setTextAlign("center"),
+  "align-right": (editor) => editor.can().setTextAlign("right"),
+  blockquote: (editor) => editor.can().toggleBlockquote(),
+  "code-block": (editor) => editor.can().toggleCodeBlock(),
+  "horizontal-rule": (editor) => editor.can().setHorizontalRule(),
+};
+
+/**
  * Run one command on the editor.
  *
  * `true` means this function ran it. `false` means the command needs an interface
@@ -143,6 +198,26 @@ export function runCommand(editor: Editor, id: CommandId): boolean {
 
   EXECUTORS[id](editor);
   return true;
+}
+
+/**
+ * Whether one command-table row can act at the caret (#299).
+ *
+ * 图片 and 表格 are the two interface rows the slash menu offers (#216, #217).
+ * Neither runs a chain, and neither is filtered: their insert lands at every caret
+ * the menu opens at, because a block inserted into a text block splits it and every
+ * eligible block's container accepts a table or an image. 分隔线 is an insert as
+ * well but an executed id, so its own entry above answers for it.
+ *
+ * 链接 is the third interface-shaped command and is not a slash row at all — the
+ * toolbar and the selection row open its field — so it is answered here rather than
+ * looked up in the map, which is keyed by the ids that have a chain.
+ */
+export function canRunCommand(editor: Editor, id: CommandId): boolean {
+  if (id === "image" || id === "table") return true;
+  if (id === "link") return false;
+
+  return CAN_RUN[id](editor);
 }
 
 /**
