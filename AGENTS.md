@@ -38,8 +38,10 @@ Next.js site made of single-purpose browser tools.
 | `pnpm check:banned-calls` | the source rules no linter can express             |
 | `pnpm gate`               | the CI chain locally (`--full` adds build and e2e) |
 
-**The two instruments** live in `apps/web/scripts/` (`node:` plus CDP, against a
-Chrome you start). `pnpm --filter @toolbox/web fingerprint capture|compare`
+**The two instruments** live in `apps/web/scripts/` (`node:` plus CDP, against
+the Chromium `instrument-browser.mjs` starts — the launcher measures nothing and
+is the one file there that takes a dependency, `@playwright/test`; the shared
+`cdp.mjs` takes none). `pnpm --filter @toolbox/web fingerprint capture|compare`
 (`ui-fingerprint.mjs`) snapshots every page at five widths in both colour
 schemes and diffs two snapshots; it stays local.
 `pnpm --filter @toolbox/web touch-targets` (`touch-targets.mjs`) measures every

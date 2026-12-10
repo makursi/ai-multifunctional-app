@@ -8,6 +8,7 @@
     "dev": "next dev",
     "e2e": "playwright test",
     "fingerprint": "node scripts/ui-fingerprint.mjs",
+    "instrument-browser": "node scripts/instrument-browser.mjs",
     "start": "next start",
     "touch-targets": "node scripts/touch-targets.mjs",
     "lint": "oxlint --type-aware --deny-warnings",
@@ -45,6 +46,7 @@
     "server-only": "0.0.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@iconify-json/lucide": "^1.2.136",
     "@iconify-json/ph": "^1.2.2",
     "@iconify/tailwind4": "^1.2.3",

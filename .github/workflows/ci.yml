@@ -107,7 +107,6 @@ jobs:
       - name: Hit areas
         working-directory: apps/web
         run: |
-          CHROME=$(node -p "require('@playwright/test').chromium.executablePath()")
           # A port of its own: a stray listener on the gate's would satisfy the
           # readiness wait below and then be measured instead of this build.
           PORT=3211
@@ -118,9 +117,11 @@ jobs:
           # `image-panel-clearance` has nothing to measure.
           BLOB_FAKE=1 pnpm exec next start -p "$PORT" > "$RUNNER_TEMP/server.log" 2>&1 &
           SERVER=$!
-          "$CHROME" --headless=new --no-sandbox --disable-dev-shm-usage \
-            --remote-debugging-port=9333 --user-data-dir="$(mktemp -d)" \
-            --no-first-run about:blank > "$RUNNER_TEMP/chrome.log" 2>&1 &
+          # One command starts the browser both instruments read, with this runner's
+          # flags passed through to Chromium (#303). It starts no site: the server
+          # above stays this step's job.
+          pnpm --filter @toolbox/web instrument-browser \
+            --no-sandbox --disable-dev-shm-usage > "$RUNNER_TEMP/chrome.log" 2>&1 &
           BROWSER=$!
           trap 'kill "$BROWSER" "$SERVER" 2>/dev/null || true' EXIT
           curl -sf --retry 30 --retry-delay 1 --retry-connrefused "http://127.0.0.1:$PORT/" > /dev/null
@@ -128,9 +129,9 @@ jobs:
           # A background job that died during the wait is invisible to `bash -e`;
           # without this the probe fails with a connection error that blames the page.
           # The server must be alive; the browser only has to answer the port above —
-          # Chrome detaches from the shell on some platforms, so its launcher being
-          # gone is a note, not a failure (a browser that dies *later* is caught by the
-          # instrument's own deadlines in `apps/web/scripts/cdp.mjs`).
+          # the launcher stays until Chromium exits and forwards the trap's signal, so
+          # its own death is a note rather than a failure (a browser that dies *later*
+          # is caught by the instrument's own deadlines in `apps/web/scripts/cdp.mjs`).
           kill -0 "$SERVER" || { echo "next start is gone:"; cat "$RUNNER_TEMP/server.log"; exit 1; }
           kill -0 "$BROWSER" 2>/dev/null || { echo "the browser's launcher is gone; the debugging port answered, continuing"; cat "$RUNNER_TEMP/chrome.log"; }
           pnpm --filter @toolbox/web touch-targets "http://127.0.0.1:$PORT"

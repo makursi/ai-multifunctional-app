@@ -12,7 +12,9 @@ import { SERVER_ENV } from "./e2e/server-environment";
  * off this origin. The other half is geometry and computed style (does anything
  * move, is anything under 44px) and stays in `scripts/` with the two
  * instruments: they measure the same page twice on one machine, which a test
- * runner cannot express and CI could not reproduce.
+ * runner cannot express and CI could not reproduce. The one exception is
+ * `e2e/accessibility.spec.ts`: an accessible name, role or contrast is a
+ * pass/fail assertion with no number to read, so it is a gate check.
  *
  * The browser is the one this package pins (`@playwright/test`), not the Chrome
  * those instruments connect to. Playwright 1.63 pins Chrome for Testing 153 and

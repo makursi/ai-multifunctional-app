@@ -117,3 +117,12 @@ which is stricter and is what it already did.
 
 What stays unshared is unchanged: which pages to visit, how to size the viewport
 and which media features to emulate, and how to report a result.
+
+## Update — 2026-12-10 (#303): the launcher is a package script, not this layer
+
+The no-dependency sentence in Considered Options still holds for the connection
+layer: `cdp.mjs` uses `node:` built-ins, and nothing in that layer imports a
+package. The browser they connect to is now started by
+`apps/web/scripts/instrument-browser.mjs` — a package script, not an Instrument
+and not part of this layer — and that launcher does import `@playwright/test`,
+for the Chromium it pins.

@@ -113,6 +113,7 @@ export function ImageInsert({ onFile, openRequest }: ImageInsertProps) {
       </Button>
       <input
         accept={IMAGE_ACCEPT}
+        aria-label="插入图片文件"
         className="sr-only"
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
