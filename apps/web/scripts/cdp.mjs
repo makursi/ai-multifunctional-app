@@ -19,8 +19,12 @@ const COMMAND_TIMEOUT_MS = 30_000;
  */
 const PROBE_TIMEOUT_MS = 2_000;
 
-const startCommand = (port) =>
-  `chrome --headless=new --remote-debugging-port=${port} --user-data-dir=<tmp dir>`;
+/**
+ * The one launch command, as a person would paste it (#303). It goes to the package
+ * script that starts the Chromium `@playwright/test` pins, with the port this run
+ * asked for; nothing here restates Chromium's own flags.
+ */
+const startCommand = (port) => `CDP_PORT=${port} pnpm --filter @toolbox/web instrument-browser`;
 
 const gone = (port, what) =>
   `the browser on port ${port} is gone: ${what}\nStart it again with:\n  ${startCommand(port)}\n(a browser that dies mid-run is a failure, never a restart)`;
@@ -89,7 +93,7 @@ export async function connect(port) {
   const page = targets.find((target) => target.type === "page");
   if (!page)
     throw new Error(
-      `No page target on port ${port}: start Chrome with --remote-debugging-port=${port}`,
+      `No page target on port ${port}: start the instruments' browser with\n  ${startCommand(port)}`,
     );
 
   const socket = new WebSocket(page.webSocketDebuggerUrl);

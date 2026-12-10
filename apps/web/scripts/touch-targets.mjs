@@ -4,11 +4,10 @@
  * The touch-target instrument: the hit area of every `.touch-target` control, measured
  * in a real browser.
  *
- * Usage — Chrome has to be running already, because launching it is the part that
- * differs per machine:
+ * Usage — the browser has to be running already, and one command starts it (#303):
  *
  *   pnpm build && pnpm --filter @toolbox/web start -p 3111
- *   chrome --headless=new --remote-debugging-port=9333 --user-data-dir=<tmp dir>
+ *   pnpm --filter @toolbox/web instrument-browser
  *   pnpm --filter @toolbox/web touch-targets [baseUrl]
  *   pnpm --filter @toolbox/web touch-targets --falsify [baseUrl]
  *
@@ -23,14 +22,12 @@
  *   runner               the argv switch: the sweep, or `--falsify`
  *
  * CI does that launching for you: the `Hit areas` step in `.github/workflows/ci.yml`
- * starts the server and the Chrome `@playwright/test` pins, on the build the gate
- * just drove — a threshold nobody runs is not a check (`apps/web/docs/design/log.md`
- * item 3, 2026-09-30). The launching is duplicated on purpose, in three places (that
- * shell and the two script headers): it is the part that differs per machine. The
- * command's *text* has a fourth copy, in `cdp.mjs`, where a browser that has gone is
- * reported — a failure nobody can act on is not worth printing (#99).
+ * starts the server and calls `instrument-browser` with its runner's flags, on the
+ * build the gate just drove — a threshold nobody runs is not a check
+ * (`apps/web/docs/design/log.md` item 3, 2026-09-30). The launch command exists once,
+ * in `apps/web/scripts/instrument-browser.mjs` (#303).
  *
- * `CDP_PORT` overrides the debugging port.
+ * `CDP_PORT` overrides the debugging port, for the browser and the instrument alike.
  */
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
