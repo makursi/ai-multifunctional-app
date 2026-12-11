@@ -31,7 +31,7 @@ import {
 
 /**
  * A narrow screen and a wide one. Not the instruments' 360/390/768/1024 matrix:
- * that one is about geometry and lives in `scripts/touch-targets.mjs`. These two
+ * that one is about geometry and lives in `apps/web/scripts/touch-targets.mjs`. These two
  * are here to prove the row behaves the same when the label wraps and when it
  * does not.
  */
