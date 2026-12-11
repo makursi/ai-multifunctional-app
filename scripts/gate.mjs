@@ -33,6 +33,8 @@ const FAST = [
   ["check:readme", "pnpm check:readme"],
   ["check:docs", "pnpm check:docs"],
   ["check:docs --falsify", "pnpm check:docs --falsify"],
+  ["check:comment-pointers", "pnpm check:comment-pointers"],
+  ["check:comment-pointers --falsify", "pnpm check:comment-pointers --falsify"],
   ["check:instrument-comments", "pnpm check:instrument-comments"],
   ["check:instrument-comments --falsify", "pnpm check:instrument-comments --falsify"],
   ["check:banned-calls", "pnpm check:banned-calls"],

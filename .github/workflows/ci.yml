@@ -39,7 +39,10 @@ jobs:
       # what it does read and what it deliberately does not. Then the instruments'
       # manifest, both directions, and their own falsification run: a script with
       # no section, or a section whose document moved, fails here rather than
-      # going quiet in review. The no-comments check is here too, with its own
+      # going quiet in review. Then every pointer a comment carries: it must
+      # resolve from the repository root, and its falsification run proves the
+      # check still catches a missing file, a missing heading and a path written
+      # from the package root. The no-comments check is here too, with its own
       # falsification: the six instrument scripts are code only, and the check
       # proves it fails on a comment in code and one inside a template literal.
       # The source rules' falsification run is here too: each rule in
@@ -50,6 +53,8 @@ jobs:
           pnpm check:readme
           pnpm check:docs
           pnpm check:docs --falsify
+          pnpm check:comment-pointers
+          pnpm check:comment-pointers --falsify
           pnpm check:instrument-comments
           pnpm check:instrument-comments --falsify
           pnpm check:banned-calls --falsify

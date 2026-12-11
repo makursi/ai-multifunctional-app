@@ -9,7 +9,7 @@ import type { CommandSpec } from "../core/commands";
  * follows a selection both draw for the marks, the lists, 引用 and 代码块.
  *
  * It exists so the pressed state has one appearance and one class. A pressed toggle
- * is ink, and stays ink under the pointer (`docs/design/components.md`): the
+ * is ink, and stays ink under the pointer (`apps/web/docs/design/components.md`): the
  * vendored toggle's own on-state is the hover surface, which is 1.1:1 against the
  * canvas, so a mark that is on would look like a mark that is merely hovered. Ink on
  * paper is the site's one filled control (`Button`'s default variant), so the state

@@ -22,22 +22,28 @@ Next.js site made of single-purpose browser tools.
 
 ## Commands
 
-| Command                          | Purpose                                            |
-| -------------------------------- | -------------------------------------------------- |
-| `pnpm dev`                       | run the site via `turbo run dev`                   |
-| `pnpm start`                     | serve the production build                         |
-| `pnpm build`                     | production build                                   |
-| `pnpm lint`                      | `oxlint --type-aware --deny-warnings` per package  |
-| `pnpm lint:fix`                  | same, with `--fix`                                 |
-| `pnpm typecheck`                 | `tsc --noEmit` per package                         |
-| `pnpm test`                      | run Vitest via `turbo run test`                    |
-| `pnpm e2e`                       | the browser gate below, via `turbo run e2e`        |
-| `pnpm fmt`                       | format the repo with Oxfmt                         |
-| `pnpm check:readme`              | check the two READMEs against each other           |
-| `pnpm check:docs`                | check the instruments' manifest both ways          |
-| `pnpm check:instrument-comments` | the instrument scripts carry no comments           |
-| `pnpm check:banned-calls`        | the source rules no linter can express             |
-| `pnpm gate`                      | the CI chain locally (`--full` adds build and e2e) |
+| Command                                    | Purpose                                            |
+| ------------------------------------------ | -------------------------------------------------- |
+| `pnpm dev`                                 | run the site via `turbo run dev`                   |
+| `pnpm start`                               | serve the production build                         |
+| `pnpm build`                               | production build                                   |
+| `pnpm lint`                                | `oxlint --type-aware --deny-warnings` per package  |
+| `pnpm lint:fix`                            | same, with `--fix`                                 |
+| `pnpm typecheck`                           | `tsc --noEmit` per package                         |
+| `pnpm test`                                | run Vitest via `turbo run test`                    |
+| `pnpm e2e`                                 | the browser gate below, via `turbo run e2e`        |
+| `pnpm fmt`                                 | format the repo with Oxfmt                         |
+| `pnpm fmt:check`                           | check formatting without writing                   |
+| `pnpm check:readme`                        | check the two READMEs against each other           |
+| `pnpm check:docs`                          | check the instruments' manifest both ways          |
+| `pnpm check:docs --falsify`                | prove the manifest check can fail                  |
+| `pnpm check:comment-pointers`              | every pointer a comment carries resolves           |
+| `pnpm check:comment-pointers --falsify`    | prove the pointer check can fail                   |
+| `pnpm check:instrument-comments`           | the instrument scripts carry no comments           |
+| `pnpm check:instrument-comments --falsify` | prove the no-comments check can fail               |
+| `pnpm check:banned-calls`                  | the source rules no linter can express             |
+| `pnpm check:banned-calls --falsify`        | prove the source rules can fail                    |
+| `pnpm gate`                                | the CI chain locally (`--full` adds build and e2e) |
 
 **The two instruments** live in `apps/web/scripts/` (`node:` plus CDP, against
 the Chromium `instrument-browser.mjs` starts — the launcher measures nothing and
