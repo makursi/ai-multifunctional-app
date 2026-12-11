@@ -8,11 +8,8 @@ import {
 import { IMAGE_UPLOAD_NODE } from "@/tools/rich-text-editor/core/upload-block";
 
 /**
- * The one record's shape.
- *
- * The guard is what stands between a value in IndexedDB and the editor: a record
- * from another schema, or a half-written value, has to read as "no draft" rather
- * than as a document to open. The fixtures are JSON literals, not a DOM or a store.
+ * The one record's shape: a record from another schema or a half-written value has to read as "no draft" rather
+ * than as a document to open. The fixtures are JSON literals.
  */
 const DRAFT: StoredDraft = {
   document: {
@@ -36,12 +33,8 @@ describe("a stored draft", () => {
   });
 
   /**
-   * The upload block is part of the document (#273).
-   *
-   * The guard checks that the record holds a document, not what the document
-   * contains, so a block inside one is accepted without a new rule — which is the
-   * point: the block is persisted so that a reload can show it as unfinished,
-   * and a validator that refused it would turn that into a lost draft instead.
+   * The upload block is part of the document: the guard checks the record holds a document, not what the document
+   * contains, so a block inside one is accepted without a new rule.
    */
   it("accepts a document carrying an upload block", () => {
     expect(

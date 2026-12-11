@@ -9,26 +9,11 @@ import {
 } from "@/tools/rich-text-editor/core/upload-entries";
 
 /**
- * The live map's transitions, as data (#275).
+ * The live map's transitions, as data: its six transitions are pure functions of the map and one action, so every
+ * state a block can be in is decided here and the browser half is the gate's.
  *
- * The map is where an upload's state lives while the document holds only the
- * block's identity (#273). Its six transitions are pure functions of the map and
- * one action, so they are the testable half of the wiring: the browser half —
- * inserting the block, reading the file, sending the bytes — is `RichTextEditor.tsx`
- * and the gate's, while every state a block can be in is decided here.
- *
- * The table is `core/upload-entries.ts`'s, beside `upload-block.ts`, because it is
- * pure and this is a Node test: the editor layer dispatches into it and the React
- * context carries it, and neither defines it. Before the move the editor module
- * held the table and imported its entry type from a React component, which is the
- * upward dependency `docs/adr/0003-vitest-for-unit-tests.md` is here to prevent.
- *
- * The tests read like the visitor's story rather than like the action union: a
- * block appears busy, moves through the three stages, and then one of three things
- * happens — it becomes a picture (`stored`), it keeps the rule that refused its
- * file (`refused`), or its entry goes away so the block reads 未完成 (`unfinished`,
- * `cancelled`). A stage that arrives after the entry is gone must not resurrect it,
- * because a block with no entry is the honest fourth state.
+ * The tests read like the visitor's story — busy, through the stages, then stored, refused or gone — and a stage
+ * arriving after the entry is gone must not resurrect it.
  */
 
 const IDENTITY = "0b6e2c1d-0000-4000-8000-000000000000";

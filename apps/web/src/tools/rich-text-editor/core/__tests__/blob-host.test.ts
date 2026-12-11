@@ -7,17 +7,8 @@ import {
 } from "@/tools/rich-text-editor/core/blob-host";
 
 /**
- * The one reader of the public store host (#272).
- *
- * The two exporters and the two importers all need the store's public host, and
- * the writers run in the browser, so the value is a `NEXT_PUBLIC_*` variable
- * that Next inlines at build time. Every case here sets the value it needs: a
- * test that read this machine's environment would pass or fail by machine.
- *
- * The failure this file exists for is the one that reads plausibly in a diff and
- * is a lie in a download: an export that writes `https://undefined/<pathname>`
- * when the host is not configured. The fallback is the same-origin path the
- * document already holds.
+ * The one reader of the public store host: every case sets the value it needs, because a test that read
+ * this machine's environment would pass or fail by machine.
  */
 describe("the public store host", () => {
   const HOST = "store.example";

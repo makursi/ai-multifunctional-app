@@ -4,39 +4,21 @@ import type { UploadStage } from "../core/upload-block";
 import { normaliseImage } from "./normalise-image";
 
 /**
- * The browser half of an upload: read, admit, normalise, POST, answer the path
- * (#274).
+ * The browser half of an upload: read sixteen bytes and the declared size, admit, normalise, POST
+ * to the same-origin route, and answer the stored path.
  *
- * One function is the whole path, and it exists so the document can keep a picture
- * that will actually exist: the file's sixteen-byte head and declared size are read
- * first, `core/admission.ts` keeps or refuses the file without reading it, the
- * admitted bytes are normalised (`editor/normalise-image.ts`) and only then does a
- * same-origin multipart request leave. The route is #271's, and its answer is the
- * same-origin path the document stores — the client does not spell that path a
- * second time, so the three spellings stay issue #272's to own.
+ * Every expected answer is a discriminated result rather than an exception; a network failure, an
+ * abort, a 5xx or a decode the browser could not finish all mean unfinished, while a refusal is
+ * only a rule the file broke (`apps/web/src/tools/rich-text-editor/rules.md`).
  *
- * The request is same-origin by construction: a relative URL cannot name another
- * host, the `Origin` header a same-origin `fetch` sends is what the route checks,
- * and the browser writes the multipart boundary. Nothing here reads the
- * environment, the store or any sentence: the refusal is one of admission's four
- * rule ids, and the block that paints it reads `core/copy.ts` (#273, #275).
- *
- * Every expected answer is a discriminated result rather than an exception. A
- * network failure, an aborted request, a 5xx, an answer without a path, and a
- * decode the browser could not finish all mean the same thing to the visitor: the
- * upload did not finish, and the block offers the file again. A refusal is only a
- * rule the file broke, because telling the visitor to shrink or convert a picture
- * that was never the problem is worse than saying nothing.
+ * The route, its status vocabulary and its Origin check are
+ * `docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`.
  */
 
 /**
- * The statuses whose refusal is one of admission's three rules.
- *
- * 413 is a file over its format's ceiling and 415 is not one of the four formats,
- * and both already have a sentence in `core/copy.ts`. 400 (no file part) and 403
- * (a foreign `Origin`) are not rules the visitor's file broke and have no sentence
- * of their own; they fall through to the unfinished answer rather than borrowing
- * another rule's words, which would send the visitor to fix a file that is fine.
+ * The statuses whose refusal is one of admission's three rules: 413 is a size refusal and 415 a
+ * type refusal. 400 and 403 break no rule of the visitor's file, so they fall through to unfinished
+ * rather than borrowing another rule's words.
  */
 const REFUSAL_BY_STATUS: Readonly<Partial<Record<number, ImageRefusal>>> = {
   413: "size",
@@ -44,13 +26,8 @@ const REFUSAL_BY_STATUS: Readonly<Partial<Record<number, ImageRefusal>>> = {
 };
 
 /**
- * What an upload answers.
- *
- * `stored` carries the same-origin path the route returned, which is what the
- * document's `src` becomes. `refused` names the admission rule the file broke, and
- * the sentence for it lives in the copy layer. `unfinished` is everything else:
- * the visitor's only next step is the same as a block restored after a reload,
- * choosing the file again.
+ * What an upload answers: the same-origin path the route returned, the rule the file broke, or
+ * unfinished — the one state whose next step is simply choosing the file again.
  */
 export type UploadOutcome =
   | { readonly kind: "stored"; readonly path: string }
@@ -60,32 +37,17 @@ export type UploadOutcome =
 /** What the pipeline needs that a caller or a test may replace. */
 export interface UploadDependencies {
   /**
-   * The `fetch` the request goes through.
-   *
-   * The page leaves it out and gets the browser's own; the unit test hands in a
-   * function that answers without a socket, which is what keeps this module
-   * testable while the route and its store are #271's.
+   * The `fetch` the request goes through; the page leaves it out, a test hands in a function that
+   * answers without a socket.
    */
   readonly fetch?: typeof fetch;
   /**
-   * The caller's abort controller.
-   *
-   * Cancel lives in the block's live state (#273) and reaches the request through
-   * this signal; an aborted request is caught below and answers `unfinished`, the
-   * same terminal state a dropped connection leaves.
+   * The caller's abort controller; an aborted request is caught below and answers `unfinished`.
    */
   readonly signal?: AbortSignal;
   /**
-   * The stage the upload is entering, for the block that reports it (#273, #275).
-   *
-   * The pipeline knows when it moves from reading the file to normalising it and
-   * from normalising to sending, and those are exactly the three words the block
-   * paints (`core/copy.ts`'s `UPLOAD_STAGE_TEXT`, keyed by `core/upload-block.ts`'s
-   * `UPLOAD_STAGES`). The callback is the seam: this module names the stage it is
-   * in and the page decides where that is written, so the pipeline does not import
-   * React and the block does not know what an upload is. Each phase reports its own
-   * stage — `uploadImageFile` reads and normalises, `requestUpload` sends — so a
-   * direct `requestUpload` caller still gets the sending word.
+   * The stage the upload is entering, for the block that reports it: reading, normalising and
+   * sending are reported by the phase that is in them, so the pipeline imports no React.
    */
   readonly onStage?: (stage: UploadStage) => void;
 }
@@ -102,12 +64,8 @@ function storedPath(value: unknown): string | null {
 }
 
 /**
- * Send already-normalised bytes to the write route and map its answer.
- *
- * This is the part a test can hold without a browser: the multipart shape, the
- * relative URL, and every status the route can answer. It takes bytes rather than a
- * `File` because by this point the bytes are the encoder's
- * (`editor/normalise-image.ts`), not the file the visitor chose.
+ * Send already-normalised bytes to the write route and map its answer: the part a test can hold
+ * without a browser.
  */
 export async function requestUpload(
   bytes: Blob,
@@ -157,15 +115,9 @@ export async function requestUpload(
 }
 
 /**
- * The one upload path: read sixteen bytes and the declared size, admit, normalise,
- * send, answer the stored path.
- *
- * The head is read through `slice` and the size comes from the file's metadata, so
- * a file over its ceiling is refused without its body being read — the same order
- * the insert path uses (#216), and the reason a 200 MB file costs sixteen bytes
- * rather than a shot at the store. `usage` is the document's state at the moment
- * the file arrives; the caller owns which images and reservations it counts
- * (#275), because only the editor knows the document.
+ * The one upload path: read the head and the declared size, admit, normalise, send, answer the
+ * stored path. A file over its ceiling is refused without its body being read; `usage` is the
+ * document's state at the moment the file arrives.
  */
 export async function uploadImageFile(
   file: File,

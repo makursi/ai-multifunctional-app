@@ -9,12 +9,8 @@ import {
 } from "@/tools/rich-text-editor/core/save";
 
 /**
- * The save-state machine, held to the four states and the two ways into a write.
- *
- * These are decisions, not browser behaviour: no timer, no IndexedDB, no editor.
- * The gate owns the part a visitor can see; this file owns the part that is easy to
- * get subtly wrong, which is the pair of counters. A unit test is the only place a
- * completion for an older revision can be constructed on purpose.
+ * The save-state machine, held to the four states and the two ways into a write: decisions, not browser behaviour,
+ * with the pair of counters as the thing to get subtly right.
  */
 
 function reduce(state: SaveState, events: readonly SaveEvent[]): SaveState {

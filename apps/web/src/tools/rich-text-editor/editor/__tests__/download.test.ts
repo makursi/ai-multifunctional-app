@@ -3,24 +3,14 @@ import { describe, expect, it } from "vitest";
 import { imageDownloadFile } from "@/tools/rich-text-editor/editor/download";
 
 /**
- * What 下载图片 writes for each spelling of a picture (#278).
- *
- * A picture the document holds has two spellings: the bytes a `data:` URL carries
- * (a draft written before #270 still has them) and the same-origin
- * `/api/images/<pathname>` path every stored picture now carries. The first is
- * decoded in the page; the second is fetched through the read route, so the
- * `fetch` is injected exactly as `upload-image.test.ts` injects it — the
- * assertions are about the file that would be handed to the downloader, and no
- * test opens a socket.
- *
- * The name comes from `core/naming.ts`, so these cases read the alt text's prefix
- * and the type's extension rather than deriving the filename rule a second time.
+ * What 下载图片 writes for each spelling of a picture: the bytes a `data:` URL carries, decoded in the page, and the
+ * same-origin path fetched through the read route. The `fetch` is injected, so no test opens a socket.
  */
 
 /** The bytes the fake read route serves; nothing here decodes them. */
 const STORED_BYTES = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x10, 0x20]);
 
-/** A same-origin path as the document stores it (#272). */
+/** A same-origin path as the document stores it. */
 const STORED_PATH = "/api/images/0b6e2c1d-0000-4000-8000-000000000000.webp";
 
 /** A `fetch` that answers `bytes` as `type`, and remembers what it was asked. */

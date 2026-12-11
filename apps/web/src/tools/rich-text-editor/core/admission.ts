@@ -3,26 +3,11 @@ import type { JSONContent } from "@tiptap/react";
 import { IMAGE_UPLOAD_NODE } from "./upload-block";
 
 /**
- * What an image has to be before it can join the document (#216).
+ * Whether an image may join the document, decided from its first bytes and its
+ * declared size rather than from the file itself, so a refused file is never read.
  *
- * This module decides, and it decides without a DOM: it takes the bytes a file
- * starts with and the size it declares, and answers kept or refused. That is the
- * whole point of the shape — the caller reads sixteen bytes and a number, and the
- * rule can be held by a Node test instead of by a browser. Reading the whole file
- * happens after the answer, which is what "the size is read before the bytes"
- * means in practice: a 200 MB file is refused without being read at all.
- *
- * The type is sniffed rather than trusted from the file's name or its MIME
- * declaration: both are the visitor's or the browser's guess, and a `.png` that is
- * really a PDF would otherwise be stored as an image that never renders.
- *
- * The three limits are the spec's (issue #215's Implementation Decisions, with
- * the document-wide byte total retired by #270's fourteenth): JPEG, PNG and WebP
- * are capped at 5 MB each, GIF at 2 MB because an animated file is the one image
- * that can be enormous without looking it, and a document holds at most ten
- * images. The byte total that used to bound the document is gone rather than
- * repurposed: the document no longer holds image bytes, so it had nothing left to
- * measure.
+ * The four formats, their limits and the document's ten-image ceiling are the
+ * Tool's rules (`apps/web/src/tools/rich-text-editor/rules.md`).
  */
 
 /** One megabyte, in the unit the limits are written in. */
@@ -38,20 +23,14 @@ export const MAX_GIF_BYTES = 2 * MB;
 export const MAX_IMAGES_PER_DOCUMENT = 10;
 
 /**
- * How many bytes a sniff reads.
- *
- * Sixteen covers the longest signature the four formats use: WebP's `WEBP` fourcc
- * sits at byte 8 and ends at byte 12. A file shorter than this cannot be any of
- * them, which is what makes a truncated head answer "not an image".
+ * How many bytes a sniff reads: sixteen covers the longest signature, WebP's
+ * `WEBP` fourcc ending at byte 12.
  */
 export const SNIFF_BYTES = 16;
 
 /**
- * What a picker offers, as a hint rather than a rule.
- *
- * `accept` narrows the file dialog a visitor sees; it does not decide anything.
- * A file dragged in or pasted past the dialog never meets it, and a browser is free
- * to ignore it, so the sniffer above stays the only authority.
+ * What a picker offers as a hint; a dragged or pasted file never meets it, so the
+ * sniffer stays the authority.
  */
 export const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/gif";
 
@@ -59,13 +38,8 @@ export const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/gif";
 export type ImageKind = "jpeg" | "png" | "webp" | "gif";
 
 /**
- * A file as admission sees it: its first bytes, and the size it declares.
- *
- * Both fields are `File` facts, and neither is the file: the head is what the
- * sniffer reads, and the size is read from the file's metadata before any of its
- * content is. The separation is the contract — a caller that read the whole file
- * first to find out how big it was would have already paid the cost admission is
- * here to avoid.
+ * A file as admission sees it: the head the sniffer reads and the `File`'s declared
+ * size, which is known before any of its content is read.
  */
 export interface ImageProbe {
   readonly head: Uint8Array;
@@ -78,10 +52,7 @@ export interface AdmissionState {
 }
 
 /**
- * Which rule refused a file.
- *
- * Three values, each with its own sentence in `core/copy.ts`: the visitor's next
- * move differs by rule, and "that did not work" would leave them guessing.
+ * Which rule refused a file; each has its own sentence in `core/copy.ts`.
  */
 export type ImageRefusal = "count" | "size" | "type";
 
@@ -103,13 +74,11 @@ function ascii(head: Uint8Array, offset: number, length: number): string {
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 /**
- * The format a file's first bytes name, or `null` when they name none of the four.
+ * The format the first bytes name, or `null` when they name none of the four.
  *
- * The checks are the formats' own magic numbers rather than a guess from a name or
- * a MIME type, and they are checked in order of specificity: a PNG's eight-byte
- * signature, a JPEG's `FF D8 FF` start, a GIF's `GIF87a`/`GIF89a`, and the RIFF
- * container, whose fourcc at byte 8 says whether it is WebP or something else that
- * shares the header (a WAV file also starts with `RIFF`).
+ * The checks are the magic numbers, most specific first: PNG's eight-byte
+ * signature, JPEG's `FF D8 FF`, GIF's `GIF87a`/`GIF89a`, then RIFF, whose fourcc
+ * at byte 8 separates WebP from a WAV that shares the header.
  */
 export function sniffImageType(head: Uint8Array): ImageKind | null {
   if (startsWith(head, PNG_SIGNATURE)) return "png";
@@ -143,11 +112,8 @@ function dataUrlByteLength(src: unknown): number {
 }
 
 /**
- * The base64 payload of a `data:` URL, or `null` when the string is not one.
- *
- * `;base64` is required rather than assumed: the URL has to say how its payload is
- * encoded before it can be decoded, and a `data:` URL without it holds text a size
- * limit cannot be measured against.
+ * The base64 payload of a `data:` URL, or `null` when it does not say `;base64`:
+ * text without it has no byte length to measure.
  */
 function base64Payload(src: unknown): string | null {
   if (typeof src !== "string" || !src.startsWith("data:")) return null;
@@ -175,18 +141,12 @@ function decodeBase64(text: string): Uint8Array | null {
 }
 
 /**
- * A data URL read as the file a picker would have handed over (#220).
+ * A `data:` URL read as the file a picker would have handed over.
  *
- * An imported document carries its images as `data:` URLs rather than as files, so
- * the same three limits have to be asked of a string: the head is decoded from the
- * first characters of the payload and the size is its own decoded length. A source
- * that is not a base64 `data:` URL answers `null` — there is no file to measure —
- * and an import turns it into its alt text instead of calling it an image.
- *
- * The head is decoded from 24 characters rather than from the 16 the sniff reads:
- * base64 packs four characters into three bytes, so a 24-character cut is a whole
- * number of groups and lands on the signature's own first byte. Cutting at 16 would
- * still decode, but the last group would be a fragment of the next three bytes.
+ * The head is decoded from the payload's first 24 characters rather than 16: base64
+ * packs four characters into three bytes, so 24 is a whole number of groups and
+ * lands on the signature's first byte. A source that is not a base64 `data:` URL
+ * answers `null`, because there is no file there to measure.
  */
 export function dataUrlImageProbe(src: unknown): ImageProbe | null {
   const payload = base64Payload(src);
@@ -199,17 +159,11 @@ export function dataUrlImageProbe(src: unknown): ImageProbe | null {
 }
 
 /**
- * A whole document's images arriving at once: an import (#220).
+ * A whole document's images arriving at once: the same rule asked of a batch, with
+ * the count starting empty because an import replaces the document.
  *
- * It is the same rule as an insert asked of a batch. The count starts empty
- * because an import replaces the document rather than adding to it, and it moves
- * the way an insert's would: every image after the tenth is refused whatever its
- * size.
- *
- * `refusals` keeps the rule each refused image broke, in the order the images
- * appeared, so an importer can say the first one. A source this module cannot
- * measure answers `null` and adds no sentence: there is no file there, which is the
- * remote-image case, and its alt text is the answer rather than a refusal.
+ * `refusals` keeps each broken rule in document order, so an importer can say the
+ * first one. A source this module cannot measure answers `null` and adds no rule.
  */
 export interface ImportAdmission {
   /** The rule each refused image broke, in the order the images appeared. */
@@ -242,19 +196,11 @@ export function importAdmission(): ImportAdmission {
 }
 
 /**
- * What the document already holds, read from the document rather than from a counter.
+ * What the document already holds, read by walking the document rather than by a
+ * counter beside the editor: a counter would still count an image an undo removed.
  *
- * A count beside the editor would be a second answer to "how many images are in the
- * document", and it could disagree with the JSON the moment the visitor undoes an
- * insertion: the counter would still include an image that is gone. Walking the
- * document this file is admitted into is the one number that cannot drift, and it
- * is why undo and delete need no bookkeeping here.
- *
- * An upload block counts as one image (#273). It is inserted before its file is
- * looked at, so it is the document's reservation for the picture the visitor is
- * about to have there: counting `image` nodes only would admit two fast drops
- * against a document with room for one, because neither block had become a picture
- * at the moment the second file was measured.
+ * An upload block counts as one image: it is inserted before its file is looked
+ * at, so it is the document's reservation for the picture that is about to arrive.
  */
 export function imageUsage(document: JSONContent): AdmissionState {
   let count = 0;
@@ -273,13 +219,9 @@ export function imageUsage(document: JSONContent): AdmissionState {
 /**
  * Whether one file may join a document that already holds `usage`.
  *
- * The order of the checks is the order of the questions a visitor can answer. Is
- * this an image at all, and one of the four? Then: is there room for another image
- * in this document, which no file's contents change? Then: is this particular file
- * too big for its format? The count sits before the size deliberately — a full
- * document refuses the eleventh image whatever its size, and telling the visitor
- * to shrink the file would send them to resize something that still could not be
- * inserted.
+ * The order is the visitor's questions: type, then room in the document, then this
+ * file's size. Room comes before size so a full document does not send the visitor
+ * to shrink a file that still could not be inserted.
  */
 export function admitImage(file: ImageProbe, usage: AdmissionState): AdmissionVerdict {
   const type = sniffImageType(file.head);
@@ -294,17 +236,8 @@ export function admitImage(file: ImageProbe, usage: AdmissionState): AdmissionVe
 
 /**
  * What a document would hold if an image it already carries were swapped for
- * another file (#218).
- *
- * 替换 is not a second insert: the bytes replace the ones an image already holds,
- * so the document gains no image. Measuring a replacement against the document as
- * it stands would refuse to correct the tenth picture in a full document — "a
- * document may hold ten images" is satisfied by a swap — so the caller reads the
- * document's count and takes the replaced node out of it here.
- *
- * The count is the whole of the answer now that the byte total is retired (#270's
- * fourteenth decision): the bytes a replacement brings are bounded by its own
- * file's limit, and nothing in the document is measured against a total any more.
+ * another file: a replacement adds no image, so a full document can still correct
+ * its tenth picture.
  */
 export function imageUsageAfterReplacement(usage: AdmissionState): AdmissionState {
   return { count: Math.max(0, usage.count - 1) };

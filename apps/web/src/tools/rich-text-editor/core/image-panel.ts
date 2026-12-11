@@ -1,20 +1,10 @@
 /**
- * The image panel's rules: the four width presets, the words its four controls
- * carry, and where the bar sits over the picture it edits (#218).
+ * The image panel's rules that need no browser: the four width presets, the words
+ * its controls carry, and where the bar sits over the picture it edits
+ * (`apps/web/src/tools/rich-text-editor/rules.md`).
  *
- * It is in the pure core for the reason `core/table.ts` is: the panel's behaviour is
- * an interface rather than a TipTap chain, so what it offers and how it is placed are
- * data and arithmetic a unit test can hold. Whether a width really reaches the
- * document is the gate's question, because only the node's own attributes can answer
- * it; whether the bar lands on the picture or off the edge of a phone is decided
- * here, in numbers, and then drawn by `image-panel/image-panel.tsx`.
- *
- * The words are the ticket's own — 替换, 替代文本, 删除 — and they are here rather
- * than in `core/copy.ts` for the reason the table's seven row labels are in
- * `core/table.ts`: a transient surface's own labels belong with the rules that make
- * it, while `core/copy.ts` keeps the sentences the toolbar's status paints (the four
- * image refusals among them). The gate spells these same words out, so a rename has
- * to be made twice rather than followed by the test.
+ * Whether a width really reaches the document is the gate's question; the placement
+ * is arithmetic here, then drawn by `image-panel/image-panel.tsx`.
  */
 
 import {
@@ -26,24 +16,15 @@ import {
 } from "./floating-placement";
 
 /**
- * The four shares of the measure the panel offers, narrowest first.
- *
- * They are percentages rather than pixels because the node stores a percentage
- * (`editor/image-extension.ts`), and they are these four rather than a slider because
- * the spec ranges free drag-to-resize out: a picture fills a quarter, half, three
- * quarters or the whole of the reading measure, and the node's own clamp keeps a
- * hand-edited value inside the same range.
+ * The four shares of the measure the panel offers, narrowest first: percentages,
+ * because the node stores a percentage, and four presets rather than a slider
+ * because free drag-to-resize is out of scope.
  */
 export const IMAGE_WIDTH_PRESETS: readonly number[] = [25, 50, 75, 100];
 
 /**
- * The panel's accessible name.
- *
- * The region is named rather than anonymous for the reason the table's menu is: a
- * screen reader that lands in it has to hear what these controls act on, and "a
- * toolbar" would be a second, unnamed row beside the pinned one. 操作 rather than
- * 格式 because half of it is not formatting: it replaces the bytes, deletes the node,
- * and describes the picture.
+ * The panel's accessible name: named so a screen reader knows what the controls act
+ * on; 操作 rather than 格式 because half of it is not formatting.
  */
 export const IMAGE_PANEL_LABEL = "图片操作";
 
@@ -68,12 +49,8 @@ export function widthPresetLabel(width: number): string {
 }
 
 /**
- * The width group's accessible name (#263).
- *
- * The four presets are one single-choice group now, and the registry's toggle group
- * renders that as a `radiogroup` — which a screen reader can enter but cannot
- * identify without a name. 宽度 rather than 图片宽度 because the group sits inside the
- * region already named 图片操作, and a second 图片 would only repeat its parent.
+ * The width group's accessible name; 宽度 rather than 图片宽度, because the group
+ * already sits in the region named 图片操作.
  */
 export const IMAGE_WIDTH_GROUP_LABEL = "宽度";
 
@@ -93,30 +70,12 @@ export interface PanelPlacement {
 }
 
 /**
- * Where the bar sits for an image's box.
+ * Where the bar sits for an image's box: the shared cascade, then this surface's own
+ * fourth step — an image taller than the viewport has no room either side, so the
+ * bar takes the room below and is clamped inside the viewport.
  *
- * Above the picture with one gap between them, which is where the selection toolbar
- * goes for the same reason: the bar belongs to the thing it acts on and covers
- * neither it nor the words under it. An image near the top of the viewport has no
- * room above, so the bar flips below it; an image taller than the viewport has
- * neither, and then the bar takes the room below and is clamped inside the viewport.
- * That last case is the only one that covers the picture, and the alternative is a
- * bar off the page: a control a visitor cannot reach is worse than one on top of a
- * photograph that fills the screen.
- *
- * The first three steps — above, flush against the band, below — are
- * `core/floating-placement.ts`, shared with the selection toolbar (#253's review):
- * the two rows carried the same cascade and their own pair of eights. What is this
- * function's own is the fourth step: the selection toolbar has no case where the
- * anchor is taller than the viewport, and a picture can be.
- *
- * `band` is the usable top of the viewport (#252): the pinned command row's bottom
- * edge. "Room above" is measured from it rather than from the viewport's own top,
- * so an image that would put the bar inside the row flips below instead, and the
- * fallback clamp cannot park the bar in the band either. A picture close enough to
- * the row that the eight-pixel gap does not fit still gets the bar above it when the
- * bar itself does: the top is then the row's bottom edge, which keeps the bar out of
- * the band and off the picture at a tighter gap rather than covering the picture.
+ * `band` is the pinned row's bottom edge, so an image close to the row flips below
+ * rather than putting the bar in the band.
  */
 export function placeImagePanel(
   anchor: PanelAnchor,

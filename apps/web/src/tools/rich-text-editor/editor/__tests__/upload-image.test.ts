@@ -4,21 +4,8 @@ import type { UploadStage } from "@/tools/rich-text-editor/core/upload-block";
 import { uploadImageFile, requestUpload } from "@/tools/rich-text-editor/editor/upload-image";
 
 /**
- * The upload request and the answer it maps (#274).
- *
- * Everything here is the wire, not the encoding: the bytes handed in have already
- * been normalised by the browser half, and `requestUpload` only has to put them in
- * one multipart part named `file`, send them to this origin, and turn the route's
- * answer into the three states the block can paint — stored, refused by one of
- * admission's three rules, or unfinished. The `fetch` is injected exactly so these
- * tests open no socket: the assertions are about the request that would leave and
- * the answer that would come back, not about a server this machine has to run.
- *
- * The status mapping is the route's own vocabulary: 413 is a file over its format's
- * ceiling (`size`), 415 is not one of the four formats (`type`), and everything the
- * visitor cannot act on — 403, 400, a 5xx, a dropped connection — is the same
- * unfinished state a closed page leaves. A refusal must name the rule that was
- * broken; a status no sentence names must not borrow another rule's words.
+ * The upload request and the answer it maps: the multipart shape, the relative URL, and every status the route can
+ * answer. The `fetch` is injected, so these tests open no socket.
  */
 
 /** One multipart call a fake `fetch` was asked to make. */
@@ -165,23 +152,12 @@ describe("uploadImageFile", () => {
 });
 
 /**
- * The three stages the block paints (#273), reported by the half that is in them
- * (#274, wired by #275).
- *
- * The block's words are `core/copy.ts`'s and the reducer is `editor/insert-image.ts`'s;
- * what this module owns is *when* each word is true. Reading is the head coming off
- * the disk, normalising is the picture being brought inside the upload's size, and
- * uploading is the bytes leaving. Each phase reports its own, so a direct
- * `requestUpload` caller still gets the sending word — and a file admission refuses
- * never reaches normalising, which is why the block says 读取中 and then its rule's
- * sentence rather than a stage it was never in.
+ * The three stages the block paints, reported by the half that is in them: reading is the head coming off the disk,
+ * normalising is the picture being brought inside the upload's size, and uploading is the bytes leaving.
  */
 /**
- * A file whose sixteen-byte head is a PNG's, so admission keeps it.
- *
- * The body is zeros: nothing in these tests decodes it, and the one that does get as
- * far as normalising is answered by the runner's missing codec rather than by these
- * bytes.
+ * A file whose sixteen-byte head is a PNG's, so admission keeps it; the body is zeros, because nothing in these tests
+ * decodes it.
  */
 function pngFile(): File {
   const bytes = new Uint8Array(32);

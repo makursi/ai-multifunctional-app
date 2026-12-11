@@ -8,18 +8,8 @@ import {
 } from "@/tools/rich-text-editor/core/normalise";
 
 /**
- * Normalisation's decisions, held without a browser (#274).
- *
- * The encoding itself is the platform's — `createImageBitmap`, a canvas and
- * `toBlob` — and it cannot run in the Node environment these tests use, which is
- * the same line admission draws between a rule and a `File`. What can be wrong
- * without a browser is decided here instead: the size a picture is drawn at, the
- * comparison that keeps the original when the re-encode did not pay, and the one
- * format the Tool deliberately leaves alone.
- *
- * The cap is written out as 1600 rather than read back from the constant, the way
- * the copy tests spell out their numbers: the sinew of the rule is the number, and
- * a test that compares a constant to itself would stay green while the spec moved.
+ * Normalisation's decisions, held without a browser: the size a picture is drawn at, the comparison that keeps the
+ * original, and the one format left alone. The cap is written out as 1600, because the number is the rule.
  */
 
 describe("targetDimensions", () => {

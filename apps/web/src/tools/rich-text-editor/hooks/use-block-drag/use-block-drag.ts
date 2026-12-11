@@ -21,48 +21,15 @@ import { blockDragKey, blockDragPlugin, setBlockDragging } from "../../editor/bl
 import { moveBlockToBoundary } from "../../editor/execute";
 
 /**
- * The pointer gesture that turns a press on 块手柄 into a click or a drag (#229, #238).
+ * The pointer gesture that turns a press on 块手柄 into a click or a drag: a press that moves less
+ * than `BLOCK_DRAG_THRESHOLD` is a click, one that crosses it is a drag.
  *
- * The handle is one control with two jobs, and this is the second of them: a press
- * that moves less than 4px is a click — the component opens 块操作 for it — and a
- * press that crosses `BLOCK_DRAG_THRESHOLD` is a drag. The gesture owns the whole of
- * it: pointer capture on the button, the move / up / cancel handlers, the Escape
- * listener that cancels, the decoration that dims the source block, and the view of
- * the 2px line that marks the drop boundary. It does not own the surface — the rail's
- * placement, the hover, the menu and its popovers stay in
- * `block-handle/block-handle.tsx` — nor the rules: the arithmetic is `core/block.ts`'s
- * (`dropBoundary`, `dropIndicatorTop`, and `moveBlockIndex` through
- * `moveBlockToBoundary`), and the decoration is `editor/block-drag.ts`'s. This hook is
- * React state and pointer events around those two, which is the seam #229's review
- * pass left for #238: the drag was the piece that could move first.
+ * The line's y is deliberately not stored: a scroll mid-drag moves the document under a still
+ * pointer, so the pointer's client y is the stable fact and the line is re-derived from it in a layout
+ * pass of its own.
  *
- * **The line's y is deliberately not stored.** It is a viewport coordinate in a page
- * the pointer can move under: a wheel or PageDown mid-drag scrolls the document while
- * the pointer stays still, and a stored top would leave the line at the screen
- * coordinate it was drawn at — over the wrong gap (user story 27). The pointer's
- * client y is the stable fact, so that is what the gesture keeps, and the line is
- * re-derived from it in a layout pass of its own. The caller's scroll signal
- * (`hooks/use-viewport-reposition`, called once for the rail's placement) is what
- * makes a commit happen while the pointer is still, and every commit runs this
- * hook's pass. The caller also hands the blocks in measured (`measureBlocks`) rather
- * than this hook measuring them a second time: the hover that names a block and the
- * drag that measures a gap then read the same measurement and cannot disagree about
- * where a block is.
- *
- * On release the move is one transaction through `moveBlockToBoundary`, so one 撤销
- * puts the block back; Escape marks the gesture cancelled and the release that
- * follows changes nothing. There is no ghost following the pointer and no auto-scroll
- * — a long move is the menu's 上移 / 下移, one block at a time — which is why the spec
- * rejects `@tiptap/extension-drag-handle` and its collaboration peers: this is a
- * rectangle and arithmetic the Tool already owns.
- *
- * The gesture also answers the component's click handler, because a browser reports a
- * click after a pointerup and one of the press's own facts decides what it means:
- * whether the click is the release of a drag (it must open nothing). That is a fact
- * about the press rather than about the menu, so it is recorded here and handed back
- * once, by `takeClick`. The other half — whether the menu was already open when the
- * press began — is the component's, because the component owns the menu (`openRef`)
- * and the hook has no second copy of it.
+ * On release the move is one transaction, so one 撤销 puts the block back; Escape cancels, and the
+ * click after it opens nothing (`apps/web/src/tools/rich-text-editor/rules.md`).
  */
 
 /** What the drag draws, and what it will do on release. */
@@ -75,11 +42,8 @@ export interface BlockDragView {
 }
 
 /**
- * The pointer's own state during a drag: where it last was, and which block the
- * gesture is moving.
- *
- * The line's `lineTop` is *not* kept here, for the reason the hook's doc comment
- * gives: it is a coordinate in a page the pointer can move underneath.
+ * The pointer's own state during a drag: where it last was, and which block the gesture is moving.
+ * `lineTop` is not kept here, for the reason the hook's doc comment gives.
  */
 interface DragPointer {
   readonly pointerY: number;
@@ -112,19 +76,13 @@ export interface BlockDragOptions {
   readonly canvas: RefObject<HTMLDivElement | null>;
   readonly editor: Editor;
   /**
-   * Every top-level block's vertical band, in document order.
-   *
-   * The component measures this for its hover as well; passing it in is what keeps
-   * "which block is under the pointer" and "which gap is under the pointer" one
-   * answer rather than two walks of the document.
+   * Every top-level block's vertical band, in document order; the component measures it for its hover
+   * as well, so both questions read one answer.
    */
   readonly measureBlocks: () => readonly BlockBand[];
   /**
-   * The block the rail names, read when the press begins.
-   *
-   * A ref rather than the value, because the press is a callback and the rail moves
-   * with the pointer: the gesture freezes the answer at the press so the block it
-   * moves cannot change underneath it.
+   * The block the rail names, read when the press begins: a ref, because the rail moves with the
+   * pointer and the gesture freezes the answer.
    */
   readonly source: RefObject<number>;
 }
@@ -160,15 +118,8 @@ export function useBlockDrag({
   const suppressClick = useRef(false);
 
   /*
-   * The drag's view at a pointer position: the gap the block would land in, and where
-   * the 2px line is drawn for it.
-   *
-   * It measures on every call rather than caching a rectangle, because both sides
-   * move: a scroll changes every block's viewport band while the pointer's client y
-   * stays exactly where it was. That is the whole of user story 27 — the line follows
-   * the document, not the screen — so the pointer's y is the only thing a drag keeps
-   * and this function turns it into a line again on the pointer's own moves and on
-   * the layout pass that follows a scroll.
+   * The drag's view at a pointer position: measure on every call rather than caching a rectangle,
+   * because a scroll changes every block's viewport band while the pointer's client y stays put.
    */
   const dragViewFor = (pointerY: number, pos: number): BlockDragView | null => {
     const card = canvas.current;
@@ -185,11 +136,8 @@ export function useBlockDrag({
   };
 
   /*
-   * The line's own layout pass: the commit a scroll produces (`useViewportReposition`
-   * in the component) re-derives the line from the pointer's last client y, so a page
-   * that moves under a still pointer takes the 2px line with it. It is a no-op unless
-   * a drag is in progress, and `setView` compares before storing so the extra pass
-   * settles instead of looping.
+   * The line's own layout pass: a scroll's commit re-derives it from the pointer's last client y;
+   * `setView` compares before storing, so the extra pass settles instead of looping.
    */
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- no list on purpose: the line is re-derived after every commit, and a scroll is what makes one while the pointer is still (see above), and the equality guard is what ends the chain
   useLayoutEffect(() => {
@@ -204,14 +152,8 @@ export function useBlockDrag({
   });
 
   /*
-   * The drag's two transient marks on the page: the source block dimmed by a
-   * decoration (the `block-dragging` class, painted by the canvas's own typography)
-   * and a `user-select: none` on the document, because a press that crosses text
-   * would otherwise extend a text selection into the document the drag is about to
-   * reorder. For an attribute on the block's element instead of a decoration, see
-   * `editor/block-drag.ts`: ProseMirror discards foreign attributes, which the gate
-   * caught. Both marks are restored in the cleanup, so an unmount mid-drag leaves
-   * nothing behind.
+   * The drag's two transient marks: the source block dimmed by a decoration, and `user-select: none`
+   * on the document; both are restored in the cleanup.
    */
   useEffect(() => {
     editor.registerPlugin(blockDragPlugin);
@@ -241,29 +183,15 @@ export function useBlockDrag({
   }, [draggingPos, editor]);
 
   /*
-   * The two facts the component's hover asks about at event time, rather than reading
-   * a copy of them: the pointer's press is this hook's, and the hover must not move
-   * the rail while the visitor's hand is on the handle. They are `useCallback`ed so
-   * the caller's listener can subscribe once — each reads a ref and nothing else, so
-   * the identity is allowed to be stable.
-   *
-   * `isDragging` is also the one predicate the Escape listener answers with. It used
-   * to sit behind a render state of its own (`view !== null`), and the two diverged
-   * exactly when `dragViewFor` answered `null`: a press that had crossed the
-   * threshold but had no line to draw installed no listener, so Escape was silent for
-   * the one drag nothing else could cancel. One predicate, asked by both.
+   * The two facts the component's hover asks at event time; `isDragging` is also what the Escape
+   * listener answers, so a press that crossed the threshold but drew no line still cancels.
    */
   const isDragging = useCallback(() => gesture.current?.dragging === true, []);
   const isPressing = useCallback(() => gesture.current !== null, []);
 
   /*
-   * Escape cancels the drag. The listener is on the document rather than on the
-   * handle because the pointer has capture and the visitor's hand is elsewhere; the
-   * gesture is marked cancelled so the release that follows changes nothing, and the
-   * click the browser reports after it is suppressed like a completed drag's. It is
-   * mounted with the hook rather than with the line's view (see `isDragging`): the
-   * key is answered whenever the gesture says a drag is on, whether or not a line has
-   * been drawn for it yet.
+   * Escape cancels the drag; the listener is on the document because the pointer has capture, and the
+   * click that follows is suppressed.
    */
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

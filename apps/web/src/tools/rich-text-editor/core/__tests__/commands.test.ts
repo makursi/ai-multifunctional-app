@@ -13,14 +13,8 @@ import {
 } from "@/tools/rich-text-editor/core/commands";
 
 /**
- * The command table: the single list the toolbar and the slash menu render from.
- *
- * These tests hold the table's own contract, not the editor's: ids, labels,
- * keywords, order and the filter. Whether a command *works* is the browser
- * gate's question, because applying it is TipTap's, not this module's. The one
- * structural claim a unit test cannot make — that every id has an executor — is
- * a `Record<CommandId, ...>` in the toolbar, so `tsc` fails on a missing handler
- * before a test could.
+ * The command table: the single list the surfaces render from. These tests hold the table's own contract —
+ * ids, labels, keywords, order and filters — while whether a command works is the browser gate's question.
  */
 describe("the command table", () => {
   it("names every command exactly once", () => {
@@ -108,14 +102,8 @@ describe("the command table", () => {
 
 describe("the slash menu's commands", () => {
   /**
-   * What a slash menu offers on an empty query: the rows that produce a block, in
-   * the table's order. Spelled out rather than derived, so a mark, an action or a
-   * document command leaking into the menu is a red test rather than a coincidence.
-   *
-   * 图片 and 表格 are the last two rows, and both are interface-shaped (#216, #217):
-   * the slash menu lists them like block commands even though neither runs a chain.
-   * 图片's picker is opened by the surface that owns the file input; 表格 needs no
-   * second step here, so the menu inserts the documented 3 × 3 directly.
+   * What the slash menu offers on an empty query: the rows that produce a block, in the table's order, with
+   * 图片 and 表格 last because both are interface-shaped.
    */
   it("offers the block commands and nothing that needs a selection or the document", () => {
     expect(slashCommands("").map((command) => command.id)).toEqual([
@@ -143,18 +131,8 @@ describe("the slash menu's commands", () => {
   });
 
   /**
-   * The two labelled groups (#248): 转换为 then 插入, drawn from `convertsBlock`.
-   *
-   * The menu draws a heading whenever that predicate flips from the previous row,
-   * and the arrow-key index stays one index over one flat list. That rule is only
-   * correct while the twelve conversion rows are contiguous at the front: a table
-   * edit that put an insert between two conversions would draw 转换为 a second
-   * time, below rows it no longer covers. This assertion is what catches that in
-   * Vitest rather than in a browser. The spelling-out is deliberate — the labels
-   * are derived, so a change to the set or its order has to be a change here.
-   *
-   * The empty query is the whole menu, and every filter is a subsequence of it, so
-   * pinning this order pins the order of every narrowed menu too.
+   * The two labelled groups: 转换为 then 插入, drawn from `convertsBlock`. The rule is only correct while the
+   * twelve conversion rows stay contiguous, which is what this pins.
    */
   it("puts every conversion row before every insert row, so each heading is drawn once", () => {
     const groups = slashCommands("").map((command) =>
@@ -238,14 +216,8 @@ describe("the slash menu's commands", () => {
 });
 
 /**
- * The image row, and why it is a row rather than a control beside the table (#216).
- *
- * 图片 is an insert action, so it belongs in the insert group like 引用, 链接 and the
- * rule; its `block` is what puts it in the slash menu. The command is
- * interface-shaped: the executor map has no chain for it (the same exception as
- * 链接 and 表格), so the row's contract is only what this test can hold — the label
- * a visitor reads, the group it renders in, the keywords the filter matches, and
- * the construct it produces.
+ * The image row: an insert action whose `block` puts it in the slash menu; its executor is interface-shaped,
+ * so the contract is the label, group, keywords and construct.
  */
 describe("the image command", () => {
   it("is the insert group's 图片, and produces an image block", () => {
@@ -279,12 +251,8 @@ describe("the image command", () => {
 });
 
 /**
- * The sixth inline mark (#230).
- *
- * 高亮 is a mark like the other five, so it belongs in the mark group and the two
- * toolbars render it from the table. It is not a colour: the command carries the
- * name of the construct it applies and nothing else, and the fill is the site's
- * token, so the document has no colour to disagree with the export about.
+ * The sixth inline mark: 高亮 belongs to the mark group and carries no colour, only the name of the construct it
+ * applies.
  */
 describe("the highlight command", () => {
   it("is the mark group's sixth row, after 行内代码", () => {
@@ -310,13 +278,8 @@ describe("the highlight command", () => {
 });
 
 /**
- * Alignment (#230): a new group of three rows, and a `block` value the slash
- * menu's predicate must not know.
- *
- * The menu offers the constructs that produce a block. Alignment changes a block
- * that already exists, so it is not one of them: the new `block` value is outside
- * `SLASH_BLOCKS` on purpose, and that is what keeps it out of both the slash menu
- * and the 块类型 popover without either one naming alignment.
+ * Alignment: a group of three rows whose `block` is outside `SLASH_BLOCKS`, which keeps it out of the slash
+ * menu and the conversion list without either one naming it.
  */
 describe("the alignment commands", () => {
   it("is its own group of three, in the order 左 / 居中 / 右", () => {
@@ -355,18 +318,8 @@ describe("the alignment commands", () => {
 });
 
 /**
- * The heading levels 4–6 (#234).
- *
- * The document has always been able to hold every level: StarterKit's input rule
- * turns `####` into an H4 as it is typed, both imports keep `h1`–`h6`, and a
- * hand-edited draft is JSON. What was missing was a row that names one. The fix is
- * these three rows and not `Heading.configure({ levels })`, which is a renderer
- * rather than a validator — an out-of-range level comes out as `levels[0]`, and a
- * JSON path never passes through `parseHTML` to be normalised on the way in.
- *
- * The counts are spelled out rather than derived: seven block rows and fifteen
- * slash commands are what the four surfaces draw, and a table that grew a row
- * nobody renders has to be a red test rather than an invisible one.
+ * The heading levels 4–6: the document always held every level, and what was missing was a row that names one.
+ * The counts are spelled out because a table that grew an unrendered row must redden a test.
  */
 describe("the heading level commands 4-6", () => {
   it("adds levels 4, 5 and 6 to the block group, in the table's order", () => {
@@ -423,16 +376,8 @@ describe("the heading level commands 4-6", () => {
 });
 
 /**
- * The inverse lookup (#286): `headingLevelOf` is `headingCommand` read backwards.
- *
- * The selection's 转换为 marks the row in force from the level the block carries,
- * so the six heading rows have to answer their own level and **every other row of
- * the table** has to answer `null`. A non-heading row that returned a number would
- * mark a heading the block is not; the rows a conversion also draws (正文, the
- * three lists, 引用 and 代码块) are the ones most likely to be added here by
- * mistake, and the marks, history, alignment and insert rows are checked with
- * them. The two halves are spelled out rather than derived: an expectation read
- * from `headingCommand` would agree with it either way.
+ * The inverse lookup: `headingLevelOf` is `headingCommand` read backwards — the six heading rows answer their
+ * level and every other row answers `null`.
  */
 describe("the heading level lookup", () => {
   it("maps 标题 1-6 to their levels and answers null for every other command", () => {
@@ -461,26 +406,12 @@ describe("the heading level lookup", () => {
 });
 
 /**
- * The conversion list (#235): one more predicate over the same table.
- *
- * 转换为 is not a second list of block types. The table gains one boolean per row
- * — "this command replaces a block's construct in place" — and
- * `conversionCommands()` is the one filter that reads it. The other two surfaces
- * keep their own predicates: the 块类型 popover reads `commandsInGroup("block")`
- * and the slash menu reads `SLASH_BLOCKS`, so the same table feeds three surfaces
- * without any of them disagreeing.
- *
- * The ticket says "thirteen rows" and then names twelve. The named list is the
- * rule: 正文, 标题 1–6, the three lists, 引用 and 代码块. The template this Tool was
- * written against offers ten conversions at four heading levels (its own
- * `CONVERTIBLE_TYPES` children), and naming every level makes twelve, not
- * thirteen. 分隔线 is an insert rather than a replacement of the named block's
- * construct, and it is not one of the template's ten either, so it stays out; a
- * thirteenth row would have to be invented.
+ * The conversion list: the table's `convertsBlock` boolean and `conversionCommands()` as its one filter, whose
+ * set is twelve constructs — 分隔线 is an insert, not a replacement.
  */
 describe("the conversion commands", () => {
   /**
-   * The set spelled out in the ticket's own list, in the table's order. Written
+   * The set spelled out in the table's order. Written
    * out rather than derived from the table, so a row that starts converting
    * without a decision here is a red test rather than a quiet widening.
    */
