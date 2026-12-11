@@ -41,6 +41,14 @@ Ask in this order, and stop at the first **yes**:
 Anything left over is the fourth answer no one wants to give: it restates the
 line, and the line already says it.
 
+## The boundary
+
+The test governs every comment you write or edit from now, including a `/** */`
+block over a symbol that is not exported. The tree's older non-export JSDoc, and
+the long paragraphs that cite no document, predate the rule: #314 did not sweep
+them, and they are not re-opened here. The decision record states their
+measurements; this skill points at it rather than restating them.
+
 ## The four homes
 
 | the reader                                  | the home                                                 |
