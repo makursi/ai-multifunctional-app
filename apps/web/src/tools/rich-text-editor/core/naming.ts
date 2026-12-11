@@ -3,19 +3,11 @@ import type { JSONContent } from "@tiptap/react";
 import { documentTitle } from "./document";
 
 /**
- * The export filename rule (#210): the document names itself, and no field asks
- * the visitor for a name.
+ * The export filename rule: the sanitised title, the visitor's local date and the
+ * format's extension, with 文档 when the title has nothing a filename can carry.
  *
- * The name is the sanitised document title, today's date and the format's own
- * extension: `标题-2026-11-27.md`. The title part is capped at 40 characters so a
- * pasted paragraph cannot become a filename the filesystem refuses; the cap is on
- * the title rather than on the whole name, so the date and the extension are
- * never the part that gets cut. A document whose title is empty, or whose title
- * is nothing but characters a filename cannot carry, falls back to `文档`.
- *
- * The date is the visitor's own calendar day, read from the local fields, for the
- * same reason the Image to PDF name is: a name built from UTC fields would roll
- * over at the wrong hour for most of the world.
+ * The 40-character cap is on the title, not on the whole name, so the date and the
+ * extension are never cut (`apps/web/src/tools/rich-text-editor/rules.md`).
  */
 
 /** The two formats this Tool exports, and the extension each one writes. */
@@ -69,13 +61,8 @@ export function exportFileName(document: JSONContent, format: ExportFormat, date
 }
 
 /**
- * The extension a downloaded image carries, from the type its `data:` URL names.
- *
- * The four formats admission accepts are the ones the document can hold, and
- * `jpeg` becomes `jpg` because that is the extension every platform agrees with.
- * A `data:` URL whose type is not one of them is named from its own subtype, so a
- * hand-edited draft with an SVG source is still a file that opens in the program
- * its type names rather than a PNG in disguise.
+ * The extension a downloaded image carries, from the type its `data:` URL names;
+ * `jpeg` becomes `jpg`, and any other type keeps its own subtype.
  */
 function imageExtension(mime: string): string {
   const subtype = /^image\/([a-z0-9]+)/u.exec(mime.toLowerCase())?.[1] ?? "png";
@@ -84,13 +71,8 @@ function imageExtension(mime: string): string {
 }
 
 /**
- * The name 下载图片 gives the file it writes (#236).
- *
- * It is the image's own alt text when the visitor gave it one — that is the word
- * the panel's 替代文本 field holds, so the downloaded file is named the way the
- * document describes it — and 图片 when it has none, the same fallback the insert
- * path uses for an unnamed file. The date and the extension are the export rule's:
- * one filename rule for every file this Tool writes.
+ * The name 下载图片 gives the file it writes: the image's own alt text, 图片 when it
+ * has none, with the export rule's date and extension.
  */
 export function imageFileName(alt: string, mime: string, date: Date): string {
   const title = safeTitle(alt);

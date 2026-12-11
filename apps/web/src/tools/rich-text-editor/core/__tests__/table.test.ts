@@ -7,13 +7,8 @@ import {
 } from "@/tools/rich-text-editor/core/table";
 
 /**
- * The table's rules, held where a table does not need a browser.
- *
- * What a unit test can own is the data behind the table's surfaces: the one size an
- * insert uses and the words each contextual action carries. Whether an action
- * really adds a row is the gate's question, because only ProseMirror can answer it.
- * The 10 × 10 grid's extent and its cell names left this file with the picker
- * (#250); the size it offered is recorded as a degradation in `rules.md` instead.
+ * The table's rules, held where a table does not need a browser: the one size an insert uses and the words each
+ * contextual action carries. Whether an action adds a row is the gate's question.
  */
 describe("the table's rules", () => {
   it("defaults to the 3 × 3 the slash menu inserts", () => {
@@ -22,12 +17,8 @@ describe("the table's rules", () => {
 });
 
 /**
- * The transient surface's words.
- *
- * They live in this layer for the reason every sentence in the Tool does: they are
- * in no pre-rendered HTML (the menu exists only while open), so holding them here
- * is what lets the punctuation rule be read without a browser
- * (`apps/web/docs/design/copy.md`).
+ * The transient surface's words, held here because the menu exists only while open and its punctuation cannot be
+ * read from pre-rendered HTML (`apps/web/docs/design/copy.md`).
  */
 describe("the table's copy", () => {
   const sentences = [TABLE_MENU_LABEL];
@@ -45,13 +36,8 @@ describe("the table's copy", () => {
 });
 
 /**
- * The contextual menu's seven actions.
- *
- * The labels are spelled out and the order is asserted because both are the
- * ticket's contract: seven rows, in the order a writer reads them (rows above and
- * below, columns left and right, then the three deletions). The ids are what the
- * executor map is keyed by, so a missing one is a `tsc` error in that map rather
- * than a menu row that does nothing.
+ * The contextual menu's seven actions: the labels and their order are the surface's contract, and the ids are what the
+ * executor map is keyed by.
  */
 describe("the table menu", () => {
   it("lists exactly the seven actions, in the order the menu draws them", () => {

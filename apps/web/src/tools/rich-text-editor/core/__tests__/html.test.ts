@@ -4,10 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { htmlFromDocument } from "@/tools/rich-text-editor/core/html";
 
 /**
- * The standalone-HTML writer, held in HTML's own terms: the doctype, the charset,
- * the title, the embedded stylesheet, the elements each block and mark becomes,
- * and the escaping a browser needs. The bytes are checked as text; whether a
- * browser paints them is the gate's question, not this file's.
+ * The standalone-HTML writer, held in HTML's own terms: doctype, charset, title, stylesheet, the element each block
+ * and mark becomes, and the escaping a browser needs.
  */
 
 afterEach(() => {
@@ -36,10 +34,10 @@ const documentOf = (...content: JSONContent[]): JSONContent => ({ content, type:
 /** The source an image node carries: a `data:` URL, for the reason the page has none. */
 const IMAGE_SRC = "data:image/png;base64,iVBORw0KGgo=";
 
-/** A picture the store holds, as the document stores it: the same-origin path (#272). */
+/** A picture the store holds, as the document stores it: the same-origin path. */
 const STORED_SRC = "/api/images/photo.webp";
 
-/** The store's public host, as `core/blob-host.ts` reads it at build time (#272). */
+/** The store's public host, as `core/blob-host.ts` reads it at build time. */
 const PUBLIC_HOST = "store.example";
 
 const image = (attrs: Record<string, unknown> = {}): JSONContent => ({
@@ -47,7 +45,7 @@ const image = (attrs: Record<string, unknown> = {}): JSONContent => ({
   type: "image",
 });
 
-/** A block whose picture is not there yet: an identity and no content (#273). */
+/** A block whose picture is not there yet: an identity and no content. */
 const imageUpload = (): JSONContent => ({
   attrs: { id: "upload-1" },
   type: "imageUpload",
@@ -121,16 +119,8 @@ describe("the standalone HTML writer", () => {
   });
 
   /**
-   * 高亮 in the standalone file (#230).
-   *
-   * The mark is written as `<mark>`, and because the file opens away from this
-   * site the fill has to travel with it: the embedded stylesheet carries one rule
-   * per scheme, with the two measured token values read from `lib/tokens.ts` — the
-   * one module that owns colour — and written out as literals. The expected bytes
-   * below are spelled out rather than read from the token module, so a rule that
-   * stops following it is a red test rather than a tautology. The file names
-   * nothing it would have to fetch, so a highlighted paragraph still reads as one
-   * with no network at all.
+   * 高亮 in the standalone file: `<mark>`, with one stylesheet rule per scheme whose two token values are spelled out
+   * here rather than read from the token module.
    */
   it("writes a highlight as <mark>, with its rule in the embedded stylesheet", () => {
     const html = htmlFromDocument(documentOf(paragraph(text("高亮", [{ type: "highlight" }]))));
@@ -141,11 +131,8 @@ describe("the standalone HTML writer", () => {
   });
 
   /**
-   * Alignment in the standalone file (#230): a style on the block it belongs to.
-   *
-   * `left` is the absence of the attribute, so a document that says `left` — or
-   * anything outside the three values — exports exactly like one that says
-   * nothing. Only the two values the model can hold are written.
+   * Alignment in the standalone file: a style on the block it belongs to; `left`, or anything outside the three
+   * values, exports like a block that says nothing.
    */
   it("writes an alignment as the style on the block, and left as the absence of it", () => {
     const html = htmlFromDocument(
@@ -164,12 +151,8 @@ describe("the standalone HTML writer", () => {
   });
 
   /**
-   * Alignment's scope is every heading level (#234), and the file carries it: the
-   * levels 4–6 used to be left out because no toolbar row could name such a
-   * heading, so an alignment the canvas painted was missing from the bytes. With
-   * the levels named, the one constant the writer and the sanitiser read admits
-   * all six, and an aligned H4 exports as an aligned H4 rather than as a plain
-   * one.
+   * Alignment's scope is every heading level: with the levels named, the one constant the writer and the sanitiser
+   * read admits all six, and an aligned H4 exports as one.
    */
   it("writes an alignment on headings 4–6, which are in the attribute's scope", () => {
     const html = htmlFromDocument(
@@ -299,13 +282,8 @@ describe("the standalone HTML writer", () => {
   });
 
   /**
-   * The upload block is dropped, not written (#273).
-   *
-   * The writer recurses into children and an atom has none, so the block writes
-   * `""`. The test pins it rather than trusting the shape: an export must never
-   * carry an unfinished upload, and neither the identity nor a marker element may
-   * reach the file. The drop is also the reason a reloaded pasted file cannot
-   * bring a block back — the file has nothing of one in it.
+   * The upload block is dropped, not written: an atom has no children, so it writes `""` and neither its identity nor
+   * a marker may reach the file.
    */
   it("drops an upload block, leaving neither the node nor its identity", () => {
     const html = htmlFromDocument(

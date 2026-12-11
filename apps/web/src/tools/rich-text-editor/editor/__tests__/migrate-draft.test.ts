@@ -10,19 +10,11 @@ import {
 import type { UploadOutcome } from "@/tools/rich-text-editor/editor/upload-image";
 
 /**
- * A draft written before #270 migrates on open (#280).
+ * A draft whose pictures are still `data:` URLs migrates on open: which pictures it finds, one at a time in document order, what it
+ * does when an upload does not finish, and that a document with nothing to migrate is not touched.
  *
- * The pass itself is the testable half: which pictures it finds, one picture at a
- * time in document order, what it does when an upload does not finish, and that a
- * document with nothing to migrate is not touched. The browser half — reading the
- * draft, the editor's transactions, the same-origin request — is `RichTextEditor.tsx`,
- * `migrate-draft.ts`'s editor adapter and the gate's.
- *
- * The seam here is deliberately small: the document is a JSON value and the upload
- * is a function, so every branch of the ticket's acceptance can be held by a Node
- * test without a DOM (`docs/adr/0003-vitest-for-unit-tests.md`). The two base64
- * fixtures are a real PNG and a real GIF rather than arbitrary text, so
- * `draftImageFile` is asked about bytes a picture could really carry.
+ * The two base64 fixtures are a real PNG and a real GIF, so `draftImageFile` is asked about bytes a picture could
+ * really carry.
  */
 
 /** A real PNG, the same 1×1 file the gate hands the page: `pngFile()`. */

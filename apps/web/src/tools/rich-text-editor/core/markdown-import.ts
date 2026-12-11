@@ -12,35 +12,12 @@ import { EMPTY_DOCUMENT } from "./document";
 import { imageAltText } from "./image";
 
 /**
- * GitHub Flavored Markdown to ProseMirror JSON (#211, tables and images #220).
+ * GitHub Flavored Markdown to ProseMirror JSON: the reader for `core/markdown.ts`, so a file
+ * written here can be continued here.
  *
- * This is the reader for the writer in `core/markdown.ts`: it accepts the GFM
- * this Tool exports and turns it back into the document the editor holds, so a
- * file written here (or anywhere else) can be continued here. It targets the
- * constructs the editor has a node or mark for (headings, paragraphs, nested
- * bulleted/ordered/task lists, quotes, fenced code with a language, rules, links,
- * emphasis, strike, inline code, pipe tables and images) and the export's two
- * inline HTML constructs, underline written as `<u>…</u>` and highlight written as
- * `<mark>…</mark>` (#230). Block alignment has no GFM form, so a file cannot carry
- * it: the reader has nothing to read, which is the writer's degradation seen from
- * the other side.
- *
- * It is forgiving on purpose: anything it does not recognise stays literal text,
- * and no input makes it throw. That is the opposite of a validator, and the right
- * shape for an import: a reference-style link arrives as the words that were there
- * rather than as a refusal.
- *
- * Two shapes of this document are not GFM's. An image is a block node, so an
- * image — a stored picture's two spellings or a `data:` URL — becomes a block of
- * its own and the words around it keep their paragraphs; and a table's first row
- * is its header row, so the reader makes that row's cells `tableHeader` and the
- * rest `tableCell`. Both are what the writer reads back into.
- *
- * The return value is plain JSON, with no DOM in sight: the editor hands it to
- * TipTap's own `setContent`, so the final document and its schema are TipTap's.
- * The Markdown path therefore never needs a browser; the HTML path cannot say
- * that (its parser is TipTap's), which is why `core/html-import.ts` returns
- * sanitised markup instead.
+ * It is forgiving on purpose: anything it does not recognise stays literal text, and no input
+ * makes it throw. Two shapes are not GFM's — an image becomes a block node, and a table's
+ * first row is its header (`apps/web/src/tools/rich-text-editor/rules.md`).
  */
 
 /** A mark as ProseMirror JSON carries it. */
@@ -118,12 +95,8 @@ const EMPHASIS: readonly EmphasisRule[] = [
 ];
 
 /**
- * What a Markdown file imports as: the document, and the images it could not keep.
- *
- * The two travel together because the import has something to say about a refused
- * image — the same sentence an inserted file is refused with (`core/copy.ts`) — and
- * the document alone cannot carry it. `documentFromMarkdown` is the same read for a
- * caller with nothing to say.
+ * What a Markdown file imports as: the document, and the images it could not keep, which the
+ * import has a sentence to report.
  */
 export interface MarkdownImport {
   readonly document: JSONContent;
@@ -131,17 +104,11 @@ export interface MarkdownImport {
 }
 
 /**
- * The document a Markdown file describes.
+ * The document a Markdown file describes: an empty file is the editor's empty document, and
+ * every other file is its parsed blocks with the images put through admission.
  *
- * An empty (or whitespace-only) file is the empty document rather than a `doc`
- * with no blocks: the editor's starting document is the definition of "nothing",
- * and importing a blank file should leave the same two placeholders a fresh page
- * shows. Every other file is its parsed blocks, in order.
- *
- * The images are then put through the same admission an inserted file meets
- * (#220): an import is a whole document, so the count starts empty,
- * and an image that breaks a rule becomes its alt text — the same answer a remote
- * source gets — rather than a picture the document could not have held.
+ * An image that breaks a rule becomes its alt text rather than a picture the document could
+ * not have held.
  */
 export function importMarkdown(source: string): MarkdownImport {
   const lines = source
@@ -163,18 +130,9 @@ export function documentFromMarkdown(source: string): JSONContent {
 }
 
 /**
- * The parsed blocks with only the images a document may hold, and the rules the
- * others broke.
- *
- * A picture this Tool stored has no bytes in the document, so there is nothing
- * for the byte admission to measure: it stays a picture (#272). A `data:` image
- * is the one that has bytes, and one that breaks a rule becomes a paragraph of
- * its alt text; an image with no alt text leaves nothing rather than an empty
- * block: "the picture is not in this document" and "the words about it are" are
- * the two halves of one answer, and it is the same answer for a source this Tool
- * cannot draw at all (a remote URL never becomes an image node in the first
- * place). A table cell that held only a refused image keeps the one block its
- * schema requires.
+ * The parsed blocks with only the images a document may hold, and the rules the others broke:
+ * a stored picture has no bytes to measure and stays a picture, while a refused `data:` image
+ * becomes its alt text.
  */
 function admitImages(nodes: readonly JSONContent[], admission: ImportAdmission): JSONContent[] {
   return nodes.flatMap((node) => {
@@ -265,14 +223,8 @@ function cellsOfRow(line: string): string[] {
 }
 
 /**
- * A table's first two lines, when they are one: the header row and the delimiter
- * row under it, with the column count the header had.
- *
- * The delimiter row is what makes the lines a table — GFM has no table without it —
- * and it has to have the header's own cell count, because a count that disagrees is
- * a pipe used for something else rather than a table. Alignment colons are read and
- * dropped: the document has no column alignment to put them in, and inventing one
- * here would be a second document model.
+ * A table's first two lines, when they are one: the header row and the delimiter row under it,
+ * which must have the header's own cell count. Alignment colons are read and dropped.
  */
 function tableStart(lines: readonly string[], index: number): number | null {
   const header = lines[index];
@@ -343,12 +295,8 @@ function nextNonBlank(lines: readonly string[], from: number): number {
 }
 
 /**
- * A list marker at the start of a line, with its content and task state.
- *
- * The content column is computed from the marker's own width and the whitespace
- * that follows it, because a nested list indents to where the item's text starts:
- * two under `-`, three under `1.`, six under `- [ ]`. That is what CommonMark
- * asks for, and it is the rule the writer in `markdown.ts` uses too.
+ * A list marker at the start of a line, with its content and task state; the content column
+ * comes from the marker's own width, because a nested list indents to where the text starts.
  */
 function markerOf(line: string): Marker | null {
   const bullet = BULLET.exec(line);
@@ -412,14 +360,8 @@ function startsBlock(line: string): boolean {
 }
 
 /**
- * A sequence of blocks.
- *
- * The order of the tests is the order the constructs can be mistaken for one
- * another: a fence before a heading (a fence's info string may hold `#`), a rule
- * before a list (`- - -` is a break, not an item), a quote before a list (a
- * nested quote starts with `>`), a list before a table (a header row never looks
- * like an item, but a cell may hold a marker's characters), and every one of them
- * before a paragraph.
+ * A sequence of blocks, tested in the order the constructs can be mistaken for one another:
+ * fence, rule, quote, list, table — each before a paragraph.
  */
 function parseBlocks(lines: readonly string[]): JSONContent[] {
   const blocks: JSONContent[] = [];
@@ -486,14 +428,8 @@ function parseBlocks(lines: readonly string[]): JSONContent[] {
 }
 
 /**
- * A fenced code block.
- *
- * The fence's own indentation is taken off its content, as CommonMark asks, and
- * the info string's first word is the language — `canonicalCodeLanguage`'s answer,
- * so the word this reader stores is the word the field and both writers mean.
- * The body is the text between the fences with no trailing newline: a ProseMirror
- * code block's text is the lines themselves, and the writer adds the closing
- * line's newline back on export.
+ * A fenced code block: the fence's own indentation is taken off its content, the info string's
+ * first word is the language, and the body carries no trailing newline.
  */
 function parseFence(
   lines: readonly string[],
@@ -598,18 +534,9 @@ function parseQuote(lines: readonly string[], start: number): { node: JSONConten
 }
 
 /**
- * One list, at one indentation.
- *
- * Items at the marker's own indentation are siblings. A line indented further
- * belongs to the item above it, dedented to the item's content column, and is
- * parsed recursively: that is what makes a nested list a nested list instead of a
- * flattened run of items. A blank line continues the list only when the next
- * non-blank line is still indented into it.
- *
- * A list becomes a task list when any of its items carries a `[ ]` / `[x]`
- * marker. The editor cannot mix `listItem` and `taskItem` in one list, so the
- * other items in that list become unchecked task items; GFM writers rarely mix
- * them, and a mixed one still reads as the document it describes.
+ * One list at one indentation: a line indented past the marker belongs to the item above,
+ * dedented and parsed recursively; any item carrying a `[ ]` / `[x]` marker makes the whole
+ * list a task list, because the schema cannot mix item types.
  */
 function parseList(
   lines: readonly string[],
@@ -726,15 +653,9 @@ function cellBlocks(text: string): JSONContent[] {
 }
 
 /**
- * A GFM pipe table (#220): the header row, the delimiter row dropped, the body rows.
- *
- * The first row's cells are `tableHeader` because the writer treats the first row
- * as the header in both formats, and a reader that gave a different answer would be
- * reading a different document. A body row is a following non-blank line that has
- * not started another block and still has a pipe in it: GFM itself reads a pipe-less
- * line as a one-cell row, but that turns an ordinary paragraph after a table into
- * part of it, and a paragraph is the reading a person expects. Every row is padded
- * or cut to the header's width, which is what GFM asks a reader to do with one.
+ * A GFM pipe table: the header row's cells are `tableHeader` because the writer treats the
+ * first row as the header; a body row keeps needing a pipe, so a paragraph after the table is
+ * not read into it, and every row is padded or cut to the header's width.
  */
 function parseTable(
   lines: readonly string[],
@@ -769,13 +690,8 @@ function parseTable(
 }
 
 /**
- * Inline content as the blocks the document can hold.
- *
- * An image is a block node in this editor (#216) while GFM writes it inline, so a
- * run of inline content is split around it: the words keep their own paragraphs
- * and each image becomes a block of its own, in the order they were written. A
- * table cell uses the same split, because a cell holds blocks too and the writer
- * flattens them back onto one line.
+ * Inline content as the blocks the document can hold: an image becomes a block of its own and
+ * the words around it keep their paragraphs, in the order they were written.
  */
 function blocksOfInline(nodes: readonly JSONContent[]): JSONContent[] {
   const blocks: JSONContent[] = [];
@@ -826,14 +742,8 @@ function trimRun(nodes: readonly JSONContent[]): JSONContent[] {
 }
 
 /**
- * A paragraph: consecutive plain lines, joined as one run of inline content.
- *
- * A line ending in two spaces or a backslash is a hard break; every other line
- * break is a space, because a soft break in Markdown renders as one. The sentence
- * itself is then read by `parseInline`, and the run is split into the blocks the
- * document can hold — a line that is only an image is a picture rather than an
- * empty paragraph around one. A line that starts a table ends the paragraph here,
- * so a table may sit directly under prose.
+ * A paragraph: consecutive plain lines joined as one run of inline content; a line ending in
+ * two spaces or a backslash is a hard break, every other line break is a space.
  */
 function parseParagraph(
   lines: readonly string[],
@@ -933,12 +843,8 @@ interface InlineResult {
 }
 
 /**
- * Inline Markdown: escapes, code spans, underline, autolinks, links and emphasis.
- *
- * The reader walks the string once and falls back to literal text at every
- * construct it cannot close. It is recursive where Markdown is: a link's label
- * and an emphasis's body are parsed by the same function, so `**bold with
- * *italic* inside**` reads the way it looks.
+ * Inline Markdown, walked once: escapes, code spans, inline HTML, autolinks, links and
+ * emphasis, falling back to literal text at every construct it cannot close.
  */
 function parseInline(source: string, marks: readonly Mark[] = []): JSONContent[] {
   const nodes: JSONContent[] = [];
@@ -1107,18 +1013,11 @@ function findRun(source: string, from: number, character: string, length: number
 }
 
 /**
- * An angle construct: the export's inline `<u>…</u>` underline and `<mark>…</mark>`
- * highlight, a `<br>`, or a GFM autolink. Anything else is literal `<`, which is
- * what makes a pasted tag in a Markdown file stay text.
+ * An angle construct: the export's inline `<u>` underline and `<mark>` highlight, a `<br>`, or
+ * a GFM autolink; anything else stays a literal `<`.
  *
- * `<br>` is here because the writer puts one inside a table cell: a real newline
- * would end the row, so a cell's hard break is written as `<br>` and has to be read
- * back as one.
- *
- * Both inline-HTML marks are read the same way, and the body is parsed by the same
- * `parseInline`, so `<mark>` inside a bold span and a bold run inside `<mark>` both
- * come back with both marks. Their tags are matched case-insensitively, as HTML's
- * are.
+ * `<br>` is here because a table cell writes a hard break that way; the tags are matched
+ * case-insensitively and their bodies parsed by the same `parseInline`.
  */
 function inlineAngle(source: string, index: number, marks: readonly Mark[]): InlineResult | null {
   const rest = source.slice(index);
@@ -1164,12 +1063,8 @@ function inlineAngle(source: string, index: number, marks: readonly Mark[]): Inl
 }
 
 /**
- * The index of the bracket that closes the one opened at `from - 1`, or `-1`.
- *
- * A link label and a link destination are the same scan with a different pair of
- * brackets: nested pairs count, and a backslash escapes the character after it so
- * an escaped bracket cannot close. One helper rather than two identical walks, so a
- * fix to the escaping rule reaches both halves of a link.
+ * The index of the bracket that closes the one opened at `from - 1`, or `-1`: nested pairs
+ * count and a backslash escapes the next character.
  */
 function findPairEnd(source: string, from: number, open: string, close: string): number {
   let depth = 1;
@@ -1239,20 +1134,11 @@ function inlineLink(source: string, index: number, marks: readonly Mark[]): Inli
 }
 
 /**
- * An image: `![alt](destination)`, read as the node the document has for it.
+ * An image: `![alt](destination)` read as the node the document has for it. A destination this
+ * Tool wrote becomes the same-origin spelling; a `data:` source this Tool can measure becomes
+ * an image; a foreign source leaves its alt text where the image stood.
  *
- * A destination this Tool wrote becomes the document's own spelling (#272): both
- * the same-origin path and the absolute public URL an export writes are stored
- * as `/api/images/<pathname>`, which is what makes an exported file import back
- * as the same picture. A `data:` source this Tool can measure becomes an image
- * node carrying its bytes, as it did before; GFM would read a remote `https:`
- * image as one, but the CSP draws nothing from another origin, so a foreign
- * source is not a picture here: the alt text is the text that remains, in the
- * place the image stood (#220's rule, and the same answer admission gives an
- * image it refuses).
- *
- * The alt is a description rather than markup, so it is unescaped rather than parsed
- * as inline content: `**` in an alt is the two characters a screen reader says.
+ * The alt is a description, so it is unescaped rather than parsed as inline content.
  */
 function inlineImage(source: string, index: number, marks: readonly Mark[]): InlineResult | null {
   const labelEnd = findPairEnd(source, index + 2, "[", "]");
@@ -1284,11 +1170,8 @@ function inlineImage(source: string, index: number, marks: readonly Mark[]): Inl
 }
 
 /**
- * An image's label as its plain text.
- *
- * The writer escapes the alt like any other text run (and a cell escapes its pipe
- * too), so the escapes are undone here — but no mark is read, because the label is
- * a description rather than content the image can format.
+ * An image's label as its plain text: the writer escaped it like any other run, so the escapes
+ * are undone here, but no mark is read.
  */
 function unescapeLabel(raw: string): string {
   return raw.replace(/\\([\\`*_[\]<>~&|])/gu, "$1");
@@ -1338,12 +1221,8 @@ function inlineEmphasis(
 }
 
 /**
- * The closing delimiter's position.
- *
- * A run longer than the delimiter lends its last characters to the close, which
- * is what lets `**bold *italic***` read as bold around italic: the inner `*` is
- * left inside the bold span and closes the italic one. A delimiter may not close
- * on whitespace, and `_` may not close mid-word.
+ * The closing delimiter's position: a run longer than the delimiter lends its last characters
+ * to the close, and `_` may not close mid-word.
  */
 function findClosing(source: string, from: number, delimiter: string): number {
   const character = delimiter[0] ?? "";

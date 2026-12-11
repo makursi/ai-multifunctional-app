@@ -29,13 +29,8 @@ import { commandsInGroup } from "@/tools/rich-text-editor/core/commands";
 import { CONVERT_LABEL } from "@/tools/rich-text-editor/core/copy";
 
 /**
- * The block handle's rules (#229): what its menu offers, where the handle is
- * drawn, and the arithmetic a drop is decided by.
- *
- * Everything here is data or arithmetic that can be held without a DOM. Whether
- * the browser really draws the handle there is the hit-area Instrument's reading
- * (`block-handle-clearance`); whether a drag really reorders the document is the
- * browser gate's. This file is the rule both of them stand on.
+ * The block handle's rules: what its menu offers, where the handle is drawn, and the arithmetic a drop is
+ * decided by — data and arithmetic, so this file is the rule the gate and the Instrument stand on.
  */
 
 /**
@@ -50,7 +45,7 @@ const BLOCKS = [
 
 /**
  * A block the handle is drawn beside: tall enough that the top edges align. A
- * block shorter than the pair is a separate case, because #266 centres the pair on
+ * block shorter than the pair is a separate case, centred on it.
  * it.
  */
 const BLOCK = { bottom: 220, top: 120 };
@@ -96,16 +91,14 @@ describe("the block menu's words", () => {
     expect(BLOCK_RAIL_GAP).toBe(4);
     expect(BLOCK_RAIL_WIDTH).toBe(BLOCK_HANDLE_SIZE * 2 + BLOCK_RAIL_GAP);
     expect(BLOCK_RAIL_HEIGHT).toBe(BLOCK_HANDLE_SIZE);
-    // The canvas's inset is the rail plus the 8px clearance (#266).
+    // The canvas's inset is the rail plus the 8px clearance.
     expect(BLOCK_HANDLE_INSET).toBe(BLOCK_RAIL_WIDTH + 8);
   });
 });
 
 /**
- * The drop boundary: the index of the gap a block would land in, counted before
- * the dragged block is taken out. A block's own midpoint decides which side of it
- * the pointer is on, so the boundary changes exactly halfway down a block rather
- * than at its edges.
+ * The drop boundary: the index of the gap a block would land in, counted before the dragged block is taken
+ * out, with each block's midpoint deciding the side.
  */
 describe("dropBoundary", () => {
   it("answers 0 above the first block, and 0 for an empty document", () => {
@@ -132,12 +125,8 @@ describe("dropBoundary", () => {
 });
 
 /**
- * The index the dragged block ends at once it is taken out.
- *
- * Removing the source shifts every index after it down by one, which is the case
- * this function exists for: a block dropped after the last one lands at
- * `boundary - 1`, not at `boundary`. Dropping a block just above or just below
- * itself is no move at all.
+ * The index the dragged block ends at once it is taken out: removing the source shifts later indexes down, so
+ * a block dropped after the last one lands at `boundary - 1`.
  */
 describe("moveBlockIndex", () => {
   it("shifts a boundary after the source down by the removal", () => {
@@ -194,17 +183,8 @@ describe("dropIndicatorTop", () => {
 });
 
 /**
- * The position a menu's snapshot starts from, resolved against the document it is
- * about to act on (#268).
- *
- * The rail names a block by a position read from one version of the document, and
- * the document can change under a still pointer. The snapshot therefore re-answers
- * "which block is this": the block whose start is the last at or before the
- * position, the last block when the position is past the document's end, and
- * nothing when the document has no block at all. That last answer is the one the
- * page cannot produce — 清空 writes the two-node `EMPTY_DOCUMENT` — but the
- * function's contract has to give it, so this test's document type allows a
- * document with no block.
+ * The position a menu's snapshot starts from, resolved against the document it is about to act on: the last
+ * block at or before the position, the last block past the end, and nothing for a document with no block.
  */
 describe("blockPositionAt", () => {
   const schema = new Schema({
@@ -263,12 +243,8 @@ describe("blockPositionAt", () => {
 });
 
 /**
- * The handle's two homes.
- *
- * The site's geometry decides them: the content column is 960px with 16px of
- * inline padding, the canvas card is 720px wide, so the gutter beside the canvas
- * is `(content − 720) / 2`. It reaches 100px — the 92px rail plus 8px of clearance
- * — at a 952px viewport (#266), and stays under that width below it.
+ * The handle's two homes: the 960px column with 16px inline padding and the 720px card give a gutter of
+ * `(content − 720) / 2`, which reaches 100px at a 952px viewport.
  */
 describe("blockHandleHome", () => {
   it("keeps the handle in the page gutter at 952px and wider", () => {
@@ -288,17 +264,8 @@ describe("blockHandleHome", () => {
 });
 
 /**
- * The rail's placement at the ticket's five widths (#229, #236, #266).
- *
- * #236's acceptance criterion names 1024, so it joins the original four; the
- * canvas's measured left edge is the one the browser draws — 16px at 390, 24 at
- * 768, 68 at 856, 152 at 1024 and 360 at 1440 — and each case spells out where the
- * rail has to land: flush with the content column in the gutter, and flush with the
- * canvas's inner left edge in the inset. The rail is horizontal: `left` is the
- * pair's own left edge, and the whole pair shares one `top`.
- *
- * #266 moved the crossing from 856 to 952, so 856 is now an inset case, and the
- * pair's 92px width (not one control's 44) is what the gutter has to hold.
+ * The rail's placement at five widths, each spelling out where it lands: flush with the content
+ * column in the gutter, and flush with the canvas's inner left edge in the inset.
  */
 describe("placeBlockHandle", () => {
   const VIEWPORTS = [
@@ -322,7 +289,7 @@ describe("placeBlockHandle", () => {
   it("never reaches the text measure of the block it names, at any of the five widths", () => {
     // The text left is the canvas's inner edge plus its own padding: 20px when the
     // gutter holds the rail (the card's `p-5`), 100px when the canvas carries the
-    // inset (#266). Written out rather than derived from the module, so a changed
+    // inset. Written out rather than derived from the module, so a changed
     // placement has to be a changed expectation.
     const textLefts = [116, 124, 168, 172, 380];
 
@@ -365,7 +332,7 @@ describe("placeBlockHandle", () => {
   });
 
   it("centres the pair on a one-line block and top-aligns it on a tall one", () => {
-    // #266: a block shorter than the 44px pair is centred on — 28px above means
+    // A block shorter than the 44px pair is centred on — 28px above means
     // 8px above and 8px below — while a block as tall as the pair keeps its top.
     const viewport = { height: 900, width: 1024 };
     const canvas = { left: 152 };
@@ -408,20 +375,8 @@ describe("placeBlockHandle", () => {
 });
 
 /**
- * The menu's row plan (#235, #236).
- *
- * 块操作 is no longer a fixed tail of seven block-type rows: it draws the six
- * operations, a hairline, one 转换为 row where the block can become another, and
- * the rows the named node adds. The plan is the pure list the component renders,
- * so what the menu offers for a given block is a value a Node test can hold —
- * which rows exist and in what order.
- *
- * The image and table cases are not decoration. The template this Tool was
- * written against renders a node-specific row on the node it belongs to; a
- * picture and a table are not constructs a conversion command replaces in place
- * (the conversion commands are block-type commands, and an image or a table has
- * no block type to replace), so their plan carries the operations, the hairline
- * and their own row. A paragraph carries neither.
+ * The menu's row plan: the six operations, a hairline, one 转换为 row where the block can become another, and
+ * the rows the named node adds — what the menu offers as a value a Node test can hold.
  */
 describe("blockMenuRows", () => {
   const TARGET = {
@@ -457,9 +412,9 @@ describe("blockMenuRows", () => {
   });
 
   it("puts 对齐 beside 转换为, after it, as the second submenu of the menu", () => {
-    // The ticket's word is "beside": the two rows that open a menu are adjacent,
+    // The two rows that open a menu are adjacent,
     // 转换为 first because a conversion changes what the block is and alignment
-    // changes one of its attributes (#249).
+    // changes one of its attributes.
     const rows = blockMenuRows(TARGET);
     const submenus = rows.filter((row) => row.kind === "submenu");
 
@@ -505,7 +460,7 @@ describe("blockMenuRows", () => {
   });
 
   it("draws 对齐 only for the types that carry the attribute, and not for a list or a code block", () => {
-    // #249: `TEXT_ALIGN_NODE_TYPES` is the scope. A list, a quote, a table and a
+    // `TEXT_ALIGN_NODE_TYPES` is the scope. A list, a quote, a table and a
     // code block are not among them — the attribute never lands on their own node —
     // and the row's command would write nothing, so the plan does not draw it. The
     // two types that do carry it always have a value to name, `left` for the
@@ -535,7 +490,7 @@ describe("blockMenuRows", () => {
   });
 
   it("adds the language row to a code block, after 转换为", () => {
-    // #237: the code block was already in the conversion list, so its own row is a
+    // The code block was already in the conversion list, so its own row is a
     // fourth row after the one 转换为 draws — not a replacement for it.
     expect(blockMenuRows({ ...TARGET, ...UNALIGNED, node: "codeBlock" })).toEqual([
       ...OPERATIONS,
@@ -625,13 +580,8 @@ describe("blockMenuRows", () => {
 });
 
 /**
- * 对齐's three rows (#249), read off the named block's value rather than the
- * caret's.
- *
- * The rows are the command table's `align` group, so this asserts the pointer
- * between a row and the value it writes in both directions: the order and words
- * come from the table, and the row in force is the one whose command writes the
- * value the block carries. `active` is what the list turns into `aria-current`.
+ * 对齐's three rows, read off the named block's value rather than the caret's: the order and words come from
+ * the command table, and the row in force is the one whose command writes the block's value.
  */
 describe("blockAlignRows", () => {
   it("draws the command table's align group, in the table's order", () => {

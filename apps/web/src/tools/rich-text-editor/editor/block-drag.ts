@@ -2,20 +2,12 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
 /**
- * The mark on the block a drag is moving (#229).
+ * The mark on the block a drag is moving: a ProseMirror decoration rather than an attribute
+ * on the block's element, because ProseMirror reads a foreign attribute as a DOM mutation and
+ * redraws it away.
  *
- * It is a ProseMirror decoration rather than an attribute written onto the block's
- * element, and that is not a preference. ProseMirror observes its own editable
- * subtree: a foreign attribute set on a paragraph is read as a DOM mutation it did
- * not make, and it redraws the block to restore it — the attribute is gone before
- * the next frame, which is exactly what the gate caught. A decoration is the
- * supported way to paint a transient state on a node: the view owns it, and the
- * class survives every redraw because ProseMirror is the one drawing it.
- *
- * The plugin carries no document change, only a decoration set keyed by a
- * transaction meta. Meta-only transactions do not mark the document changed, so
- * starting or ending a drag never schedules a draft save; they do reach the view,
- * which is what redraws the block.
+ * The plugin carries no document change, only a decoration set keyed by a transaction meta, so
+ * a drag never schedules a draft save.
  */
 
 /** The class the canvas's own typography dims (`EDITOR_CLASS`). */

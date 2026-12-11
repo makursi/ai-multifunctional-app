@@ -16,19 +16,8 @@ import {
 } from "@/tools/rich-text-editor/core/upload-block";
 
 /**
- * The upload block's state, derived from what the live map holds (#273).
- *
- * The document carries an identity and nothing else, so everything the block shows
- * is a function of `Map<string, UploadBlockEntry>`: no entry is the fourth state
- * (the upload did not finish), an entry in a stage is that stage's word, and a
- * refusal is the sentence of the rule that refused the file. The function is pure
- * and takes no document and no React, which is why this table can be the whole of
- * its test: there is no rendering here to be wrong, and the gate/pure split is
- * `docs/adr/0003-vitest-for-unit-tests.md`.
- *
- * The refusals are the shared three from `core/admission.ts`, not a new vocabulary
- * (#216). The block says a refusal with the same sentence an insert paints on the
- * alert line, which is what makes one refusal one sentence rather than two.
+ * The upload block's state, derived from what the live map holds: no entry is unfinished, an entry in a stage is that
+ * stage's word, and a refusal is the rule's sentence.
  */
 
 const REFUSALS: readonly ImageRefusal[] = ["type", "count", "size"];

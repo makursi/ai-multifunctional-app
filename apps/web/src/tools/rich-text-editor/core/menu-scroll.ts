@@ -1,19 +1,10 @@
 /**
- * Keeping a menu's highlighted row inside the box that scrolls it (#258).
+ * Keeping a menu's highlighted row inside the box that scrolls it: only when the
+ * row is not fully visible, aligned to the nearest edge, and always on a whole
+ * pixel — a 44px row landed on a fraction reads 41 at the Instrument's resolution.
  *
- * The slash menu is capped by the surface that places it, and the highlight moves
- * with the arrow keys — so the row the keys are on has to be brought into that
- * scroller, or the keys move a highlight nobody can see. The arithmetic lives here
- * rather than in the component for the reason every other placement rule in this
- * Tool does: a Node test can hold it, and the component keeps only the reading the
- * browser has to answer (which element scrolls, where the row sits in it).
- *
- * Two rules in the answer have a history. It is always a whole pixel, because a
- * 44px row landed on a fraction reads 41 at the Instrument's resolution (#91, seen
- * on the cover generator's tab row). And it moves only when the row is not fully
- * visible, aligned to the nearest edge: centring every keypress is what
- * `scrollIntoView` would do, and it also walks the page — which an absolutely
- * positioned menu is not allowed to move under the reading.
+ * Centring every keypress is what `scrollIntoView` would do, and it walks the page
+ * as well; the arithmetic lives here so a Node test can hold it.
  */
 export interface MenuScroll {
   /** The scroller's visible height (`clientHeight`). */
@@ -31,12 +22,9 @@ export interface MenuScroll {
 /**
  * The `scrollTop` that reveals the row, on a whole pixel.
  *
- * A row already inside the scroller answers the whole pixel nearest the offset it
- * is at, so a keypress that stays in view moves nothing — or at most half a pixel,
- * when the platform left the scroller on a fraction. A row above the fold is put
- * against the top edge and one below it against the bottom edge; both are clamped
- * to what the scroller can actually travel, and the answer is rounded because the
- * walk that reads a row's hit area samples whole pixels.
+ * A row already inside the scroller answers the whole pixel nearest where it is;
+ * otherwise it is put against the nearest edge and clamped to the scroller's
+ * travel.
  */
 export function revealScrollTop({
   content,

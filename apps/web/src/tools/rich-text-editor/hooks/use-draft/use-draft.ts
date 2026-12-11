@@ -12,29 +12,20 @@ import {
 import { loadDraft, removeDraft, writeDraft } from "../../draft/draft-store";
 
 /**
- * The local draft: the document the visitor's browser holds, and the save status
- * the toolbar reports for it.
+ * The local draft: the document the visitor's browser holds, and the save status the toolbar reports.
  *
- * The hook is the only place the timer, the IndexedDB call and React live together.
- * The decisions — when a write is owed, when a timer is stale, which completion
- * counts — are in `core/save.ts`; the record's shape is in `core/draft.ts`; the
- * sentences are in `core/copy.ts`. This module wires them to the browser and
- * nothing more.
+ * This hook is the only place the timer, the IndexedDB call and React live together; the decisions are
+ * `core/save.ts`'s, the record's shape `core/draft.ts`'s and the sentences `core/copy.ts`'s.
  *
- * Restore is silent: the first read happens in an effect, and `initialDocument`
- * stays `null` until it answers. The editor is mounted only after it does, so a
- * visitor cannot type into an empty document that a late read would then replace.
+ * Restore is silent, and the editor mounts only after the first read answers.
  */
 export interface DraftController {
   /** `null` until the store has answered; the editor waits for it. */
   readonly initialDocument: JSONContent | null;
   readonly status: SaveStatus;
   /**
-   * The editor's content changed; start the debounce window.
-   *
-   * The parameter is named `next` rather than `document`: this module also reads
-   * the DOM's `document` for the visibility flush, and one name for two things is
-   * how a callback ends up asking the wrong one for `visibilityState`.
+   * The editor's content changed; start the debounce window. The parameter is `next` because this
+   * module also reads the DOM's `document`.
    */
   readonly change: (next: JSONContent) => void;
   /** 重试 after a failure: re-attempt the operation that was refused. */
@@ -44,13 +35,8 @@ export interface DraftController {
 }
 
 /**
- * The operation a write run is for.
- *
- * 清空 removes the record, so the same retry path can re-attempt the removal when
- * the store refuses it. Keeping the operation here rather than deriving it from the
- * current canvas is what makes "retry the same write" literal: a failed save is
- * re-attempted with the document that failed, not with whatever React has since
- * rendered.
+ * The operation a write run is for: 清空 removes the record, so the same retry path can re-attempt the
+ * removal when the store refuses it.
  */
 type DraftOperation =
   | { readonly kind: "save"; readonly document: JSONContent }

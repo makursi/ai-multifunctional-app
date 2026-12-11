@@ -4,13 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { markdownFromDocument } from "@/tools/rich-text-editor/core/markdown";
 
 /**
- * The Markdown writer, held in GFM's own terms.
- *
- * Every fixture is a JSON literal and every expectation is the Markdown a reader
- * of the file would see, written out here rather than produced by the writer's
- * helpers: a test that called the serializer to build its expectation would
- * agree with it whether or not it is right. Parsing the result back is the
- * import slice's subject (#211); this file holds what the bytes say.
+ * The Markdown writer, held in GFM's own terms: every fixture is a JSON literal and every expectation is the
+ * Markdown a reader would see, written out rather than produced by the writer's helpers.
  */
 
 afterEach(() => {
@@ -43,10 +38,10 @@ const documentOf = (...content: JSONContent[]): JSONContent => ({ content, type:
  */
 const IMAGE_SRC = "data:image/png;base64,iVBORw0KGgo=";
 
-/** A picture the store holds, as the document stores it: the same-origin path (#272). */
+/** A picture the store holds, as the document stores it: the same-origin path. */
 const STORED_SRC = "/api/images/photo.webp";
 
-/** The store's public host, as `core/blob-host.ts` reads it at build time (#272). */
+/** The store's public host, as `core/blob-host.ts` reads it at build time. */
 const PUBLIC_HOST = "store.example";
 
 const image = (attrs: Record<string, unknown> = {}): JSONContent => ({
@@ -54,7 +49,7 @@ const image = (attrs: Record<string, unknown> = {}): JSONContent => ({
   type: "image",
 });
 
-/** A block whose picture is not there yet: an identity and no content (#273). */
+/** A block whose picture is not there yet: an identity and no content. */
 const imageUpload = (): JSONContent => ({
   attrs: { id: "upload-1" },
   type: "imageUpload",
@@ -106,11 +101,8 @@ describe("the Markdown writer", () => {
   });
 
   /**
-   * 高亮 is the second inline-HTML construct (#230), and the sibling of underline:
-   * GFM has no highlight form, so the run is written in the one inline HTML this
-   * writer already uses. The mark is a mark, not a colour, so the file carries no
-   * fill and neither export can disagree about one. A table cell goes through the
-   * same mark writer, which is why it comes free.
+   * 高亮 is the second inline-HTML construct, and the sibling of underline: GFM has no highlight form, so the run is
+   * written in the one inline HTML this writer already uses.
    */
   it("writes a highlight as <mark>, inside a bold run and inside a table cell", () => {
     expect(
@@ -132,10 +124,8 @@ describe("the Markdown writer", () => {
   });
 
   /**
-   * Alignment's documented degradation (#230): GFM has no block-alignment syntax,
-   * so the words stay, the blocks keep their type, and only the layout is lost —
-   * the same shape as the image width. The document and the HTML export both keep
-   * it, so this is a degradation of the format rather than of the document.
+   * Alignment's documented degradation: GFM has no block-alignment syntax, so the words stay and only the layout is
+   * lost — the same shape as the image width.
    */
   it("keeps the words and drops an alignment Markdown cannot carry", () => {
     const markdown = markdownFromDocument(
@@ -364,14 +354,8 @@ describe("the Markdown writer", () => {
   });
 
   /**
-   * The upload block is dropped, not written (#273).
-   *
-   * The writer recurses into a node's children and an atom has none, so the block
-   * writes `""` and the document around it closes up. That is the wanted answer —
-   * the block is a picture that is not there, and an export cannot carry an
-   * upload — but it is an accident of shape rather than a rule the writer states,
-   * so the test pins it: a future branch that gives the node a text form would
-   * redden here before an export shipped an unfinished upload.
+   * The upload block is dropped, not written: the writer recurses into children and an atom has none, so the block
+   * writes `""`. This is an accident of shape rather than a stated rule, so the test pins it.
    */
   it("drops an upload block and closes the document around it", () => {
     const block = imageUpload();

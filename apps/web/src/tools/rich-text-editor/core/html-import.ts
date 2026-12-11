@@ -1,40 +1,14 @@
 /**
- * Sanitised HTML for the editor's paste and import paths (#211, tables and images #220).
+ * Sanitised HTML for the editor's paste and import paths: a fragment of the elements the
+ * schema knows, with scripts, styles, wrappers, event handlers, `javascript:` links and
+ * undrawable images dropped or unwrapped.
  *
- * The editor's schema is a closed list: a document has paragraphs, headings,
- * lists, quotes, code blocks, rules, images and tables, and inline text has bold,
- * italic, underline, strike, code, highlight and link. Everything else a pasted or
- * imported document may carry (scripts, stylesheets, a `<head>`, layout wrappers,
- * event handlers, `javascript:` URLs, a remote image, a `data:` URL over one of the
- * image limits) is either dropped or unwrapped here, before a parser ever sees it.
- * Two values are read out of a `style` attribute rather than dropped with it — an
- * image's percentage width and a paragraph's or heading's alignment — and both are
- * re-emitted in one canonical spelling.
+ * The output is a string, not JSON: the final conversion is TipTap's own parser in
+ * `setContent`, and writing a second ProseMirror parser here would be a second answer to a
+ * question the schema already answers (`apps/web/src/tools/rich-text-editor/rules.md`).
  *
- * The output is a fragment of the elements the schema does know, and the final
- * conversion to JSON is TipTap's own: the editor hands this markup to
- * `setContent`, whose DOMParser is the authority on the document that results.
- * That is why this module returns a string rather than JSON: writing a second
- * ProseMirror parser here would be a second answer to a question the schema
- * already answers, and the pure, Node-testable half is exactly the sanitising.
- *
- * The editor's paste path is the same function (`transformPastedHTML`), so a
- * pasted `<script>` and an imported `<script>` are removed by one rule rather
- * than two.
- *
- * An image source is kept when it is one of the two spellings this Tool writes
- * (#272) — the same-origin path the document stores or the absolute public URL
- * the exports write — or a `data:` URL this Tool can measure, and the latter
- * then meets the same admission an inserted file does — an import is a whole
- * document, so its batch starts empty and every image after the tenth is dropped
- * whatever its size. A source that fails leaves its alt text, which is the answer
- * the Markdown reader gives the same file (#220).
- *
- * The parser is a forgiving tokeniser over a small tree, not a browser: an
- * unclosed tag, a stray `<` or a mismatched closing tag is text or is closed by
- * its parent, and no input makes this throw. Text is entity-decoded on the way in
- * and escaped on the way out, so `&amp;` survives as one `&` rather than becoming
- * `&amp;amp;`.
+ * Two values are read out of a `style` attribute — an image's width and a block's
+ * alignment — and both are re-emitted in one canonical spelling.
  */
 
 import { importAdmission, type ImageRefusal, type ImportAdmission } from "./admission";
@@ -160,12 +134,9 @@ export interface HtmlImport {
 }
 
 /**
- * What an imported HTML file becomes: the fragment, and the rules its images broke.
- *
- * The two travel together because an import has a sentence to show about a refused
- * image (the one `core/copy.ts` gives every refusal), and the fragment alone cannot
- * carry it. The admission starts empty: an import replaces the document, so the
- * count is about the file's own images.
+ * What an imported HTML file becomes: the fragment, and the rules its images broke, which
+ * the fragment alone cannot carry. The admission starts empty because an import replaces
+ * the document.
  */
 export function importHtml(source: string): HtmlImport {
   const admission = importAdmission();
@@ -175,12 +146,9 @@ export function importHtml(source: string): HtmlImport {
 }
 
 /**
- * The sanitised fragment for a pasted or imported document.
- *
- * `""` means the source held nothing the editor can carry. Callers treat that as
- * an empty document rather than as markup. The refusal sentences are dropped here
- * because the paste path has nowhere to say one; the image is refused all the same,
- * and its alt text is what the document gets.
+ * The sanitised fragment for a pasted or imported document; `""` means the source held
+ * nothing the editor can carry. Refusal sentences are dropped here because the paste path
+ * has nowhere to say one.
  */
 export function sanitizeHtml(source: string): string {
   return importHtml(source).html;
@@ -432,21 +400,12 @@ function transformElement(element: ElementNode, context: SanitizeContext): HtmlN
 }
 
 /**
- * An `<img>` as the document's own image, or the alt text that remains of it.
+ * An `<img>` as the document's own image, or the alt text that remains of it: a source this
+ * Tool wrote is read back into the same-origin spelling, a `data:` source meets the
+ * admission an inserted file does, and a foreign source never becomes a picture.
  *
- * A source this Tool wrote is read back into the document's spelling (#272): both
- * the same-origin path and the absolute public URL an export writes become
- * `/api/images/<pathname>`, and a stored picture has no bytes in the document to
- * admit. A `data:` source then meets the admission an inserted file does, and an
- * image over a limit is one the document may not hold; a foreign `https:` image
- * never becomes a picture at all, because the CSP draws nothing from another
- * origin. In both refusals its alt text is the words that were written about it,
- * which is what a reader can still use; an image with no alt leaves nothing
- * rather than an empty node.
- *
- * `style` is not a kept attribute; the one value read from it is the percentage
- * width this Tool's own writer puts there, because that number is part of the
- * document — it is the Markdown export that has to drop it, not the HTML one.
+ * A `style` is not kept; the one value read from it is the percentage width this Tool's
+ * writer puts there, which is document content.
  */
 function transformImage(element: ElementNode, context: SanitizeContext): HtmlNode[] {
   const alt = element.attrs.alt ?? "";
@@ -466,10 +425,8 @@ function transformImage(element: ElementNode, context: SanitizeContext): HtmlNod
 }
 
 /**
- * The `<img>` an admitted source becomes, in the writer's own attribute order:
- * `src`, `alt`, then the percentage width when the element declares one. The two
- * admitted paths — this Tool's spelling and a `data:` URL — differ only in which
- * source reaches here, so the element is assembled once.
+ * The `<img>` an admitted source becomes, in the writer's own attribute order: `src`,
+ * `alt`, then the percentage width when declared.
  */
 function imageElement(src: string, alt: string, element: ElementNode): HtmlNode {
   // `src` first, in the order the writer puts them: the two are read back by the
@@ -494,15 +451,8 @@ function percentageWidth(element: ElementNode): number | null {
 }
 
 /**
- * Elements whose `style` may carry a block alignment: a paragraph, or a heading
- * 1–6.
- *
- * The set is derived from `core/align.ts`'s scope rather than written out, so the
- * levels the reader accepts and the levels the writer emits cannot drift. Since
- * #234 that scope is every heading level the document holds, so `h4`–`h6` carry
- * their alignment in and out like `h1`–`h3` do; before the levels were named the
- * style on one of them was dropped, because it was a state no toolbar row could
- * show or undo.
+ * Elements whose `style` may carry a block alignment: a paragraph, or a heading 1–6,
+ * derived from `core/align.ts`'s scope so reader and writer cannot drift.
  */
 const TEXT_ALIGN_ELEMENTS: ReadonlySet<string> = new Set([
   "p",
@@ -510,16 +460,9 @@ const TEXT_ALIGN_ELEMENTS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The canonical `text-align` style a paragraph or a heading declares (#230).
- *
- * This is `percentageWidth`'s sibling: `style` is not a kept attribute, and the
- * two values read out of it are the ones that are part of the document — an
- * image's width and a block's alignment. The value is put through
- * `core/align.ts`'s one whitelist and re-emitted from scratch, so
- * `TEXT-ALIGN:CENTER; color: red` arrives as `text-align: center`, `left` and
- * `justify` arrive as no style at all, and a style on anything but a p or an
- * h1–h6 is not an alignment. TipTap's own parser reads the attribute back from the
- * style this emits, which is why the canonical form has to be the CSS spelling.
+ * The canonical `text-align` style a paragraph or heading declares, put through
+ * `core/align.ts`'s one whitelist and re-emitted from scratch: `left` and `justify` arrive
+ * as no style at all.
  */
 function textAlignmentOf(element: ElementNode): string | null {
   if (!TEXT_ALIGN_ELEMENTS.has(element.tag)) return null;
@@ -531,13 +474,8 @@ function textAlignmentOf(element: ElementNode): string | null {
 }
 
 /**
- * A table, and the two wrapper elements a table may carry.
- *
- * `thead`, `tbody` and `tfoot` are not nodes of this document — its table is rows of
- * cells, and its first row is the header — so the wrappers are taken off and their
- * rows kept in order. Anything else directly inside the table (`caption`, stray
- * text) is not a cell and says nothing about the document; a table with no rows left
- * says nothing at all.
+ * A table, with the `thead`/`tbody`/`tfoot` wrappers taken off and their rows kept in
+ * order: those wrappers are not nodes of this document, whose first row is the header.
  */
 function transformTable(element: ElementNode, context: SanitizeContext): HtmlNode[] {
   const rows = tableRows(element).flatMap((row) => {
@@ -563,11 +501,8 @@ function tableRows(element: ElementNode): ElementNode[] {
 }
 
 /**
- * One row: its `<td>`/`<th>` cells, and nothing else.
- *
- * A row with no cells is dropped rather than kept as an empty grid line. A cell with
- * no content gets the paragraph its schema requires, so `<td></td>` is an empty cell
- * rather than a cell the parser has to invent content for.
+ * One row: its `<td>`/`<th>` cells, and nothing else; a row with no cells is dropped, and
+ * an empty cell gets the paragraph its schema requires.
  */
 function transformRow(row: ElementNode, context: SanitizeContext): HtmlNode | null {
   const cells = row.children.flatMap((child): HtmlNode[] => {
@@ -635,13 +570,9 @@ function languageOf(element: ElementNode | undefined): string {
 }
 
 /**
- * A list, and whether it is a task list.
- *
- * The editor's task list parses `<ul data-type="taskList">` with
- * `<li data-type="taskItem" data-checked>`, while the standalone HTML export
- * writes a plain `<ul class="task-list">` whose items carry checkboxes. Both are
- * read here and written back in the editor's own shape, which is what makes an
- * exported file importable again.
+ * A list, and whether it is a task list: both the editor's own markup and the export's
+ * plain `<ul class="task-list">` with checkboxes are read, and written back in the editor's
+ * shape.
  */
 function transformList(
   element: ElementNode,
@@ -732,11 +663,8 @@ function isChecked(element: ElementNode): boolean {
 }
 
 /**
- * Whether a string carries a character a URL must never contain.
- *
- * Written as a loop rather than a character range in a regular expression: the
- * range would be a control-character match, which the linter rejects as a likely
- * mistake, and here it is the point.
+ * Whether a string carries a character a URL must never contain; written as a loop because
+ * the character range would trip the linter as a likely mistake.
  */
 function hasControlCharacter(value: string): boolean {
   for (const character of value) {
@@ -749,11 +677,8 @@ function hasControlCharacter(value: string): boolean {
 }
 
 /**
- * A link destination worth keeping.
- *
- * Relative and fragment links stay. Absolute links must name a scheme this site
- * is willing to send a reader to; a `javascript:` or `data:` URL is not a link
- * the editor should carry, and the element is unwrapped to its words instead.
+ * A link destination worth keeping: relative and fragment links stay; an absolute link must
+ * name a scheme this site would send a reader to.
  */
 function safeHref(raw: string | undefined): string | null {
   if (raw === undefined) return null;

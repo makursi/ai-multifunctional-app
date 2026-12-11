@@ -10,12 +10,8 @@ import {
 } from "@/tools/rich-text-editor/core/image";
 
 /**
- * The image node's width rule (#216, #220).
- *
- * The rule is read by two entry points that see different shapes — the node's
- * `parseHTML` reads an element, the HTML writer reads JSON — so the test drives the
- * shared function instead of either caller: a clamp that only one of them applied
- * would still show up here as one number disagreeing with itself.
+ * The image node's width rule: the node's `parseHTML` reads an element and the HTML writer reads JSON, so the test
+ * drives the shared function rather than either caller.
  */
 describe("the image width rule", () => {
   it("reads both forms an HTML attribute can carry", () => {
@@ -44,11 +40,8 @@ describe("the image width rule", () => {
 });
 
 /**
- * What remains of an image that cannot be drawn (#220).
- *
- * The HTML sanitiser and the Markdown reader both answer this way, and so does the
- * Markdown reader's inline flattening: the words are the description the visitor
- * can still use, and an image with no alt leaves nothing rather than an empty node.
+ * What remains of an image that cannot be drawn: the words are the description the visitor can still use, and an
+ * image with no alt leaves nothing.
  */
 describe("the refused image's alt text", () => {
   it("keeps the words, and has nothing when the alt is empty or absent", () => {
@@ -61,18 +54,8 @@ describe("the refused image's alt text", () => {
 });
 
 /**
- * The three spellings of a stored picture (#272).
- *
- * The store answers with a pathname, the document stores the same-origin path,
- * and the two exporters write the absolute public URL. One table walks all three
- * in both directions: the importers read what the exporters write, so a rule
- * that could disagree with itself shows up here as a row that does not come
- * back.
- *
- * The host is a parameter rather than something this module reads. That is the
- * purity the conversion needs: `core/blob-host.ts` is the one module that reads
- * the environment, and the arithmetic below can be held by a table that sets
- * nothing.
+ * The three spellings of a stored picture: the store's pathname, the document's same-origin path and the exports'
+ * absolute URL, walked in both directions; the host is a parameter, so this table sets nothing.
  */
 describe("the three spellings of a stored picture", () => {
   const HOST = "store.example";

@@ -15,21 +15,11 @@ import {
 } from "@/tools/rich-text-editor/core/admission";
 
 /**
- * Admission, as the rules a visitor's file runs into (#216).
+ * Admission as the rules a visitor's file runs into: the external question — kept, or refused by which
+ * rule — with the limits exercised at their own edge.
  *
- * The module takes a file's first bytes and its declared size, so every case here
- * is the external question — "would this file be kept, and if not, which rule
- * refused it" — and none of them needs a DOM, a `File` or a browser. The limits
- * are exercised at their own edge (exactly the limit is admitted, one byte over is
- * refused) because an off-by-one here is a file the visitor cannot insert and
- * cannot explain. The document-wide byte total is not here because it no longer
- * exists (#270's fourteenth decision): a document is bounded by its count, and the
- * bytes it holds are bounded per file.
- *
- * The images below are the shortest heads that carry each format's signature: the
- * sniffer's contract is about the first bytes, so a real photograph and a
- * sixteen-byte prefix are the same input to it. The size is separate from the
- * bytes on purpose — that is what "the size is read before the file" means.
+ * The images below are the shortest heads that carry each format's signature; the size is separate from
+ * the bytes, which is what "the size is read before the file" means.
  */
 
 /** One megabyte in the unit the limits are written in. */
@@ -176,12 +166,8 @@ describe("imageUsage", () => {
 });
 
 /**
- * A block is a reservation before its file is a picture (#273).
- *
- * The block joins the document before the file's head is read, so a document is
- * at its ceiling the moment the blocks are in it: counting `image` nodes only
- * would let two fast drops each be admitted against a document that is about to
- * hold two pictures and has room for none. So a block counts as one of the ten.
+ * A block is a reservation before its file is a picture: counting `image` nodes only would let two fast
+ * drops be admitted against a document with room for one.
  */
 describe("an upload block in the document", () => {
   const block: JSONContent = { attrs: { id: "upload-1" }, type: "imageUpload" };
@@ -211,13 +197,8 @@ describe("an upload block in the document", () => {
 });
 
 /**
- * What a replacement is measured against (#218).
- *
- * 替换 swaps the bytes of an image the document already holds, so the image being
- * replaced is not one more image: a full ten-image document must still be able to
- * correct a picture. Reading the document's usage and taking the replaced node out
- * of it is that rule, and it is here rather than in the insert module so it can be
- * held without a browser.
+ * What a replacement is measured against: the replaced image is not one more image, so a full document
+ * can still correct its tenth picture.
  */
 describe("imageUsageAfterReplacement", () => {
   it("counts the replaced image out, so a full document can still swap one", () => {
@@ -236,13 +217,8 @@ describe("imageUsageAfterReplacement", () => {
 });
 
 /**
- * A data URL measured as if it were a file (#220).
- *
- * An imported document carries its images as strings, not as files, so the limits
- * have to reach into the string: the head is decoded from the payload's first
- * characters and the size from its own length. A source that is not a base64
- * `data:` URL answers `null` — there is no file there to measure, and the import
- * turns it into its alt text rather than calling it an image.
+ * A data URL measured as if it were a file: the head comes from the payload's first characters and the
+ * size from its own length; a source that is not base64 `data:` answers `null`.
  */
 describe("dataUrlImageProbe", () => {
   const PNG_1X1 =
@@ -271,12 +247,8 @@ describe("dataUrlImageProbe", () => {
 });
 
 /**
- * A whole document's images arriving at once (#220).
- *
- * The same rule as an insert, asked of a batch: the count starts empty because an
- * import replaces the document, and every image after the tenth is refused whatever
- * its size. The refusals accumulate in the order the images appeared, which is what
- * lets the import show the first one as its sentence.
+ * A whole document's images arriving at once: the count starts empty, and every image after the tenth is
+ * refused; the refusals accumulate in document order.
  */
 describe("importAdmission", () => {
   const PNG_1X1 =

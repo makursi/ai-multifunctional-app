@@ -16,42 +16,13 @@ import { insertionPointAfterSelectedNode } from "./insertion-point";
 import { uploadImageFile, type UploadOutcome } from "./upload-image";
 
 /**
- * The one path from a chosen file to a stored picture (#275).
+ * The one path from a chosen file to a stored picture: insert the block, admit the file, normalise
+ * and send the bytes, write the answer back.
  *
- * Every way in — the toolbar's 插入图片, the slash menu's 图片 row, 在上方插入, a drop,
- * a paste — ends here, and so does 换一个文件. That is the whole point: the block is
- * inserted, the file is admitted, the bytes are normalised and sent, and the answer
- * is written back, in one place. A second path would be a second admission and a
- * second insert, and the five ways in would start to disagree about what may join
- * the document.
- *
- * The order is the spec's fourth decision (#270): the block exists before the
- * file's head is read. It is the document's reservation for the picture, so a
- * refusal has somewhere to be shown and the visitor sees the picture's place
- * before any bytes move. The block carries only an identity (`core/upload-block.ts`);
- * what the upload is doing lives in the map beside the page (`upload-state.tsx`),
- * and this module is the half that drives it:
- *
- * - `inserted` puts a busy entry in the map with the controller 取消上传 aborts;
- * - `staged` is the pipeline's own report, one word per stage (#274's `onStage`);
- * - `stored` replaces the block with the `image` node the route's path names, in
- *   one transaction, and takes the entry out;
- * - `refused` keeps the rule that refused the file, so the block paints its own
- *   sentence;
- * - `unfinished` and `cancelled` take the entry out, which is what makes the block
- *   read 未完成 with 换一个文件.
- *
- * 换一个文件 is the same path with the block already in the document: it carries a
- * `replace` destination, so the chosen file fills that block rather than inserting
- * a second one beside it. 替换 in the image panel is the other half of the same
- * idea — a replacement rewrites an image's bytes rather than inserting — and it
- * uploads through the same pipeline while keeping the alt text and width the
- * visitor wrote.
- *
- * A refusal is one of admission's three rules and the block owns its sentence. An
- * unfinished upload is everything the visitor cannot act on differently — an
- * aborted request, a dropped connection, a 5xx, a 400 or 403 — and its only next
- * step is the same as a block restored after a reload: choose the file again.
+ * The block exists before the file's head is read, so it is the document's reservation for the
+ * picture and a refusal has somewhere to be shown. The map's six transitions are
+ * `core/upload-entries.ts`'s, and 换一个文件 is the same path with the block already in the document
+ * (`apps/web/src/tools/rich-text-editor/rules.md`).
  */
 
 /** Whether a dropped or pasted file is one this Tool should try to admit. */
@@ -63,10 +34,8 @@ function looksLikeImage(file: File): boolean {
 }
 
 /**
- * The image files in a drop or paste, in the order the platform lists them.
- *
- * A drop that carries no files (a moved node, dragged text, a link) answers an
- * empty list, which is how both handlers stay out of ProseMirror's way.
+ * The image files in a drop or paste, in the order the platform lists them; a drop with no files
+ * answers an empty list.
  */
 export function imageFiles(data: DataTransfer | null): readonly File[] {
   if (data === null) return [];
@@ -75,12 +44,8 @@ export function imageFiles(data: DataTransfer | null): readonly File[] {
 }
 
 /**
- * Alt text when nothing better is known: the file's own name without its extension.
- *
- * An `<img>` with no alt is announced by its file name at best and skipped at worst;
- * the visitor's name for the picture is the only description available before the
- * image panel (#218) offers a field for it. A name that leaves no words falls back
- * to the copy layer's word, because that fallback is a sentence a visitor reads.
+ * Alt text when nothing better is known: the file's own name without its extension, falling back
+ * to the copy layer's word.
  */
 function altFromName(name: string): string {
   const base = name.replace(/\.[^.]+$/, "").trim();
@@ -89,21 +54,8 @@ function altFromName(name: string): string {
 }
 
 /**
- * The live map's entry type and transition table are `core/upload-entries.ts`'s;
- * this module only dispatches actions into it. Both live in core because the table
- * is pure and Node-tested — keeping it here made the editor layer import its entry
- * type from a React context component, an upward dependency that had no reason to
- * exist.
- */
-
-/**
- * Where the block carrying `identity` starts, or `null` when the document holds no
- * such block.
- *
- * The position is read from the document rather than remembered from the insertion:
- * the upload is asynchronous, and the visitor can type, delete or undo while the
- * bytes move. Looking the identity up again is what makes the replacement land on
- * the block the visitor chose a file for, wherever it has moved to.
+ * Where the block carrying `identity` starts, or `null` when the document holds no such block; the
+ * position is read again when needed, because the upload is asynchronous.
  */
 export function uploadBlockPosition(document: ProseMirrorNode, identity: string): number | null {
   let found: number | null = null;
@@ -130,14 +82,8 @@ function uploadBlockAt(document: ProseMirrorNode, pos: number): ProseMirrorNode 
 }
 
 /**
- * What the chosen file is measured against: the document's images and reservations,
- * with this block's own reservation taken out.
- *
- * The block is the document's place for this picture (#273), so it must not compete
- * with the file it is reserved for: nine pictures and a block have room for the
- * tenth, and measuring the file against the block's own reservation would refuse it.
- * Every other reservation stays counted — a second block is another picture's place,
- * and that is exactly what the ceiling is for.
+ * What the chosen file is measured against: the document's images with this block's own reservation
+ * taken out, so nine pictures and a block still have room for a tenth.
  */
 function usageForChosenFile(document: JSONContent): AdmissionState {
   const usage = imageUsage(document);
@@ -153,20 +99,8 @@ interface StoredImageAttrs {
 }
 
 /**
- * Rewrite one upload block as the picture it was waiting for, in one transaction.
- *
- * One chain, so undo is one step: the replacement is a single transaction rather
- * than a delete and an insert, and the history stops at the state the visitor sees.
- * The block is found by identity at this moment rather than at its insertion
- * position, because the upload may have outlived a document change.
- *
- * `closeHistory` opens a new undo group, and it is not decoration. ProseMirror's
- * history joins two changes that happen close together and touch adjacent content,
- * and the insertion that put this block there and the replacement that fills it are
- * exactly that pair: at a fast upload one 撤销 would take the block away instead of
- * bringing it back. The spec's undo wart says an undo after a finished upload shows
- * the block as 未完成, so the replacement has to be its own group. The image panel's
- * 删除 carries the same expression for the same reason (#218).
+ * Rewrite one upload block as the picture it was waiting for, in one transaction, with
+ * `closeHistory` opening its own undo group so one 撤销 returns the block rather than removing it.
  */
 function replaceUploadBlockWithImage(
   editor: Editor,
@@ -191,22 +125,11 @@ function replaceUploadBlockWithImage(
 }
 
 /**
- * Insert the block a chosen file will fill, and run the one upload path (#275).
+ * Insert the block a chosen file will fill, and run the one upload path.
  *
- * `destination` is `core/image.ts`'s answer to where the file belongs: `above` is
- * 在上方插入's named block, `caret` is every path that inserts at the visitor's
- * selection (the toolbar's button, the slash menu's row, a drop and a paste), and
- * `replace` is 换一个文件's block, which is already in the document and must be
- * filled rather than duplicated.
- *
- * The block is in the document before the file is looked at. Its identity is
- * written with `newUploadIdentity()` — the attribute has no schema default, because
- * a default function would give every block the same identity — and the map entry
- * that follows carries the controller 取消上传 aborts.
- *
- * The promise settles when the upload does, which is what lets a drop of several
- * files admit them one at a time: the next file is measured against a document in
- * which this one's block already exists (and is counted as a reservation).
+ * `destination` is `core/image.ts`'s answer; the block is in the document before the file is looked
+ * at, and the promise settles when the upload does, so a drop of several files admits them one at a
+ * time.
  */
 export async function insertImageFile(
   editor: Editor,
@@ -287,23 +210,11 @@ export interface ImageReplacement {
 }
 
 /**
- * Replace one image's bytes with an uploaded file, or answer which rule refused it
- * (#218, #275).
+ * Replace one image's bytes with an uploaded file, or answer which rule refused it.
  *
- * `null` means the image now holds the new path, or that the upload did not finish
- * and nothing was touched: both leave the image as the visitor meant it, and neither
- * shows a sentence. A refusal is the three rules' and shows the copy layer's sentence
- * on the line the import and the clipboard use, with the picture exactly as it was:
- * a replacement has no block to carry the sentence, because the picture it targets
- * is already in the document.
- *
- * A replacement is not a second insert: it is measured with the replaced image taken
- * out (`imageUsageAfterReplacement`), so the tenth picture can be corrected. The
- * position is set explicitly rather than trusting whatever the selection is when the
- * file arrives: opening the picker, and the OS dialog in front of it, is enough time
- * for a focus change, and a replacement that rewrote the wrong image would be a
- * silent edit of the document. The alt text and width are deliberately not passed to
- * `updateAttributes` — it merges, so they keep the values the document already has.
+ * `null` means the image now holds the new path, or the upload did not finish and nothing was
+ * touched. The position is set explicitly because the picker and its dialog can move the focus, and
+ * the alt text and width are left alone.
  */
 export async function replaceImageFile(
   editor: Editor,

@@ -3,12 +3,8 @@ import { describe, expect, it } from "vitest";
 import { importFormatOf } from "@/tools/rich-text-editor/core/import";
 
 /**
- * Which parser a chosen file gets (#211).
- *
- * The name decides first, because the visitor picked a file with an extension and
- * the Tool should trust it. The content is only a tie-breaker for a name that
- * says nothing, and a bare text file then falls back to Markdown: the format this
- * Tool writes, and the one whose parser is forgiving.
+ * Which parser a chosen file gets: the name decides first, content is a tie-breaker only for a name that says
+ * nothing, and a bare text file falls back to Markdown.
  */
 
 describe("importFormatOf", () => {

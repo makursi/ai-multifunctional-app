@@ -9,12 +9,8 @@ import {
 import { IMAGE_UPLOAD_NODE } from "@/tools/rich-text-editor/core/upload-block";
 
 /**
- * The document's title and its emptiness (#211).
- *
- * `isEmptyDocument` is the question the import confirmation asks before replacing
- * a draft, so the fixtures below are the cases a visitor's draft can be in: the
- * starting two empty blocks, a title with an empty body, whitespace, a rule, and
- * an empty heading that is not a title.
+ * The document's title and its emptiness: the fixtures below are the cases a visitor's draft can be in — the
+ * starting two empty blocks, a title with an empty body, whitespace, a rule, an empty heading that is not a title.
  */
 
 const text = (value: string): JSONContent => ({ text: value, type: "text" });
@@ -83,13 +79,8 @@ describe("documentTitle", () => {
 });
 
 /**
- * An image is content, so replacing a draft that holds one has to ask (#216).
- *
- * `isEmptyDocument` is the only thing standing between an import and losing what the
- * visitor placed, and a picture is exactly the kind of thing a document can lose
- * without a word: it paints nothing in the text, so a "does it say anything" walk
- * that reads words alone answers no. The image is a leaf with no text of its own,
- * which is why it needs its own case rather than falling out of the paragraph ones.
+ * An image is content: a picture paints nothing in the text, so a "does it say anything" walk that reads words
+ * alone would answer no.
  */
 describe("an image in the document", () => {
   const image = {
@@ -108,15 +99,8 @@ describe("an image in the document", () => {
 });
 
 /**
- * An upload block is not content (#273).
- *
- * The reverse of the image case, and the same question underneath: would an
- * import lose something the visitor placed? A block is a picture that is not
- * there yet — a chosen file the page never finished sending — so a document
- * holding nothing but one is as empty as the document before the choice, and the
- * import asks no question. The walk answers this by not counting a leaf as
- * content; the spec names the rule, and this test is what keeps a future leaf
- * rule from quietly making the block content.
+ * An upload block is not content: it is a picture that is not there yet, so a document holding nothing but one is as
+ * empty as before the choice, and the walk answers by not counting a leaf.
  */
 describe("an upload block in the document", () => {
   const block: JSONContent = { attrs: { id: "upload-1" }, type: IMAGE_UPLOAD_NODE };

@@ -14,19 +14,8 @@ import {
 } from "@/tools/rich-text-editor/core/image-panel";
 
 /**
- * The image panel's rules, as data and arithmetic (#218).
- *
- * The words here are the ticket's own — 替换, 替代文本, 删除 and the four presets —
- * because the panel is the one surface where a visitor changes an image that is
- * already in the document, and the gate spells the same words out. The placement
- * cases are the ticket's other two promises: the bar never sits on the picture it
- * edits while either side has room for it, and it stays inside a 390px viewport
- * rather than hanging off the edge of a phone.
- *
- * The geometry is arithmetic rather than a measurement: this function is handed the
- * image's box, its own measured box and the viewport, and answers where the bar
- * goes. Whether the browser then draws it there is the gate's question; whether the
- * rule is right is this file's.
+ * The image panel's rules as data and arithmetic: the words the panel carries and the placement cases — the bar
+ * never sits on the picture while either side has room, and it stays inside a 390px viewport.
  */
 
 /** The image the panel is for, as a viewport rectangle. */
@@ -38,7 +27,7 @@ const SIZE = { height: 60, width: 300 };
 /** A desktop viewport with room above and below. */
 const DESKTOP = { height: 900, width: 1024 };
 
-/** The width the ticket names: the panel has to fit on a phone. */
+/** A phone-width viewport: the panel has to fit on a phone. */
 const PHONE = { height: 844, width: 390 };
 
 describe("IMAGE_WIDTH_PRESETS", () => {

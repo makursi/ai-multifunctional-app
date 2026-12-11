@@ -1,20 +1,10 @@
 /**
- * The table's rules: the size a one-step insert uses, and the words its contextual
- * menu carries.
+ * The table's rules that need no browser: the one size an insert uses and the
+ * seven words its contextual menu carries
+ * (`apps/web/src/tools/rich-text-editor/rules.md`).
  *
- * It lives in the pure core because the table's menu is data a unit test can hold
- * (#217): what each action is called, and in what order the menu draws them. Whether
- * a row really arrives is the gate's question, because only ProseMirror's schema can
- * answer it.
- *
- * There is no size to choose since #250: the 10 × 10 grid picker was its only
- * surface, and the Tool records that loss as a degradation in its `rules.md` rather
- * than keeping a surface for one number. `TABLE_DEFAULT_SIZE` is the only size the
- * Tool inserts, and the slash menu's 表格 row is the only entrance that inserts it.
- *
- * The seven actions' labels are here rather than in `editor/execute.ts` for the
- * reason the command table holds its own labels: the executor map is keyed by an id,
- * and the words a visitor reads are not the map's business.
+ * The ids are the keys of `editor/execute.ts`'s table executor map, so a row
+ * cannot exist without an action.
  */
 
 export interface TableSize {
@@ -23,10 +13,7 @@ export interface TableSize {
 }
 
 /**
- * The size every table insert uses.
- *
- * It is exported rather than written at the call site so the one entrance cannot
- * disagree with itself about what "insert a table" means.
+ * The size every table insert uses: 3 × 3, with the first row a header row.
  */
 export const TABLE_DEFAULT_SIZE: TableSize = { columns: 3, rows: 3 };
 
@@ -36,10 +23,8 @@ export const TABLE_MENU_LABEL = "表格操作";
 /**
  * What the contextual menu's seven rows are and what they are called.
  *
- * The ids are the keys of `editor/execute.ts`'s table executor map, so the menu
- * cannot grow a row with no action: `Record<TableOperationId, ...>` fails the build.
- * 删除表格 is last and unlike the two deletions above it: it ends the table's
- * existence, and what it leaves behind is a paragraph.
+ * The ids are the executor map's keys, so a menu row with no action is a `tsc`
+ * error. 删除表格 comes last: it ends the table's existence rather than its shape.
  */
 export type TableOperationId =
   | "add-row-before"

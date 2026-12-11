@@ -9,28 +9,12 @@ import { codeText, documentTitle, headingLevel } from "./document";
 import { DEFAULT_IMAGE_WIDTH, asImageWidth } from "./image";
 
 /**
- * The document as a complete, standalone HTML file (#210).
+ * The document as a complete, standalone HTML file: doctype, charset, `<title>`, an
+ * embedded stylesheet, and an `<article>` of the document's own elements.
  *
- * The exported file has to open on its own, away from this site: it carries a
- * doctype, a charset, the document's title in `<title>` and a small stylesheet,
- * and it names nothing it would have to fetch. The stylesheet is written in the
- * file rather than linked, and the font stack is the system's own — this site's
- * rule that nothing is loaded from a third party applies to what it exports too,
- * because the file a visitor sends someone must not become a request either.
- *
- * The markup is the document's own: every block and mark ProseMirror holds is
- * rendered as the element with that meaning, and every text run is escaped, so a
- * document that contains `<script>` is a document about `<script>`.
- *
- * An image carries its source — the absolute public URL of a stored picture, or
- * a `data:` URL's own bytes (#272) — and keeps the width the document carries as
- * the inline style the node stores (#219); a table becomes a semantic `<table>`
- * with a header row and a body. A highlighted run is `<mark>`, and a block's
- * alignment is a `style` on the element itself (#230); the stylesheet carries
- * the mark's fill per scheme, because the file has to open away from the site
- * that owns the token. The one thing this file asks a reader to fetch is a
- * stored picture, which is the point of the absolute spelling; a `data:` source
- * still asks for nothing.
+ * The file names nothing it would have to fetch except a stored picture's absolute
+ * URL; a `data:` source asks for nothing
+ * (`apps/web/src/tools/rich-text-editor/rules.md`).
  */
 
 /** The marks with a plain element, applied innermost first. */
@@ -46,13 +30,9 @@ const MARK_ELEMENTS = [
 type Mark = NonNullable<JSONContent["marks"]>[number];
 
 /**
- * The highlight's fill in one scheme, as the stylesheet's `mark` rule.
- *
- * The two values are read from `lib/tokens.ts`, which is the one module that owns
- * colour (#111) and the table `tokens.test.ts` measures in both schemes. The file
- * they are written into has to open away from this site and cannot read its custom
- * properties (#230), so the values travel as literals; that is not a second copy of
- * them, because the copy this function replaces was the one that could drift.
+ * The highlight's fill in one scheme, as the stylesheet's `mark` rule; the values come
+ * from `lib/tokens.ts` and travel as literals, because the file opens away from the site
+ * and cannot read its custom properties.
  */
 function markRule(scheme: Scheme): string {
   return `mark { background: ${tokens[scheme].highlight}; color: ${tokens[scheme].highlightInk}; }`;
@@ -107,13 +87,8 @@ function escapeHtml(text: string): string {
 }
 
 /**
- * A code block's language as a class attribute.
- *
- * The value is `core/code-language.ts`'s answer — the same rule 代码语言's field and
- * the Markdown fence read — and the class form is that module's `codeLanguageClass`
- * too: this writer does not know which characters a class carries, it only writes
- * the attribute the rule handed it. A cleared language answers `null`, and that is
- * no `class` attribute at all rather than `class=""`.
+ * A code block's language as a class attribute, from `core/code-language.ts`; a cleared
+ * language writes no attribute at all rather than `class=""`.
  */
 function languageClass(node: JSONContent): string {
   const className = codeLanguageClass(codeLanguageOf(node));
@@ -215,31 +190,16 @@ function renderList(node: JSONContent): string {
 }
 
 /**
- * An image's width as a percentage of the reading measure.
- *
- * The rule is `core/image.ts`'s, shared with the node: this writer is handed JSON
- * rather than a node, and a draft can be hand-edited, so the two entry points must
- * clamp and default the same way. Past the measure the picture would be the one
- * thing that overflows the column the width exists to keep it inside.
+ * An image's width as a percentage of the reading measure, through `core/image.ts`'s
+ * rule, so a JSON writer and the node clamp and default the same way.
  */
 function imageWidth(node: JSONContent): number {
   return asImageWidth(node.attrs?.width) ?? DEFAULT_IMAGE_WIDTH;
 }
 
 /**
- * A block's alignment as the one style attribute this format gives it (#230).
- *
- * The model stores `textAlign` on the block and HTML stores it as a style on the
- * same element; `left` is the attribute's absence, so a block that says it (or
- * says something outside the model) exports with no style at all. The canonical
- * form comes from `core/align.ts`, which the sanitiser reads with too, so the file
- * this writer produces and the file that reader accepts cannot disagree.
- *
- * The scope check is the same constant's: since #234 alignment is a property of
- * paragraphs and of every heading level 1–6, so an aligned H4–H6 exports with its
- * style like any other block. The guard stays a guard rather than being deleted
- * with the narrowing: it is the one place the writer reads the scope, and the
- * levels it names are what the sanitiser will accept back.
+ * A block's alignment as a `style` on its element; `left` is the attribute's absence, so
+ * it writes nothing, and the canonical form and scope come from `core/align.ts`.
  */
 function alignmentStyle(node: JSONContent): string {
   if (node.type === "heading" && !headingTakesAlignment(headingLevel(node))) return "";
@@ -250,18 +210,8 @@ function alignmentStyle(node: JSONContent): string {
 }
 
 /**
- * An image as `<img>`: its source, its alt text and the width the Markdown
- * writer has to drop.
- *
- * The source is the export's spelling (#272): a stored picture is written as its
- * absolute public URL, so the file still shows it away from this site, and a
- * `data:` source keeps its own bytes. Both writers ask `core/blob-host.ts` for
- * that one answer rather than each spelling the URL.
- *
- * Both attributes are escaped, so an alt with a `"` cannot end the attribute and
- * a source with an `&` stays one value. An image with no source has nothing to
- * paint; its alt text is what remains of it, which is the same answer the import
- * gives an image it cannot draw.
+ * An image as `<img>`: the export spelling of its source, its escaped alt text and the
+ * width the Markdown writer has to drop. An image with no source leaves its alt text.
  */
 function renderImage(node: JSONContent): string {
   const src = typeof node.attrs?.src === "string" ? node.attrs.src : "";
@@ -289,13 +239,9 @@ function renderCell(cell: JSONContent): string {
 }
 
 /**
- * A table as a semantic `<table>` (#219): the first row in `<thead>` with `<th>`
- * cells, the rest in `<tbody>` with `<td>` cells.
- *
- * The split is by row rather than by the cell node the document carries, so a
- * first row of `tableCell`s is still the header: both writers treat the first row
- * as the header, and a reader that gets two different answers from one document
- * would be reading two documents. A table with no cells says nothing.
+ * A table as a semantic `<table>`: the first row in `<thead>` with `<th>` cells, the rest
+ * in `<tbody>` with `<td>` cells. The split is by row, because both writers treat the
+ * first row as the header.
  */
 function renderTable(node: JSONContent): string {
   const rows = (node.content ?? []).filter((child) => child.type === "tableRow");
@@ -374,12 +320,8 @@ function renderBlock(node: JSONContent): string {
 }
 
 /**
- * The complete document: doctype, charset, title, stylesheet and the article the
- * document's blocks become.
- *
- * A document with no heading still opens with a name: `<title>无标题</title>` is
- * the same sentence the empty title block paints in the editor, so the browser
- * tab and the page agree about what this file is.
+ * The complete document; a document with no heading still opens with `<title>无标题`,
+ * the same sentence the empty title block paints.
  */
 export function htmlFromDocument(document: JSONContent): string {
   const title = documentTitle(document);

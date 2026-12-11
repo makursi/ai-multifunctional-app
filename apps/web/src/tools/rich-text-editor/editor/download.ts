@@ -2,19 +2,9 @@ import { imageDocumentSrc } from "../core/image";
 import { imageFileName } from "../core/naming";
 
 /**
- * The one blob-and-anchor download this Tool has (#210, #236).
- *
- * Both exports and 下载图片 write a file the same way: build the bytes, hand them
- * to a Blob, mint a temporary object URL, click an anchor named for the file, and
- * revoke the URL on the next task. The revoke is not immediate because the
- * browser has to have taken the bytes before the URL goes away, and an empty file
- * is the one failure a download cannot retry.
- *
- * It lives in `editor/` rather than `core/` because it is the browser half of the
- * job: the name is `core/naming.ts`'s rule and the bytes are the caller's, so the
- * only thing here is the anchor the platform needs. Two copies of it — one for
- * the exports, one for the image — would be two places for the revoke timing to
- * drift.
+ * The one blob-and-anchor download this Tool has: both exports and 下载图片 build the bytes,
+ * hand them to a Blob, mint a temporary object URL, click an anchor and revoke the URL on the
+ * next task — the browser has to take the bytes before the URL goes away.
  */
 export function downloadBlob(fileName: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
@@ -53,11 +43,8 @@ function dataUrlBytes(header: string, payload: string) {
 }
 
 /**
- * A `data:` URL parsed once: its type, and the bytes it carries.
- *
- * Both spellings below need the type (for the `Blob` and, for an image, the file
- * extension) and the bytes, so the prefix and the comma are walked here once. A
- * source that is not a `data:` URL with a decodable payload answers `null`.
+ * A `data:` URL parsed once: its type and the bytes it carries, both spellings needing both; a
+ * source that is not a decodable `data:` URL answers `null`.
  */
 interface ParsedDataUrl {
   readonly bytes: Uint8Array<ArrayBuffer>;
@@ -79,11 +66,8 @@ function parseDataUrl(src: string): ParsedDataUrl | null {
 /** What the download path needs that a caller or a test may replace. */
 export interface DownloadDependencies {
   /**
-   * The `fetch` a stored picture's bytes come through.
-   *
-   * The page leaves it out and gets the browser's own; the unit test hands in a
-   * function that answers without a socket, which is what keeps this half
-   * testable while the read route has a server behind it.
+   * The `fetch` a stored picture's bytes come through; the page leaves it out, a test hands in a
+   * function that answers without a socket.
    */
   readonly fetch?: typeof fetch;
 }
@@ -102,18 +86,11 @@ function responseMime(response: Response): string {
 }
 
 /**
- * The file one image's source downloads (#236, #278).
+ * The file one image's source downloads: a `data:` source is decoded, a same-origin path is
+ * fetched through the read route.
  *
- * A `data:` source is decoded here, as it always was: a draft written before #270
- * still carries its pictures' own bytes, and storing new pictures does not make
- * those unreadable. A stored picture is the same-origin path the document holds,
- * and its bytes come through the read route — the same GET the page drew the
- * picture with.
- *
- * `null` means this source is neither spelling: a hand-edited draft can hold an
- * address the node would draw but this path cannot write, and the answer is
- * "nothing happened" rather than a download of an empty file. A fetch that fails,
- * and a route with no picture at that path, are the same answer.
+ * `null` means this source is not one of the Tool's spellings, or the fetch failed; either way
+ * nothing is written rather than an empty file.
  */
 export async function imageDownloadFile(
   alt: string,
@@ -169,20 +146,10 @@ export async function imageDownloadFile(
 }
 
 /**
- * 下载图片: the named image's own source, under the name the document gives it
- * (#236, #278).
+ * 下载图片: the named image's own source, under the name the document gives it; both spellings
+ * become the same blob-and-anchor write.
  *
- * Both spellings of an image's source are one path here: a `data:` source is
- * decoded and a same-origin `/api/images/<pathname>` source is fetched, and both
- * become the same blob-and-anchor write. The alt text is the visitor's own
- * description of the picture (`core/naming.ts` turns it into a filename), and the
- * type is the source's own, so an admitted PNG is written as a `.png` and a
- * hand-edited WebP as a `.webp`.
- *
- * `false` means this source is not one this path can write — a hand-edited draft
- * can hold an address the node would draw but the download cannot fetch — and
- * nothing is written, rather than an empty file. A failed fetch answers the same;
- * either way nothing appears.
+ * `false` means nothing was written — a source this path cannot write, or a failed fetch.
  */
 export async function downloadImageSource(
   alt: string,

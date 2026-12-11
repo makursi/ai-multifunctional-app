@@ -1,18 +1,11 @@
 import { isStoredDraft, type StoredDraft } from "../core/draft";
 
 /**
- * The draft store: one IndexedDB database, one object store, one record.
+ * The draft store: one IndexedDB database, one object store, one record, written by hand because the
+ * Tool needs four operations — open, read, write, delete — and any wrapper is a larger dependency.
  *
- * Hand-written because the Tool needs four things and every wrapper around
- * IndexedDB is a dependency larger than those four: open, read, write, delete. The
- * store is private to this Tool and the record shape is in `core/draft.ts`; this
- * module only moves it in and out.
- *
- * The database opens lazily, on the first read or write. `next start` serves the
- * page before hydration, so nothing here may run at import time: the server has no
- * `indexedDB`, and a module that opened a connection on import would break the
- * prerender. Every function rejects with the browser's own error rather than
- * inventing one; the hook decides which of those failures reaches the interface.
+ * The database opens lazily on the first read or write, since `next start` serves the page before
+ * hydration and the server has no `indexedDB`.
  */
 const DATABASE_NAME = "rich-text-editor";
 const DATABASE_VERSION = 1;
@@ -37,10 +30,8 @@ function openDatabase(): Promise<IDBDatabase> {
       const database = request.result;
 
       /*
-       * One object store and no indexes: the single record is read by its key, and
-       * an index would be a second way to ask the same question. The store is
-       * created only when it is not there, so a future version that adds a store
-       * does not have to guard this one.
+       * One object store and no indexes: the single record is read by its key, and an index would be a
+       * second way to ask the same question.
        */
       if (!database.objectStoreNames.contains(STORE_NAME)) {
         database.createObjectStore(STORE_NAME);
@@ -93,17 +84,8 @@ type Operation = keyof typeof FAILURE;
 /**
  * Run one request in one transaction against the store, and settle with its value.
  *
- * The three operations are the same eight lines around one `get`, `put` or
- * `delete`: open a transaction, make the request, and turn whichever of the four
- * events fires first into a settlement. Written once, so the failure from a
- * refusal reaches the hook by the same path for all three — a refused write (a
- * quota, a clone error) rejects on the request's own `error`, and the abort that
- * follows it is ignored because the promise has already settled.
- *
- * A read settles on the request's `success` (its value is in hand); a write
- * settles on the transaction's `complete`, because resolving before the
- * transaction commits would report 已保存到本机 for a write the browser has not
- * accepted yet. Calling `resolve` twice is harmless: the second call is ignored.
+ * A read settles on the request's `success`; a write settles on the transaction's `complete`, because
+ * resolving before the commit would report 已保存到本机 for a write the browser has not accepted.
  */
 function inStore<T>(
   database: IDBDatabase,

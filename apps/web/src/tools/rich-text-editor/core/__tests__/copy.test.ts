@@ -22,23 +22,12 @@ import {
 } from "@/tools/rich-text-editor/core/copy";
 
 /**
- * The save status's words, held as wording rather than as implementation.
- *
- * These sentences are what a visitor reads beside the file menu, so the test spells
- * them out the way the gate spells out the placeholders: a copy change is then a
- * visible diff in two places and not a quiet drift between the code and its claim.
- * The punctuation rule is the site's (`apps/web/docs/design/copy.md`): Chinese copy
- * uses full-width punctuation, and neither an em dash nor its Chinese double form
- * appears in user-visible text.
+ * The save status's words, held as wording: the test spells them out so a copy change is a visible diff in two
+ * places. Punctuation is `apps/web/docs/design/copy.md`'s.
  */
 /**
- * The history controls' reasons (#207).
- *
- * A disabled undo or redo that says nothing is the dead end
- * `apps/web/docs/design/components.md` forbids. The two sentences are held here so
- * the reason is a wording rule rather than a string in the component, and so the
- * "nothing to undo" and "nothing to redo" cases cannot quietly become the same
- * generic sentence.
+ * The history controls' reasons: a disabled control that says nothing is the dead end
+ * `apps/web/docs/design/components.md` forbids, and each sentence names its own case.
  */
 describe("the history reasons", () => {
   it("says which history step is missing, per control", () => {
@@ -57,18 +46,8 @@ describe("the history reasons", () => {
 });
 
 /**
- * The block menu's disabled reasons (#229, #236).
- *
- * 上移 on the first block, 下移 on the last one and 拷贝文字 on a block with no
- * words are the rows of that menu that are greyed out, and each has to say why:
- * "nothing to do" would leave the visitor guessing whether the block is already
- * first, the document is broken, or the clipboard is unavailable. The sentences
- * are held here for the reason the history reasons are — the wording is a rule a
- * unit test can read, and the gate spells out the same words.
- *
- * 拷贝文字 is the row whose success is invisible, so its reason is the one that
- * has to be true when the row is disabled rather than merely true-sounding: the
- * block really has no words to give.
+ * The block menu's disabled reasons: 上移 on the first block, 下移 on the last and 拷贝文字 on a block with no
+ * words, each naming its own case so they cannot become one generic sentence.
  */
 describe("the block reasons", () => {
   it("names every disabled row's reason, and only those", () => {
@@ -93,13 +72,8 @@ describe("the block reasons", () => {
 });
 
 /**
- * The clipboard refusal (#236).
- *
- * 拷贝文字 writes through the browser's clipboard API, and that write can be
- * refused by a permission or by an insecure context. Copying is invisible when it
- * succeeds, so this sentence is the only moment the interface can say what
- * happened; it is held here for the reason every sentence in this layer is, and
- * it names the fallback a visitor still has.
+ * The clipboard refusal: copying is invisible when it succeeds, so this sentence is the only moment the interface
+ * can say what happened, and it names the fallback.
  */
 describe("the clipboard refusal copy", () => {
   it("says the browser refused, and what the visitor can do instead", () => {
@@ -145,14 +119,8 @@ describe("the save status copy", () => {
 });
 
 /**
- * The sentences the two menu surfaces carry.
- *
- * A wording test is a punctuation test here: the site's copy rule is that nothing a
- * visitor reads carries an em dash or a Chinese `——` (`apps/web/docs/design/copy.md`),
- * and the rule is enforced on the rendered HTML by the design checklist rather than
- * by a test — except for sentences that arrive in a popup, which are in no
- * pre-rendered HTML until a keystroke opens them. So the sentences are held here,
- * where the punctuation can be read without a browser.
+ * The sentences the two menu surfaces carry, held where their punctuation can be read without a browser
+ * (`apps/web/docs/design/copy.md`).
  */
 describe("the menu copy", () => {
   const sentences = [SLASH_MENU_LABEL, SELECTION_TOOLBAR_LABEL];
@@ -178,11 +146,8 @@ describe("the menu copy", () => {
 });
 
 /**
- * The import confirmation's words (#211).
- *
- * The dialog asks a question and offers two answers, so the test holds all four
- * sentences: the question is a question, the second sentence says what replacing
- * loses, and the answers are the verbs the buttons carry.
+ * The import confirmation's words: the dialog asks a question, its second sentence says what replacing loses, and
+ * the answers are the buttons' verbs.
  */
 describe("the import confirmation copy", () => {
   const sentences = [
@@ -213,15 +178,8 @@ describe("the import confirmation copy", () => {
 });
 
 /**
- * The three sentences an image is refused with (#216, #270).
- *
- * A refusal has to name the rule it broke, because the visitor's next move depends
- * on which one it was: a resized file fixes 过大, a different screenshot fixes 类型,
- * and a full document fixes neither. So the three are held apart here, with the
- * limits the rules actually enforce spelled out — the numbers exist in two places
- * (the admission module and these sentences) and only one of them can be wrong
- * without this test noticing. The retired byte total has no sentence and no rule
- * to disagree with.
+ * The three image refusal sentences, held apart with the limits they enforce spelled out: the numbers exist in two
+ * places, and only one of them can be wrong without this test noticing.
  */
 describe("the image refusal copy", () => {
   it("has one different sentence for each of the three rules", () => {
@@ -267,19 +225,8 @@ describe("the image refusal copy", () => {
 });
 
 /**
- * The upload block's words (#273).
- *
- * The block is where a visitor watches a picture being uploaded, so its three
- * stage words carry the distinction the block exists for: "the file is being
- * read" is not "it is being sent", and one generic 加载中 would read the same
- * while the wait meant two different things. The two controls are named after
- * their actions, and the unfinished sentence is the fourth state's whole face:
- * a block that came back across a reload has no upload behind it, and saying so
- * is what keeps "still uploading" from being a claim after the page is reopened.
- *
- * The sentences are held here for the reason every sentence in this layer is:
- * the wording is a rule, and the block exists only after a file is chosen, so it
- * is in no pre-rendered HTML for the checklist's punctuation sweep to find.
+ * The upload block's words: the three stage words carry the distinction the block exists for, the two controls are
+ * named after their actions, and the unfinished sentence is the fourth state's whole face.
  */
 describe("the upload block copy", () => {
   it("names each stage in its own word", () => {

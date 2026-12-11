@@ -4,12 +4,8 @@ import { describe, expect, it } from "vitest";
 import { exportFileName, imageFileName } from "@/tools/rich-text-editor/core/naming";
 
 /**
- * The filename rule: the document names itself, and no field asks for a name.
- *
- * Dates are constructed from local fields on purpose, because the rule reads a
- * visitor's own calendar day; a UTC-based expectation would pass in Greenwich and
- * be wrong in Shanghai. The cap is tested on the long title rather than on a name
- * whose date happened to be short, so the number in the name is the rule's.
+ * The filename rule: the document names itself. Dates are built from local fields on purpose, and the cap is tested
+ * on a long title so the number in the name is the rule's.
  */
 
 const documentWithTitle = (title: string): JSONContent => ({
@@ -82,13 +78,8 @@ describe("the export filename rule", () => {
 });
 
 /**
- * The image's filename (#236): 下载图片 writes the bytes the document holds, and
- * the name is the alt text the document describes them with.
- *
- * The extension comes from the `data:` URL's own type rather than from a fixed
- * list, because the node can hold any image type the browser draws after a
- * hand-edited draft; `jpeg` becomes `jpg` so the file opens under the extension
- * every platform has.
+ * The image's filename: 下载图片 writes the bytes the document holds, and the extension comes from the `data:` URL's
+ * own type, with `jpeg` written `jpg`.
  */
 describe("the image filename rule", () => {
   it("is the alt text, the day and the type's extension", () => {
