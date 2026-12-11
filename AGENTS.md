@@ -41,6 +41,8 @@ Next.js site made of single-purpose browser tools.
 | `pnpm check:comment-pointers --falsify`    | prove the pointer check can fail                   |
 | `pnpm check:instrument-comments`           | enforce ADR-0022's rule on the instruments         |
 | `pnpm check:instrument-comments --falsify` | prove the check can fail                           |
+| `pnpm check:primitive-comments`            | the generated Primitive layer carries no comment   |
+| `pnpm check:primitive-comments --falsify`  | prove the check can fail                           |
 | `pnpm check:banned-calls`                  | the source rules no linter can express             |
 | `pnpm check:banned-calls --falsify`        | prove the source rules can fail                    |
 | `pnpm gate`                                | the CI chain locally (`--full` adds build and e2e) |
