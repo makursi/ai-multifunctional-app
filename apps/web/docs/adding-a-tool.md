@@ -115,8 +115,9 @@ runner is a decision for the owner, not for one Tool.
    the full `pnpm test` at the end.
 4. **Run what runs locally, before pushing**:
    `pnpm fmt:check && pnpm check:readme && pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
-   The pre-push hook covers only `lint` and `typecheck`, so "the hook passed" is
-   not "the work is done".
+   The pre-push hook runs `pnpm gate` — the whole gate chain that needs no
+   build, not a subset (`package.json`'s `simple-git-hooks` owns that line) — so
+   "the hook passed" is "the chain passed".
 
    **Both browser tiers are CI's.** The gate (`pnpm e2e`) and the hit-area
    instrument (`pnpm --filter @toolbox/web touch-targets`) run on every push to
@@ -189,7 +190,8 @@ runner is a decision for the owner, not for one Tool.
   full-width and become a grid when the second Tool lands
   (`apps/web/docs/design/layout.md`), so the count of cells is the count of
   Tools.
-- `packages/<tool-name>`. A Tool is not a Package.
+- `packages/<tool-name>` — see _A Tool is not a Package_, the root `AGENTS.md`'s
+  rule.
 - A placeholder graphic, an invented logo, a fake screenshot.
 - A browser's or a codec's error text in the interface.
 - Putting back a Tool's output settings after the Tool decided against them
