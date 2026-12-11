@@ -34,7 +34,7 @@ describe("the menu's reveal scroll", () => {
   });
 
   it("leaves a fractional scroller on a whole pixel, with the row still in view", () => {
-    // A platform scroll can rest on a fraction (#91); the answer is a whole pixel,
+    // A platform scroll can rest on a fraction; the answer is a whole pixel,
     // rounded inward so the adjustment does not cut the row it found visible.
     expect(revealScrollTop({ ...menu, rowHeight: 44, rowTop: 88.5, scrollTop: 12.4 })).toBe(12);
     // The row's top is just inside the fold: rounding up to 13 would put it above.

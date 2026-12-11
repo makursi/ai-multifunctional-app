@@ -91,7 +91,10 @@ general rule is, so a third round re-derived it.
    repaired in the batch that touches their file. The evidence for a batch is
    that the diff is comment-only and that every deleted reason matches a
    sentence in the document that owns it; a reason that cannot be matched has
-   not been moved yet.
+   not been moved yet. **Batch 1 result (2026-12-11):** the reasons landed as
+   eight moves plus the source-rule guard's own record, and the re-derived
+   eight-row list with its reconciliation is in `docs/agents/design-notes.md`
+   under `One mechanism per comment`.
 
 7. **The rule has three homes, and none restates the others.** `AGENTS.md` holds
    the hard lines an agent must not need to look up. The model-invoked

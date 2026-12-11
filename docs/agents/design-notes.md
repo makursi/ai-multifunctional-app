@@ -2236,6 +2236,31 @@ false. The tree settled in one round; the spec is **#314** and the slices are
    design doc set stays Chinese, and a pointer crosses the boundary without
    translation.
 
+## Batch 1 result
+
+The 13 reasons of branch 6 landed as **8 moves plus the source-rule guard's own
+record**. The original 13-row list was not saved, so this is a re-derived pass
+over the post-repair tree; each row is a source comment whose reason now has a
+document that states it.
+
+| source                                                                                              | receiving document                                 |
+| --------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `apps/web/src/tools/rich-text-editor/RichTextEditor.tsx` (canvas typography and the focus ring)     | `apps/web/src/tools/rich-text-editor/rules.md`     |
+| `apps/web/src/tools/rich-text-editor/RichTextEditor.tsx` (the 720px reading measure)                | `apps/web/docs/design/layout.md`                   |
+| `apps/web/playwright.config.ts` (two workers, not one per core)                                     | `docs/adr/0012-playwright-for-the-browser-gate.md` |
+| `apps/web/src/app/layout.tsx` (the scheme script's attribute mismatch)                              | `apps/web/docs/design/colour.md`                   |
+| `apps/web/src/components/site-header/site-header.tsx` (the decorative mark)                         | `apps/web/docs/design/components.md`               |
+| `apps/web/src/lib/site.ts` (a page's metadata replaces what it inherits)                            | `apps/web/docs/adding-a-tool.md`                   |
+| `apps/web/src/tools/image-converter/core/__tests__/failures.test.ts` (stricter than the copy rules) | `apps/web/src/tools/image-converter/rules.md`      |
+| `scripts/assets.py` (the 1320×990 floor written twice)                                              | `apps/web/docs/design/assets.md`                   |
+
+The guard's own 50-line rationale is the ninth: it moved to
+`docs/adr/0024-the-source-rule-guard-is-a-text-scan.md` before its comment
+shrank (#319). The difference between 13 and 8 is classification under the
+topic-and-mechanism test, not a missing move: the re-derived pass read the
+remaining five as reasons the post-repair tree already states in the document
+that owns their topic.
+
 ## Open branches
 
 - **The remaining note surface is governed, not swept.** The 107 paragraphs of

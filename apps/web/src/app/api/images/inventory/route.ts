@@ -14,7 +14,7 @@ import { isInventoryRequestAuthorised, listStoredObjects } from "@/server/image-
 
 /**
  * A 404 indistinguishable from a missing picture's: the read route's 404 is the shape this
- * one must match, and that route is deliberately unchanged (#281), so the two headers are
+ * one must match, and that route is deliberately unchanged, so the two headers are
  * repeated here rather than exported from it.
  */
 function notFound(): Response {

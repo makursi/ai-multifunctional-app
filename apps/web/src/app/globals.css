@@ -86,7 +86,7 @@
  * A control smaller than the floor needs its overlay to clear it by a margin: the export
  * panel's 32x18 switch reaches 21 sample points each way where a 36px control's reaches
  * 22, and the walk requires both sides, so the new layer's overlays are 46px rather than
- * 44 — a re-expression of #91's remedy rather than a second threshold. A replaced
+ * 44 — a re-expression of the floor's remedy rather than a second threshold. A replaced
  * element is the other half: an `<input>` paints no `::after`, so its 44px has to come
  * from the layout (the export panel's filename field measured 35 with `h-11`)
  * (`apps/web/docs/design/components.md`).

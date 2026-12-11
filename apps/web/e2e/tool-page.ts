@@ -100,7 +100,7 @@ export type RowPart = (typeof ROW_PARTS)[number];
  * and drops anything outside them without a word (`AGENTS.md` → Gotchas), and at
  * 1280×900 the last format cards start below the fold.
  *
- * The two elements are addressed by the incoming layer's own names since #164: the
+ * The two elements are addressed by the incoming layer's own names: the
  * box is the Primitive's `data-slot="checkbox"` and the words are the `<label for>`
  * beside it. A selector that no longer matches reads as a row with no geometry
  * rather than as a stale address.
@@ -160,7 +160,7 @@ export async function toggleFormat(page: Page, label: string): Promise<void> {
 /**
  * The control a format row's label points at — the element the keyboard reaches.
  *
- * Since #164 it is the registry's `Checkbox`, which is a `<button role="checkbox">`
+ * It is the registry's `Checkbox`, which is a `<button role="checkbox">`
  * rather than an `<input>`: Radix draws the toggle itself. The label still names it
  * (`<label for>`), and a key still toggles it — Space is the checkbox's own key in
  * the ARIA pattern, which is what the keyboard test presses.
