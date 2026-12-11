@@ -1,8 +1,7 @@
 /**
- * The four ratio presets and their pixel bases, decided in issue #50. The 4:3
- * base (1320×990) is the same size as the site's own Tool Card covers
- * (`apps/web/docs/design/assets.md`), so this Tool can produce the site's covers
- * too — a side benefit, not the reason it exists.
+ * The four ratio presets and their pixel bases: the 4:3 base (1320×990) matches the
+ * site's Tool Card cover frame, a side benefit rather than the reason the Tool
+ * exists (`apps/web/docs/design/assets.md`).
  */
 export type Ratio = {
   key: string;

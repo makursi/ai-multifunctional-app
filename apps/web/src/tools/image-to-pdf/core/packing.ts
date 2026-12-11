@@ -1,32 +1,16 @@
 import { zlibSync } from "fflate";
 
 /**
- * RGBA pixels in, a PDF image stream's samples out.
- *
- * PNG and WebP cannot go into a PDF the way a JPEG can: there is no filter that
- * carries their own compressed bytes through intact. So the browser decodes them
- * and this module turns what a decoder gives back into what the writer needs:
- * packed RGB samples, composited onto white, optionally zlib-compressed for
- * `/FlateDecode`.
- *
- * Both halves are pure. No canvas, no `ImageData`, no `File` and no DOM: the
- * decoder belongs to the Worker, and this module only moves numbers. That is
- * what lets a unit test hold the one rule a mistake here would break loudly — a
- * transparent pixel must become paper, not a black rectangle — without a browser
- * in the loop.
+ * RGBA pixels in, a PDF image stream's samples out: packed RGB composited onto
+ * white page paper, optionally zlib-wrapped for `/FlateDecode`, with no canvas or
+ * DOM in the loop (`apps/web/src/tools/image-to-pdf/rules.md`).
  */
 
 /**
- * Pack RGBA samples into the RGB triples a `/DeviceRGB` image stream carries.
+ * Pack RGBA samples into the RGB triples a `/DeviceRGB` image stream carries,
+ * resolving transparency as ink over paper (`apps/web/src/tools/image-to-pdf/rules.md`).
  *
- * A PDF image has no alpha channel in this Tool, and a page is white paper, so
- * transparency is resolved per channel the way ink over paper is:
- * `c * a + 255 * (1 - a)`, with `a` the alpha as a fraction. Dropping the alpha
- * instead would write every transparent pixel as black.
- *
- * `rgba` must be exactly `width * height * 4` bytes; anything else is a caller's
- * mistake, and writing it would produce an image whose samples run out before
- * its width and height do.
+ * `rgba` must be exactly `width * height * 4` bytes.
  */
 export function packRgb(rgba: Uint8Array, width: number, height: number): Uint8Array<ArrayBuffer> {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
@@ -60,13 +44,9 @@ export function packRgb(rgba: Uint8Array, width: number, height: number): Uint8A
 }
 
 /**
- * The packed samples, zlib-wrapped.
- *
- * PDF's `/FlateDecode` is **zlib**, not raw deflate: a reader expects the
- * two-byte zlib header and the checksum `zlibSync` writes, and a raw
- * `deflateSync` stream is a file the reader refuses. There is no `/DecodeParms`:
- * the samples are written as they are, with no predictor, which
- * `docs/adr/0020-the-pdf-writer-is-ours.md` records as the deliberate choice.
+ * The packed samples, zlib-wrapped: PDF's `/FlateDecode` is zlib rather than raw
+ * deflate, and the stream carries no `/DecodeParms`, because the samples are
+ * written with no predictor (`apps/web/src/tools/image-to-pdf/rules.md`).
  */
 export function flateRgb(rgba: Uint8Array, width: number, height: number): Uint8Array<ArrayBuffer> {
   // `new Uint8Array` copies a view into a plain ArrayBuffer: the writer transfers

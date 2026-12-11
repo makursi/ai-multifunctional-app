@@ -30,9 +30,9 @@ describe("system-font hints", () => {
 });
 
 /**
- * The three sentences a disabled control on this page says, and the property the
- * component cannot show on its own: that two states disabling one control read
- * *differently*, which is the rule `components.md` states.
+ * The three sentences a disabled control on this page says, and that two states
+ * disabling one control read *differently*
+ * (`apps/web/docs/design/components.md`).
  */
 describe("disabled-control reasons", () => {
   it("says nothing while the background's post-processing is enabled", () => {
