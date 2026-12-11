@@ -46,7 +46,6 @@ const BLOCKS = [
 /**
  * A block the handle is drawn beside: tall enough that the top edges align. A
  * block shorter than the pair is a separate case, centred on it.
- * it.
  */
 const BLOCK = { bottom: 220, top: 120 };
 
