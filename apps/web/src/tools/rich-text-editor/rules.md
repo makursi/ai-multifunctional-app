@@ -513,7 +513,8 @@
   `modal={false}`；焦点还给触发器、点外面关闭这两条行为不受影响。
 - **装 Primitive 随第一个消费者**（#259）：生成后没人用的不留（`components.md`
   里三次删除的先例）。`dropdown-menu` 带来 `lucide-react` 的三个图标，按
-  `command.tsx` 的先例换成 Phosphor 字面量并在文件头记一笔；`separator`
+  `command.tsx` 的先例换成 Phosphor 字面量，改动记录在
+  `apps/web/docs/design/components.md`；`separator`
   没有图标，不需要记录。行高（约 32px → 44px）与 `.touch-target`
   在调用点覆盖，Primitive 本身不改。
 - **两个量具都不新增缝**：文件菜单的行仍由 `files` 钩子按触发器的
@@ -1336,7 +1337,8 @@
   `Button`（ghost 变体、44px 自己的框、`.touch-target` 挂在按钮自己身上、`gap-3`
   让两个命中区不相邻），不是手画的链接或 div。
 - **`Spinner` 是生成的，不是写的**：`components/ui/spinner.tsx` 由根 `AGENTS.md`
-  指定的包装器生成，随后按站点规则改了三处，改在文件头记着：字形换成 Phosphor 字面量类（注册表带的是
+  指定的包装器生成，随后按站点规则改了三处，记录在
+  `apps/web/docs/design/components.md`：字形换成 Phosphor 字面量类（注册表带的是
   `lucide-react`，不是本仓的依赖）；旋转写成
   `motion-safe:animate-spin`（`apps/web/docs/design/motion.md` 把动效都放在
   `prefers-reduced-motion: no-preference`
