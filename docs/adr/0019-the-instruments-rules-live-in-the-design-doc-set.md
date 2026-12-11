@@ -1,5 +1,14 @@
 # The instruments' rules live in the Design doc set
 
+> **Superseded by [ADR-0022](0022-the-instruments-knowledge-lives-in-a-skill.md)
+> (2026-12-11).** The rules still live in the Design doc set; what changed is
+> everything ADR-0019 left beside the scripts. The usage block, each Claim's
+> prose, the per-function and per-wait reasons, and the comment-shaped lines
+> inside the page-side expressions moved into the model-invoked `instruments`
+> skill, the scripts carry no comments, and a manifest replaced the first-line
+> pointer. The history below is kept as it was written; read ADR-0022 for the
+> current arrangement.
+
 > **Scope**: this decision binds the **Instrument tier** — the scripts under
 > `apps/web/scripts/` (`touch-targets.mjs`, `ui-fingerprint.mjs`, `cdp.mjs` and
 > the pure `cdp-response.mjs`) and the module that now owns their rules,

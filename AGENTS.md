@@ -22,21 +22,22 @@ Next.js site made of single-purpose browser tools.
 
 ## Commands
 
-| Command                   | Purpose                                            |
-| ------------------------- | -------------------------------------------------- |
-| `pnpm dev`                | run the site via `turbo run dev`                   |
-| `pnpm start`              | serve the production build                         |
-| `pnpm build`              | production build                                   |
-| `pnpm lint`               | `oxlint --type-aware --deny-warnings` per package  |
-| `pnpm lint:fix`           | same, with `--fix`                                 |
-| `pnpm typecheck`          | `tsc --noEmit` per package                         |
-| `pnpm test`               | run Vitest via `turbo run test`                    |
-| `pnpm e2e`                | the browser gate below, via `turbo run e2e`        |
-| `pnpm fmt`                | format the repo with Oxfmt                         |
-| `pnpm check:readme`       | check the two READMEs against each other           |
-| `pnpm check:docs`         | check the instruments' pointers both ways          |
-| `pnpm check:banned-calls` | the source rules no linter can express             |
-| `pnpm gate`               | the CI chain locally (`--full` adds build and e2e) |
+| Command                          | Purpose                                            |
+| -------------------------------- | -------------------------------------------------- |
+| `pnpm dev`                       | run the site via `turbo run dev`                   |
+| `pnpm start`                     | serve the production build                         |
+| `pnpm build`                     | production build                                   |
+| `pnpm lint`                      | `oxlint --type-aware --deny-warnings` per package  |
+| `pnpm lint:fix`                  | same, with `--fix`                                 |
+| `pnpm typecheck`                 | `tsc --noEmit` per package                         |
+| `pnpm test`                      | run Vitest via `turbo run test`                    |
+| `pnpm e2e`                       | the browser gate below, via `turbo run e2e`        |
+| `pnpm fmt`                       | format the repo with Oxfmt                         |
+| `pnpm check:readme`              | check the two READMEs against each other           |
+| `pnpm check:docs`                | check the instruments' manifest both ways          |
+| `pnpm check:instrument-comments` | the instrument scripts carry no comments           |
+| `pnpm check:banned-calls`        | the source rules no linter can express             |
+| `pnpm gate`                      | the CI chain locally (`--full` adds build and e2e) |
 
 **The two instruments** live in `apps/web/scripts/` (`node:` plus CDP, against
 the Chromium `instrument-browser.mjs` starts — the launcher measures nothing and
@@ -50,8 +51,9 @@ declares. **CI runs that one**, with its falsification mode, as the Hit areas
 step in `.github/workflows/ci.yml` — after the gate, on the build the gate
 already drove, with the browser the gate pinned. What it can fail on is in the
 instruments' module (`apps/web/docs/design/instruments.md#touch-targets`), and
-the usage of both, including the Chrome they need already running, is in each
-script's header comment.
+how to run or edit either instrument — including starting the browser with
+`pnpm --filter @toolbox/web instrument-browser` — is in the model-invoked
+`instruments` skill (`.agents/skills/instruments/SKILL.md`).
 
 `pnpm e2e` is the other half, and it **is** a `turbo` task: `@playwright/test`
 against a production build, in `apps/web/e2e/`, never on `dev`. **The gate's

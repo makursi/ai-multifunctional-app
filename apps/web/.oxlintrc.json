@@ -8,5 +8,19 @@
     // Obsolete with the automatic JSX runtime (React 17+).
     "react/react-in-jsx-scope": "off"
   },
+  "overrides": [
+    {
+      // These three scripts print their result; `no-console` is a warning for
+      // application code, not for a script whose output is the check.
+      "files": [
+        "scripts/instrument-browser.mjs",
+        "scripts/touch-targets.mjs",
+        "scripts/ui-fingerprint.mjs"
+      ],
+      "rules": {
+        "no-console": "off"
+      }
+    }
+  ],
   "ignorePatterns": [".next", "node_modules", "next-env.d.ts"]
 }

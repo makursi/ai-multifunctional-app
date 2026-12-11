@@ -1,6 +1,6 @@
 # 量具
 
-> **管什么**：两个量具各自读什么、一次读数怎么取出来、以及它们共用的那层连接和那一行启动命令。**和它一起读**：`apps/web/docs/design/components.md`（44px 那条规则与它的例外）、`apps/web/docs/design/checklist.md`（合并前要跑的那一遍）、`docs/adr/0012-playwright-for-the-browser-gate.md`（量具与门禁的分工）、`docs/adr/0015-the-shared-connection-layer-owns-the-navigation.md`（共享连接层的边界）。
+> **管什么**：两个量具各自读什么、一次读数怎么取出来、以及它们共用的那层连接和那一行启动命令。**和它一起读**：`apps/web/docs/design/components.md`（44px 那条规则与它的例外）、`apps/web/docs/design/checklist.md`（合并前要跑的那一遍）、`.agents/skills/instruments/SKILL.md`（用法、代码地图、每条 Claim 的散文与每条读数的理由）、`docs/adr/0012-playwright-for-the-browser-gate.md`（量具与门禁的分工）、`docs/adr/0015-the-shared-connection-layer-owns-the-navigation.md`（共享连接层的边界）、`docs/adr/0022-the-instruments-knowledge-lives-in-a-skill.md`（为什么知识在 skill 里）。
 
 **量具（Instrument）是 `apps/web/scripts/` 里的 `node:`
 脚本**：连上一个已经在跑的 Chrome，把渲染出来的页面读成数字；代码是**两个量具、它们的共享连接层与共用启动脚本**，一共六个文件（`touch-targets.mjs`
@@ -12,12 +12,16 @@
 一节写全两个量具共用的那层连接，以及两者共用的那一行启动命令（`instrument-browser.mjs`，#303）；每个具名
 **Claim** 自己的话（它的 `about`、它的证伪路线、它印的行）跟着名册留在
 `touch-target-claims.mjs` 里，读数表达式留在
-`touch-targets.mjs`：两个模块之间是有意的循环，为什么它是确定的写在那个模块的头注释里。两个量具共用的读数语义在下一节。
+`touch-targets.mjs`：两个模块之间是有意的循环，为什么它是确定的写在
+`.agents/skills/instruments/references/touch-target-claims.md` 的
+`Why the module exists` 一节。两个量具共用的读数语义在下一节。
 
 **不归本文件**：44px 规则归 `apps/web/docs/design/components.md`；层顺序归
 `apps/web/docs/design/checklist.md`；一个 Tool 自己的规则归
 `src/tools/<slug>/rules.md`；量具与门禁谁断言什么归
-`docs/adr/0012-playwright-for-the-browser-gate.md`。**用法也不在这里**（命令行、以及它要的那个已经跑着的 Chrome）：那待在每个脚本的头注释里，跑的地方就是查到它的地方；启动浏览器的那一行只有一处，见
+`docs/adr/0012-playwright-for-the-browser-gate.md`。**用法也不在这里**（命令行、以及它要的那个已经跑着的 Chrome）：那在
+`.agents/skills/instruments/SKILL.md` 的 `Run either instrument`
+一节，量具任务到来时由 skill 的 description 带进上下文；启动浏览器的那一行只有一处，见
 `cdp` 一节。
 
 ## 读数的语义
@@ -153,8 +157,9 @@ PDF 的结果行读在三个位置**（顶部、正中、底部）：正中证�
 `role="menu"`，钩子先把光标放到正文段开头（**#258 起是键盘**：先 `focus`
 编辑器，再 Ctrl+Home 与一次 ArrowDown——刚被「清空」清过的文档上，坐标按下可能只让编辑器拿到焦点而选区不动（`elementFromPoint`
 答的是那个 `p`，DOM 选区停在上一个面留下的位置，`--falsify`
-跑里量到过；`typeLongDocument`
-的注释记着同一个缺陷），而用一个按键去修一个没落下的光标会把真正的原因藏起来，所以键盘是首选的落点，不是失败的修补；程序化的 DOM 范围也不一定被 ProseMirror 当成选区，实测打字会落到别处）、输入
+跑里量到过；`.agents/skills/instruments/references/touch-targets.md` 的
+`typeLongDocument`
+一节记着同一个缺陷），而用一个按键去修一个没落下的光标会把真正的原因藏起来，所以键盘是首选的落点，不是失败的修补；程序化的 DOM 范围也不一定被 ProseMirror 当成选区，实测打字会落到别处）、输入
 `/`、按名字等菜单，**先把菜单自己的盒子读下来**（#258：菜单由摆放它的面加了 cap 并自己滚动，而走行会滚它，所以盒子取在走行之前），再把每一行先滚进菜单自己的滚动区、把
 `scrollTop` 落到整像素，然后滚页面把行带进视口，按 `hit-areas`
 的走法量一遍；菜单是 `position: absolute`
@@ -196,7 +201,9 @@ scrolling 把光标带回视口，读完用页面自己的「清空」还原—�
 是求值一条 Claim 的唯一通路，所以证伪模式重跑的是**那条**守卫而不是它的副本。每条 Claim 自己怎么变红（`falsification`：一条注入，或一条只有改源码才红的具名路线）与每条注入的清单（`FALSIFY`）是数据，跟名册一起住在
 `touch-target-claims.mjs`
 里：一条 Claim 不声明路线、声明了注入却没有条目、或一条条目点名了名册里不存在的 Claim，都是运行前的拒绝而不是沉默。读数表达式留在
-`touch-targets.mjs`，两个模块之间是有意的循环。那里写的是每条 Claim 自己的话，本文件说的是这些读数是什么。
+`touch-targets.mjs`，两个模块之间是有意的循环。每条 Claim 的
+`about`、它读的表达式与它的证伪路线在
+`.agents/skills/instruments/references/touch-target-claims.md`；本节是这些读数是什么、阈值多少、以及它们什么时候让运行退出 1 的唯一主人。
 
 - **`pinned-action-row`（#200，Image to
   PDF）**：读数取在窄屏、页面列表真的滚动的时候——顶部、正中、底部三个滚动位置上，结果行与最后一行的位置。阈值：三个位置都在视口内；正中那一次结果行钉在视口底部；底部那一次最后一行在结果行上方，不被它压住。证伪路线是一条注入（390×900 上把结果行的
@@ -447,12 +454,12 @@ Chrome（`apps/web/scripts/cdp.mjs`，它的响应分类在
 `apps/web/scripts/cdp-response.mjs`）。`connect(port)` 附着到调试端口
 `/json/list` 里**第一个 page target**，把命令按自增 `id` 发出去，按 `id`
 把回答交给正在等它的那条命令（没有 `id`
-的消息是事件，不是谁的回答），以及在那个页面里求值一个表达式（发过去的表达式住在模板字符串里，所以连它自己的注释里都不能出现反引号，#108）。**它拥有「浏览器还在不在」**：每次导航**之前**以 2 秒超时探一次
+的消息是事件，不是谁的回答），以及在那个页面里求值一个表达式（发过去的表达式住在模板字符串里，所以它里面不能出现反引号：一次就会结束外层模板字面量，#108）。**它拥有「浏览器还在不在」**：每次导航**之前**以 2 秒超时探一次
 `/json/version`——探的是调试端口而不是这条 socket，因为 socket 是这个页面的、要问的是它背后那台浏览器还在不在——探不到就抛出**同一句话**，那句话里有三样东西：**端口**、**能原样粘进 shell 的完整启动命令**、以及「中途死掉的浏览器是失败，绝不重启」。socket 中途关掉或报错时，所有在途命令也以同一句话失败，因为那才是中途杀掉浏览器真正会命中的一条；而「没启动过」与「跑到一半没了」对要动手的人来说是同一件事，所以共用同一句话，而不是 runtime 自己那句没东西可照做的
 `fetch failed`（#99）。
 
-**启动命令曾经故意重复**（#99）：CI 外壳、两个脚本的头部、加上故障消息里这一份，一共四处，因为**启动正是因机器而异的那部分**，而一条没人能照做的失败情报不值得印。**#303 把它收成一处**：`apps/web/scripts/instrument-browser.mjs`（`pnpm --filter @toolbox/web instrument-browser`）是唯一的一份文本——CI 调它，两个脚本的头部指向它，`cdp.mjs`
-的故障消息报出它的命令。
+**启动命令曾经故意重复**（#99）：CI 外壳、两个脚本的头部、加上故障消息里这一份，一共四处，因为**启动正是因机器而异的那部分**，而一条没人能照做的失败情报不值得印。**#303 把它收成一处**：`apps/web/scripts/instrument-browser.mjs`（`pnpm --filter @toolbox/web instrument-browser`）是唯一的一份文本——CI 调它，skill 的
+`Run either instrument` 指向它，`cdp.mjs` 的故障消息报出它的命令。
 
 那个脚本起的是 `@playwright/test`
 钉的那一个 Chromium——无头（`--headless=new`）、在
