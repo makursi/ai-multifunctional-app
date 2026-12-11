@@ -4,18 +4,10 @@ import { centredFrame, coverFrameRefusal } from "@/lib/cover-frame";
 import { readImageSize, type ImageSize } from "@/lib/image-header";
 
 /**
- * The card's frame, and the sentence a cover that does not fill it earns.
- *
- * The claim is **the file covers the card's 4:3 box**, not "the file is 4:3":
- * the card reserves a 4:3 frame and crops the cover into it, so a 16:9 file can
- * still pass — the Cover Generator's 1920×1080 cover leaves a 1440×1080 frame.
- * The floor is 1320×990, a quality margin six times the card's 220×165
- * wide-screen box rather than the point at which it would upscale (that is
- * about 480×360), so this pins the register's margin, not a blur threshold.
- *
- * The refusal path is exercised on a tiny image built inline, so a file on disk
- * is not needed to prove the message names the file and the numbers. The
- * registry assertion in `public-assets.test.ts` is what reads the real covers.
+ * The card's frame, and the sentence a cover that does not fill it earns: the claim is the
+ * file covers the card's 4:3 box, not that it is 4:3, and the floor is a quality margin
+ * rather than a blur threshold (`apps/web/docs/design/assets.md`). The refusal path uses a
+ * tiny image built inline; `public-assets.test.ts` is what reads the real covers.
  */
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];

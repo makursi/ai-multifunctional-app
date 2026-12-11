@@ -1,25 +1,9 @@
 /**
- * The pixel dimensions a visitor will see, read from an image's own bytes.
- *
- * A Tool Card renders a cover from `public/`, and what the card can show is a
- * fact about the file, not about the script that wrote it. So the assertion
- * reads the same bytes the browser will: JPEG's `SOFn` frame, PNG's `IHDR`
- * chunk, or the first chunk of a WebP. A JPEG also carries an `APP1/Exif`
- * orientation, and a phone writes a portrait photo as sideways pixels with the
- * turn in metadata, so for JPEG the stored sides are swapped when the tag says
- * 5-8 — that is the size a visitor sees. PNG and WebP are upright. Nothing here
- * decodes pixels, and nothing here adds a dependency.
- *
- * `src/tools/image-to-pdf/core/image-size.ts` already walks the same three
- * headers, and this is deliberately a second reader rather than an import: that
- * one belongs to that Tool's core and hands back the stored size beside the
- * turn, because its Worker needs both separately, while this one reports the
- * single size a visitor sees. A site-level module may not depend on one Tool's
- * core (`docs/adr/0014-tool-scoped-rules-live-with-the-tool.md`), so the
- * duplicate walk is the price of each owner keeping its own reader.
- *
- * The format is sniffed from the signature, never the extension: the registry
- * names a URL, and a `.jpg` that is really a PNG still has a size.
+ * The pixel dimensions a visitor will see, read from an image's own bytes: a JPEG's stored
+ * sides are swapped when its `APP1/Exif` orientation says 5-8, while PNG and WebP are
+ * upright — and this reader is a hand-written second one rather than an import from the
+ * image-to-pdf core, which needs the stored size and the turn apart for its Worker
+ * (`apps/web/docs/design/assets.md`).
  */
 
 /** Width and height in pixels as a visitor sees them: a JPEG's EXIF turn applied, PNG and WebP upright. */

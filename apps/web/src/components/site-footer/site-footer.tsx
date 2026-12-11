@@ -3,29 +3,12 @@
 import { usePathname } from "next/navigation";
 
 /**
- * The last line of every page.
+ * The last line of every page: the promise that is true for the page it is on.
  *
- * One sentence, small and dimmed: what the site promises about the files is the
- * only thing worth repeating down here. A footer is also where a visitor looks
- * to see whether a page is finished, so it is a hairline and a line of text
- * rather than nothing at all.
- *
- * The sentence tells the truth for the page it is on. Every Tool but one keeps
- * the site's promise exactly as it was; the rich-text editor uploads the
- * pictures it inserts, so its page says what happens to them instead. The
- * exception is named on that page and nowhere else: a shared footer that said
- * "some pictures are uploaded" would claim it site-wide, and a shared footer
- * that kept the old sentence would be false on the one page where it matters.
- * The route is read here rather than passed down because a layout does not
- * learn its pathname, and `usePathname` resolves during the static render of a
- * route, so the first paint already says the right sentence. The reasoning is
- * in `docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`.
- *
- * Drawn by the incoming layer since #163, with the outgoing layer's own numbers:
- * 20px of padding above and below the line inside the same 960px measure the header
- * uses, a 32px gap above the hairline, and 12px of dimmed text on a 1.4 line. The
- * hairline is `--site-hairline`, which is the value the outgoing layer's variable
- * already resolved to.
+ * The route is read here rather than passed down because a layout does not learn its
+ * pathname, and `usePathname` resolves during the static render of a route, so the first
+ * paint already says the right sentence
+ * (`docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`).
  */
 
 /** The promise every other page keeps. */

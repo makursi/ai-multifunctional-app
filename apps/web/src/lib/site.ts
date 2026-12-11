@@ -1,8 +1,7 @@
 /**
- * Site identity, shared by metadata, sitemap and robots.
- *
- * Server-only: SITE_URL is deliberately not a NEXT_PUBLIC_* variable, so it is
- * read at build time on the server rather than inlined into the client bundle.
+ * Site identity, shared by metadata, sitemap and robots. `SITE_URL` is deliberately not a
+ * `NEXT_PUBLIC_*` variable, so it is read at build time on the server rather than inlined
+ * into the client bundle (`AGENTS.md`).
  */
 import type { Metadata } from "next";
 
@@ -13,13 +12,8 @@ export const siteName = "马库斯的大书箱";
 /**
  * What the site is, in one sentence, for the homepage and the default metadata.
  *
- * It describes the site and stops there. The promise about files belongs to the
- * footer, which tells the truth for the page it is on — the rich-text editor's
- * footer names the one exception, every other page states the promise whole. A
- * description that restated the promise would state it twice on the homepage, in
- * two versions, and the lower sentence would deny the upper one; the one-promise
- * rule is `apps/web/docs/design/copy.md`'s, and the decision behind the footer's
- * per-page wording is `docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`.
+ * It describes the site and stops there: the promise about files is the footer's
+ * (`apps/web/docs/design/copy.md`).
  */
 export const siteDescription = "一批单一用途的浏览器小工具。打开就能用。";
 

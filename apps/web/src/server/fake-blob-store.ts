@@ -9,20 +9,13 @@ import { contentTypeForPathname } from "./image-type";
 import type { StoredBlob } from "./stored-blob";
 
 /**
- * The fake store: the same two operations, keeping bytes in a directory under
- * the OS temporary directory.
+ * The fake store: the same two operations, keeping bytes in a directory under the OS
+ * temporary directory rather than in a module-level map, because the two route handlers
+ * may be loaded in separate chunks and the gate runs a separate process
+ * (`docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`).
  *
- * It is a directory rather than a module-level map for a reason the gate would
- * find and a unit test would not: the two route handlers are separate modules,
- * Next may load each in its own chunk, and the gate runs `next start`, so
- * anything one handler writes in memory the other cannot see. A file on disk is
- * shared by every instance of every module in the process — and across
- * processes, which is also what makes a reload in the gate show the picture
- * again.
- *
- * What it deliberately does not do is validate. Admission and the pathname guard
- * live in the one write/read seam (`image-store.ts`), so the fake cannot become
- * a second, laxer door; it is substituted for the store, not for the rules.
+ * It deliberately does not validate: admission and the pathname guard live in the one
+ * seam (`image-store.ts`), so the fake cannot become a second, laxer door.
  */
 
 /** Where the bytes live. One directory, shared by the App's two route modules. */

@@ -14,12 +14,10 @@ import {
 } from "../../__tests__/fixtures";
 
 /**
- * `GET /api/images/inventory` is the operator's view of the store, and it is the
- * one route in the App that answers to a token. Unset means off: the same 404 a
- * missing picture gets, down to the headers, so a deployment that never set
- * `BLOB_INVENTORY_TOKEN` inherits nothing it did not ask for and a stranger
- * cannot tell the route exists. Set means the bearer token is compared in
- * constant time, and the answer is the pure summary — never the listing.
+ * `GET /api/images/inventory` is the operator's view of the store, and the one route in the
+ * App that answers to a token: unset means off — the same 404 a missing picture gets, down
+ * to the headers — and the answer is the pure summary, never the listing
+ * (`apps/web/src/tools/rich-text-editor/rules.md`).
  */
 
 const INVENTORY_URL = `${ORIGIN}/api/images/inventory`;

@@ -9,32 +9,13 @@ import { readImageSize } from "@/lib/image-header";
 import { tools } from "@/tools/registry";
 
 /**
- * Three ways an image can rot silently. None shows up in a type check, in
- * lint, or in the build's exit code, which is why this test reads the tree.
+ * Three ways an image can rot silently — a file under `public/` that nothing names, a
+ * `cover` that names a file that is not there, and a `cover` too small for the card's 4:3
+ * frame — none of which a type check, lint or the build's exit code would see
+ * (`apps/web/docs/design/assets.md`).
  *
- * **A file under `public/` that nothing names.** Next serves it forever: it
- * costs a deploy on every build, no page asks for it, and no reader of the
- * repository can tell whether it is deliberate or forgotten. The set this was
- * written for was three candidates left in the drop box by a choice already
- * made, which is why `apps/web/docs/design/assets.md` now says where a file
- * belongs and this says whether it is still wanted.
- *
- * **A `cover` that names a file which is not there.** `registry.test.ts` checks
- * that the string *looks* like a same-origin image path; it would pass on
- * `cover.jpg` with one letter wrong, and the card would render an empty frame
- * rather than a missing image. This is the other end of that assertion.
- *
- * **A `cover` that exists but is too small for the card's frame.** The card
- * reserves a 4:3 frame and crops the cover into it, so a 100×100 thumbnail
- * passes every path check and renders as a blur. The third case reads each
- * declared cover's pixels from the file's own header and asks whether the
- * centred 4:3 frame it leaves is at least 1320×990 — the file, not a script's
- * report of what it wrote.
- *
- * "Named" means named anywhere in this repository, documentation included:
- * `apps/web/docs/design/assets.md` is the register these files are meant to be
- * listed in, so a mention there is a reference. What fails is a file that
- * nothing mentions at all.
+ * "Named" means named anywhere in this repository, documentation included: a mention in the
+ * register is a reference. What fails is a file that nothing mentions at all.
  */
 
 const webRoot = fileURLToPath(new URL("../../../", import.meta.url));

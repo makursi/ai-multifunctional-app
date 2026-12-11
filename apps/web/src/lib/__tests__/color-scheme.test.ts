@@ -10,14 +10,9 @@ import {
 import { tokensCss } from "@/lib/tokens";
 
 /**
- * The scheme's one owner, pinned where it can be pinned without a browser.
- *
- * What is testable here is the *rule* — what a stored value means — and the two
- * strings that tie the document to it: the script that runs before the first paint
- * (which cannot import this module, so its key is interpolated) and the tokens'
- * dark block (which is defined against the attribute the script writes). The switch's
- * behaviour in a real browser is the gate's (`apps/web/e2e/color-scheme.spec.ts`),
- * and the two halves are deliberately not a copy of each other.
+ * The scheme's one owner, pinned where it can be pinned without a browser: the *rule* —
+ * what a stored value means — and the two strings that tie the document to it. The switch's
+ * behaviour in a real browser is the gate's (`apps/web/e2e/color-scheme.spec.ts`).
  */
 describe("parseScheme", () => {
   it("reads the two schemes this site stores", () => {
