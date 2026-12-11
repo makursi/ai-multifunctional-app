@@ -169,6 +169,16 @@ first would do the work twice.
 - **Thirteen reasons acquire a document.** The largest is
   `scripts/check-banned-calls.mjs`'s own 50-line guard design, which has no home
   today and needs one before its comment can shrink.
+- **The rule begins at this decision, not at the tree it measured.** It governs
+  every comment written or edited after this decision — JSDoc on a non-exported
+  symbol included. The measured 6,734-line non-export JSDoc mass and the 107
+  long non-citing paragraphs were not swept by #314 and are not re-opened by
+  this change; the area tickets' line-level bar applied to the comments their
+  sweeps touched. Batch 1's count is settled as recorded: the design notes'
+  result in `docs/agents/design-notes.md` stands at eight moved reasons plus the
+  guard's own record, with the difference from the lost thirteen-row list read
+  as classification, not a missing move. This decision neither re-derives that
+  count nor pads it.
 - **The instruments' convention becomes a special case of this one.** ADR-0022's
   rule keeps its force for six files that have no export surface; this ADR
   explains why it does not generalise.
