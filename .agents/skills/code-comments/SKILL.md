@@ -41,6 +41,14 @@ Ask in this order, and stop at the first **yes**:
 Anything left over is the fourth answer no one wants to give: it restates the
 line, and the line already says it.
 
+## The boundary
+
+The test governs every comment you write or edit from now, including a `/** */`
+block over a symbol that is not exported. The tree's pre-rule JSDoc and the long
+paragraphs that cite no document are not re-opened here; the decision record
+carries what #314 measured and left unswept
+(`docs/adr/0023-a-comment-carries-one-mechanism-and-knowledge-has-a-home.md`).
+
 ## The four homes
 
 | the reader                                  | the home                                                 |

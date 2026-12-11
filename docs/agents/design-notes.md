@@ -2261,6 +2261,51 @@ topic-and-mechanism test, not a missing move: the re-derived pass read the
 remaining five as reasons the post-repair tree already states in the document
 that owns their topic.
 
+## The post-sweep baseline (2026-12-11)
+
+The census is `pnpm census:comments` (`scripts/comment-census.mjs`). It walks
+the surfaces the pointer check governs — `apps/web/src` without its generated
+directory, `apps/web/e2e`, `apps/web/scripts`, `scripts`, and the five config
+files — and prints comment lines, pointer comments and the longest comment block
+per surface. It reuses the shared reader, so its comments are the check's
+comments: a line counts once however many comments cover it, and a pointer
+comment is a comment whose line range holds at least one `pointersOf` pointer.
+It is a report, not a check: it exits 0, it is not in `scripts/gate.mjs`, and it
+is not in CI. Its only exclusion is `apps/web/src/components/ui`; the pointer
+check reads the same surfaces and the same exclusion. The report is
+deterministic: two runs on the same tree print identical output.
+
+The baseline run, after the review fixes:
+
+| surface                         | comment lines | pointer comments | longest block |
+| ------------------------------- | ------------- | ---------------- | ------------- |
+| `apps/web/src`                  | 6921          | 204              | 26            |
+| `apps/web/e2e`                  | 3000          | 25               | 28            |
+| `apps/web/scripts`              | 8             | 0                | 8             |
+| `scripts`                       | 167           | 9                | 9             |
+| `.github/workflows/ci.yml`      | 35            | 7                | 1             |
+| `apps/web/next.config.ts`       | 31            | 1                | 12            |
+| `apps/web/playwright.config.ts` | 47            | 3                | 15            |
+| `apps/web/vitest.config.ts`     | 20            | 1                | 8             |
+| `lint-staged.config.mjs`        | 4             | 0                | 4             |
+| total                           | 10233         | 250              | 28            |
+
+The line-based count this replaces was approximately 9,777 comment lines across
+267 files on the governed surfaces, and the pointer check reported 267 pointers
+in 272 files when the sweep finished. The scanner count replaces the line count
+at its first run: a block comment counts every line it covers, where the
+line-based reading was an estimate, so 10,233 is the baseline from now on. After
+#330 the check counts the census's own header and the shared reader's own file:
+`pnpm check:comment-pointers` reports 269 pointers in 275 files; the reader
+carries no pointer, so the refactor moved the file count only.
+
+The baseline is a point in time, not a ceiling, and not a ratchet: nothing reads
+it and no check compares against it. Escalation is a policy rather than a build
+item. A quarter whose census shows **more than 10 % growth over the baseline**,
+or **more than 20 % across two consecutive quarters**, triggers consideration of
+a diff-scoped shape check — new comments only, report-only first, with a
+decision record of its own. Until then the census is information.
+
 ## Open branches
 
 - **The remaining note surface is governed, not swept.** The 107 paragraphs of

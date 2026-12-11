@@ -20,6 +20,8 @@ const FAST = [
   ["check:comment-pointers --falsify", "pnpm check:comment-pointers --falsify"],
   ["check:instrument-comments", "pnpm check:instrument-comments"],
   ["check:instrument-comments --falsify", "pnpm check:instrument-comments --falsify"],
+  ["check:primitive-comments", "pnpm check:primitive-comments"],
+  ["check:primitive-comments --falsify", "pnpm check:primitive-comments --falsify"],
   ["check:banned-calls", "pnpm check:banned-calls"],
   ["check:banned-calls --falsify", "pnpm check:banned-calls --falsify"],
   ["lint", "pnpm lint"],

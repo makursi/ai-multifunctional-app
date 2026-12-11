@@ -136,11 +136,13 @@ first would do the work twice.
   today, so the rule would manufacture pointers — and the three broken ones show
   the failure mode is a stale target, not a missing one. A pointer is worth
   having when the reader standing there needs the reasoning.
-- **A baseline or ratchet: tolerate today's violations, fail the new ones.** The
-  repository has no baseline mechanism; its four checks require zero violations
-  and refuse to falsify on a red tree, because an injection on a red tree proves
-  nothing. Inventing a fifth kind of mechanism to avoid a decision is the
-  sediment this ADR is about.
+- **A baseline or ratchet in the gate: tolerate today's violations, fail the new
+  ones.** The repository's checks require zero violations and refuse to falsify
+  on a red tree, because an injection on a red tree proves nothing. Inventing a
+  fifth kind of mechanism to avoid a decision is the sediment this ADR is about.
+  `pnpm census:comments` is not that mechanism: it is a local report, its
+  baseline is a point in time, and no check reads it
+  (`docs/agents/design-notes.md#the-post-sweep-baseline-2026-12-11`).
 - **An oxlint rule.** oxlint 1.82.0 has no rule that bans comments. Its eight
   comment-named rules are content and style rules — `capitalized-comments`,
   `no-inline-comments`, `no-warning-comments`, the two `ban-ts*comment` rules,
@@ -169,6 +171,14 @@ first would do the work twice.
 - **Thirteen reasons acquire a document.** The largest is
   `scripts/check-banned-calls.mjs`'s own 50-line guard design, which has no home
   today and needs one before its comment can shrink.
+- **The rule begins at this decision, not at the tree it measured.** It governs
+  every comment written or edited after this decision — JSDoc on a non-exported
+  symbol included. The measured 6,734-line non-export JSDoc mass and the 107
+  long non-citing paragraphs were not swept by #314 and are not re-opened by
+  this change; the area tickets' line-level bar applied to the comments their
+  sweeps touched. Batch 1's count is settled as recorded in
+  `docs/agents/design-notes.md` under `One mechanism per comment`; this decision
+  neither re-derives it nor pads it.
 - **The instruments' convention becomes a special case of this one.** ADR-0022's
   rule keeps its force for six files that have no export surface; this ADR
   explains why it does not generalise.

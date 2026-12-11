@@ -48,6 +48,8 @@ jobs:
           pnpm check:comment-pointers --falsify
           pnpm check:instrument-comments
           pnpm check:instrument-comments --falsify
+          pnpm check:primitive-comments
+          pnpm check:primitive-comments --falsify
           pnpm check:banned-calls --falsify
 
       # The source rules no linter in this repo can express, beside the package

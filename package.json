@@ -18,8 +18,10 @@
     "check:docs": "node scripts/check-doc-pointers.mjs",
     "check:comment-pointers": "node scripts/check-comment-pointers.mjs",
     "check:instrument-comments": "node scripts/check-instrument-comments.mjs",
+    "check:primitive-comments": "node scripts/check-primitive-comments.mjs",
     "check:banned-calls": "node scripts/check-banned-calls.mjs",
     "check:readme": "node scripts/check-readme-parity.mjs",
+    "census:comments": "node scripts/comment-census.mjs",
     "prepare": "simple-git-hooks"
   },
   "devDependencies": {
