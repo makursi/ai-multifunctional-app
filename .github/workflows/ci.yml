@@ -37,16 +37,21 @@ jobs:
 
       # One README in two languages, compared structurally — the script explains
       # what it does read and what it deliberately does not. Then the instruments'
-      # pointers, both directions, and their own falsification run: a script with
+      # manifest, both directions, and their own falsification run: a script with
       # no section, or a section whose document moved, fails here rather than
-      # going quiet in review. The source rules' falsification run is here too:
-      # each rule in `scripts/check-banned-calls.mjs` is injected once and must go
-      # red, so a rule that has stopped matching anything cannot stay green.
+      # going quiet in review. The no-comments check is here too, with its own
+      # falsification: the six instrument scripts are code only, and the check
+      # proves it fails on a comment in code and one inside a template literal.
+      # The source rules' falsification run is here too: each rule in
+      # `scripts/check-banned-calls.mjs` is injected once and must go red, so a
+      # rule that has stopped matching anything cannot stay green.
       - name: Docs
         run: |
           pnpm check:readme
           pnpm check:docs
           pnpm check:docs --falsify
+          pnpm check:instrument-comments
+          pnpm check:instrument-comments --falsify
           pnpm check:banned-calls --falsify
 
       # The source rules no linter in this repo can express — a `scroll` listener

@@ -1,9 +1,3 @@
-// The rules this module implements — what one CDP response means, and why deciding it is a pure function — are in apps/web/docs/design/instruments.md#cdp.
-/**
- * @param {unknown} response one message from the debugging socket, already known to
- * carry an `id`
- * @returns {{ ok: true } | { ok: false, reason: string }}
- */
 export function classify(response) {
   if (response === null || typeof response !== "object") {
     return { ok: false, reason: `the response was not an object but ${typeof response}` };

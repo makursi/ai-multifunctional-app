@@ -1,41 +1,3 @@
-// The rules this module holds — each claim's declared route to red, and the two-sided rule that refuses a claim without one — are in apps/web/docs/design/instruments.md#touch-targets.
-
-/**
- * The touch-target instrument's claims, and how each one can be shown to fail.
- *
- * A claim is one record: its name, the reading builder it evaluates, the
- * predicate that judges the reading, and the route that turns it red — an
- * injected rule where one proves it, a source change where none can. The
- * falsification entries, the page they default to (`FALSIFY_PAGE`), the roster
- * and the coverage rule live here with the table, so "how can this claim go
- * red" is a property of the data rather than a second list a reader has to
- * cross-check. The readings stay in `touch-targets.mjs`: they are expressions
- * over the page, not decisions, and this module imports them instead of
- * restating them. The runner imports the table back, so no second list of
- * claims exists anywhere.
- *
- * **The import back is a deliberate cycle.** This module imports the
- * instrument's reading builders, helpers and constants, and the instrument
- * imports this module's tables: `touch-targets.mjs` -> this file -> the
- * instrument. It is safe, and deterministic, because of what each top level
- * does and does not do. The instrument is the entry, so it is evaluated
- * *after* this module: while this module's body runs, every instrument binding
- * it imports is still in its temporal dead zone. This module's top level
- * therefore only *closes over* those bindings — each reading is called from a
- * `read`, `prepare` or `judge` function, after both modules have finished
- * evaluating — and never reads one during evaluation. The one description that
- * interpolates a probe constant (the `hit-areas` claim, which names the 43px
- * floor) is a getter for that reason: it is read when the run prints, not when
- * the table is built. Nothing here touches the page, the clock or the
- * filesystem at evaluation time, so the order is fixed: build the closures,
- * then let the instrument's own body run.
- *
- * The one constraint that order puts on a future test: `touch-targets.mjs`
- * runs `await sweep()` at top level, so importing this module first starts the
- * instrument's CLI. A test that wants these tables must either import after
- * the runner is gated, or the runner must be made import-safe.
- */
-
 import {
   BLOCK_HANDLE,
   CARET_LINE,
@@ -81,22 +43,6 @@ import {
   waitForElement,
 } from "./touch-targets.mjs";
 
-// ===== claims registry =====
-
-/**
- * The claims, in the order the report reads them.
- *
- * Each one is a named unit: `read` takes its reading off the page, `judge` is the
- * predicate and the lines it prints, and `per` says whether it is taken once per
- * editor section or once per page. `runClaim` is the only thing that evaluates one,
- * which is what lets the falsification mode below re-run a guard on a page it has
- * just broken instead of writing a second copy of it.
- *
- * Readings are shared through `ctx.read`: several claims read the same measurement,
- * and taking it once is what keeps a full pass at the ~40 seconds it has always
- * been. A claim whose `prepare` changes the page resets that cache, because the old
- * reading is no longer what the page says.
- */
 export const CLAIMS = [
   {
     name: "named-controls",
@@ -119,12 +65,7 @@ export const CLAIMS = [
       source: "take the class off one matching control — one line in the Tool's component (#106)",
     },
     per: "section",
-    // Nothing declared means nothing to read: a page whose every control has a name
-    // is already held by `named-controls`, and an empty walk would only add silence.
-    // The claim therefore says nothing on the home and image-converter pages, whose
-    // `.touch-target` controls all carry names (#106 review) — that is the intended
-    // division of labour, not a gap: `named-controls` catches a class lost from a
-    // named control, and this catches one lost from a control that has no name.
+
     only: (ctx) => ctx.carriers.length > 0,
     read: (ctx) => ctx.read("carriers", readCarriers(ctx.carriers)),
     judge: (read) =>
@@ -154,14 +95,9 @@ export const CLAIMS = [
       source:
         "put one component of the outgoing layer back inside a declared region — an injected style cannot add a class name, and a class name is what this reads",
     },
-    // Per section rather than per page, because the editor shows one panel at a time:
-    // a scan of the page in whatever state the sweep happened to leave it would miss
-    // a control left behind in the two panels that are not open. This way each panel
-    // is opened and scanned in turn, and the shell is scanned three times over.
+
     per: "section",
-    // A page that declares no scope is held to `body` (`context`), so this is only
-    // ever false for a page that says so on purpose — and an empty list is that
-    // statement, not a gap.
+
     only: (ctx) => ctx.outgoing.length > 0,
     read: (ctx) => ctx.read("outgoing", readOutgoing(ctx.outgoing)),
     judge: (read) =>
@@ -191,9 +127,6 @@ export const CLAIMS = [
     only: (ctx) => ctx.page.sections !== undefined,
     read: (ctx) => ctx.read("measure", MEASURE),
     judge: (measured, ctx) => {
-      // The other sections' controls have to be gone, not merely hidden: a section
-      // left on the page would let the row look switched while the old panel is
-      // still what a pointer reaches.
       const leaked = ctx.page.sections
         .filter((other) => other.tab !== ctx.section.tab)
         .flatMap((other) => other.controls)
@@ -249,12 +182,7 @@ export const CLAIMS = [
       source: "give a row a fixed width wider than the narrowest case — the shape #54's 938px was",
     },
     per: "section",
-    // The base state is the page's own reading. A page that declares the block
-    // hook is then read again with the menus open: their rows are transient, and
-    // the page's width is a claim about every state a visitor can put it in, not
-    // only the one it loads in (#236's 390px case moved here from the gate). The
-    // hook opens both submenus (#249) and reports the page's width with the wider
-    // of the two — 转换为 — open.
+
     read: async (ctx) => {
       const measured = await ctx.read("measure", MEASURE);
       if (ctx.page.block === undefined) return { base: measured.overflow };
@@ -264,8 +192,7 @@ export const CLAIMS = [
         menu: await measureBlockMenus(ctx.client, ctx.page.block),
       };
     },
-    // Only the failure has a line: a page that does not overflow has nothing to say,
-    // and that silence is part of the report this must not change.
+
     judge: (reading) => {
       const results = [];
       if (reading.base > 0) {
@@ -293,8 +220,7 @@ export const CLAIMS = [
       "the canvas's text is set in a measure no wider than the declared 720px, inside the site's 960px column",
     falsification: { injection: true },
     per: "page",
-    // Read as the page loads: the card and the column are there from the editor's
-    // first paint, so this claim needs no state of its own (#238 row 4).
+
     only: (ctx) => ctx.page.reading !== undefined,
     read: (ctx) => ctx.read("reading", READING_MEASURE(ctx.page.reading)),
     judge: (reading) => {
@@ -307,26 +233,19 @@ export const CLAIMS = [
         ];
       }
       const { card, column, editable, layout } = reading;
-      // The product document's number, and the site column's own. Both are read
-      // against the page rather than taken as given: 720 is the card's declared
-      // ceiling, 960 the column's, and the text sits inside the card's inset.
+
       const declared = 720;
       const columnDeclared = 960;
       const textInside = editable.width <= declared + 1;
       const cardInside = card.width <= declared + 1;
-      // The editable area is exactly the card's content box, so the difference
-      // between the two numbers is the card's inset and hairline — the p-5 is part
-      // of the answer, not noise (#238 row 4).
+
       const contentBox = Math.abs(editable.width - card.contentWidth) <= 1;
-      // The column is the shell's 960px column (`apps/web/docs/design/layout.md`),
-      // capped by the layout width on a narrow viewport: a column that is not that
-      // number is a shell change this claim is the one to notice.
+
       const columnWell = Math.abs(column.width - Math.min(columnDeclared, layout)) <= 1;
       const inside =
         card.left >= column.contentLeft - 1 &&
         card.left + card.width <= column.contentLeft + column.contentWidth + 1;
-      // The gap on either side of the card inside the column's content box: `mx-auto`
-      // is what keeps the measure in the middle of the column at every width.
+
       const gapLeft = card.left - column.contentLeft;
       const gapRight = column.contentLeft + column.contentWidth - card.left - card.width;
       const centred = Math.abs(gapLeft - gapRight) <= 1;
@@ -354,24 +273,12 @@ export const CLAIMS = [
     about: "the picture the document stores is drawn inside the 720px reading measure",
     falsification: { injection: true },
     per: "page",
-    // The picture only exists after an upload, so this claim reaches that state
-    // itself with the hook the image-panel claim already owns: the toolbar's file
-    // input takes the shared fixture, and the insert deliberately leaves the new
-    // node as a `NodeSelection`. A stored picture is normalised and uploaded
-    // through the write route and drawn back through the read route, which is why
-    // the Instrument runs against the fake store (#278).
+
     only: (ctx) => ctx.page.image !== undefined && ctx.page.reading !== undefined,
     prepare: async (ctx) => {
       ctx.reset();
       await selectImageOnce(ctx.client, ctx.page.image);
-      /*
-       * The picture is reached and the panel is put away again: the insert leaves
-       * the new node selected, and the panel is placed from the picture's box — at
-       * the narrow widths it covers the title, which is the block the next claim
-       * presses to make its selection (measured: the press landed on the panel's
-       * 100% preset). A caret in the body is the visitor's own way out of the
-       * image selection, and the picture's box does not depend on being selected.
-       */
+
       await placeCaretInBody(ctx.client);
     },
     read: (ctx) => ctx.read("imageMeasure", IMAGE_MEASURE(ctx.page)),
@@ -385,10 +292,7 @@ export const CLAIMS = [
         ];
       }
       const { card, editable, picture } = reading;
-      // The product document's number, read against the page rather than taken as
-      // given (the same 720 `reading-measure` holds the card to). A picture at the
-      // default 100% is exactly the editable's width, and the measure is the
-      // editable area, not the card: the card's p-5 and hairline are the inset.
+
       const declared = 720;
       const drawn = picture.width > 0 && picture.height > 0;
       const withinMeasure = picture.width <= declared + 1;
@@ -413,25 +317,13 @@ export const CLAIMS = [
   },
   {
     name: "hit-areas",
-    // A getter rather than a string: the floor is the instrument's probe
-    // constant, and this module's top level runs before that constant exists
-    // (see the header). It is read when the run prints, after both modules
-    // have finished evaluating.
+
     get about() {
       return `every .touch-target control answers at ${SPAN_RESOLUTION}+ on both axes`;
     },
     falsification: { injection: true },
     per: "section",
-    // The page's own list is the reading. Four more readings are taken with a
-    // surface the page as it loads cannot show, and they are read after the list,
-    // never instead of it: a page that declares a file menu is read once more with
-    // that menu open (#238 row 3), a page that declares the conditional 表格 control
-    // is read once more in the in-table state that control exists in (#250), a page
-    // that declares the slash menu is read once more with `/` typed and the menu
-    // open (#251), and a page that declares the upload block is read once more in
-    // the refused state a text file leaves it in (#270). Opening a menu, inserting
-    // a table or choosing a file changes the page, and the list is a reading of the
-    // page this claim was handed.
+
     read: async (ctx) => {
       const measured = await ctx.read("measure", MEASURE);
       const extra = {};
@@ -555,10 +447,7 @@ export const CLAIMS = [
     falsification: { injection: true },
     per: "page",
     only: (ctx) => ctx.page.layout === true,
-    // The drop zone lives in 内容, and the page-scope claims run after the section
-    // sweep has walked to its last tab — so this claim opens its own section rather
-    // than inheriting whatever the loop left behind (#98). It names 内容's own panel
-    // to do it, because that is what makes it callable on its own.
+
     prepare: async (ctx) => {
       ctx.reset();
       const section = ctx.page.sections?.find((one) => one.tab === "内容");
@@ -570,15 +459,12 @@ export const CLAIMS = [
       if (drop.missing === true) {
         return [{ ok: false, line: "  FAIL  the background drop zone is not on the page" }];
       }
-      // The pointer the *page* reports, not the one this pass was asked for: a runner
-      // with no mouse answers `hover: none` on every pass, and the shape follows the
-      // environment rather than the sweep (see the reading's header).
+
       const touch = drop.hoverNone === true;
       const boxGone = drop.borderStyle === "none" && drop.borderWidth === "0px";
       const hintGone = drop.hintDisplay === "none";
       const boxDrawn = drop.borderStyle === "dashed" && drop.hintDisplay !== "none";
-      // 50 is the stylesheet's own thumb height for this button (`.add-files-button`),
-      // and 44 is the `h-11` the box's own copy of it carries.
+
       const ok = touch
         ? boxGone && hintGone && (drop.inputHeight ?? 0) >= 50
         : boxDrawn && (drop.inputHeight ?? 0) >= 44;
@@ -631,20 +517,14 @@ export const CLAIMS = [
     falsification: { injection: true },
     per: "page",
     only: (ctx) => ctx.page.layout === true,
-    // The default ratio is a state this claim has to *be* in, not one it inherits:
-    // it used to be whatever the walk left behind, which made its verdict depend on
-    // running before the claim that picks 1:1 — the principle this registry's own
-    // comments write down for its sibling (#98, #108). 16:9 is the Tool's default,
-    // and the claim names it rather than reading it back: a guard that follows the
-    // implementation it guards cannot fail.
+
     prepare: async (ctx) => {
       ctx.reset();
       await selectTab(ctx.client, "导出");
       await selectRatio(ctx.client, "16:9");
     },
     read: (ctx) => ctx.read("layout", LAYOUT),
-    // The cap is narrow-only: on a wide screen the pane has to be exactly its column
-    // at 16:9 too.
+
     judge: (layout, ctx) => {
       if (layout.missing === true || layout.preview === null) return [];
       const share = Math.round(PREVIEW_MAX_SHARE * 100);
@@ -671,14 +551,7 @@ export const CLAIMS = [
     falsification: { injection: true },
     per: "page",
     only: (ctx) => ctx.page.layout === true,
-    // The cap is measured on the ratio that can bind it: at the default 16:9 a narrow
-    // pane is 211px of a 667px screen and sits well inside the cap, so a guard that
-    // only looked at the default would pass without ever exercising the rule. 1:1 is
-    // the ratio that needs it — and the ratio control lives in 导出, which this claim
-    // opens itself rather than inheriting from the sweep's last section: a claim that
-    // only works when the loop happens to end where it needs to is not a unit anyone
-    // can call on its own (#98). In the sweep that click lands on the tab that is
-    // already selected, so it changes nothing the report can see.
+
     prepare: async (ctx) => {
       ctx.reset();
       await selectTab(ctx.client, "导出");
@@ -714,9 +587,7 @@ export const CLAIMS = [
     falsification: { injection: true },
     per: "page",
     only: (ctx) => ctx.page.layout === true,
-    // The long panel is the one to read from — it is the panel a visitor scrolls
-    // through, and the only one long enough for the preview to reach the offset it
-    // pins at.
+
     prepare: async (ctx) => {
       ctx.reset();
       await selectTab(ctx.client, "内容");
@@ -728,11 +599,7 @@ export const CLAIMS = [
       }
       const endOk = sticky.end.row.top >= 0 && sticky.end.row.bottom <= sticky.end.viewport;
       const pane = sticky.middle.pane;
-      // The preview has to be pinned once the scroll has carried its static
-      // position above the offset it pins at — that is the box the visitor is
-      // editing, and the row's own offset below the breakpoint is computed
-      // from its height. A page too short to get there proves the clearance
-      // instead, not the pinning.
+
       const shouldPin =
         pane !== null &&
         sticky.paneStaticTop !== null &&
@@ -757,19 +624,14 @@ export const CLAIMS = [
       "the Image to PDF result row keeps its place while the page list scrolls, and does not sit over the last row",
     falsification: { injection: true },
     per: "page",
-    // The page that declares its result row pinned, and only the narrow pass: the
-    // height this row costs is the narrow case's problem, and 390px is the
-    // viewport the reading is named for. On a wide screen the row has room in the
-    // flow, so the pin has nothing to prove there.
+
     only: (ctx) => ctx.page.pinned === true && ctx.narrow,
     read: (ctx) => ctx.read("resultRow", RESULT_ROW),
     judge: (read) => {
       if (read.missing === true) {
         return [{ ok: false, line: "  FAIL  the Image to PDF result row is not on the page" }];
       }
-      // The reading is named for a list that scrolls. A page too short for that
-      // proves nothing about the pin, and a line that said so while passing would
-      // be this claim ratifying a state it never reached.
+
       if (!read.scrollable) {
         return [
           {
@@ -787,10 +649,7 @@ export const CLAIMS = [
         ];
       }
       const height = read.end.row.bottom - read.end.row.top;
-      // At the halfway scroll the row's own flow position is below the viewport,
-      // so the pin is what keeps it on screen. A page whose flow position is
-      // still inside the viewport is too short to reach the pin, and that is said
-      // out loud instead of being read as a pass on a pin it never exercised.
+
       const flowTopMid = read.flowTop - read.middle.scrollY;
       const shouldPin = flowTopMid + height > read.middle.viewport;
       const pinned = !shouldPin || Math.abs(read.middle.row.bottom - read.middle.viewport) <= 2;
@@ -815,13 +674,7 @@ export const CLAIMS = [
     name: "selection-toolbar-clearance",
     about:
       "the toolbar that follows a selection sits outside the selected words, below the pinned row, and inside the viewport",
-    /*
-     * The placement is React's inline style, and an injected rule that is not
-     * `!important` cannot move it. Since #252 the injection names `!important`, so
-     * this claim can be proved by landing the bar in the row's band rather than only
-     * by the source change the placement was written against; the source route stays
-     * recorded in `apps/web/docs/design/instruments.md`.
-     */
+
     falsification: { injection: true },
     per: "page",
     only: (ctx) => ctx.page.selection !== undefined,
@@ -844,13 +697,10 @@ export const CLAIMS = [
       const above = bar.bottom <= words.top;
       const below = bar.top >= words.bottom;
       const inside = bar.left >= 0 && bar.right <= viewport.width && bar.height > 0;
-      // The pinned row's bottom edge is the usable top of the viewport (#252): a
-      // bar above the words but inside the band is still covered by the row.
+
       const belowRow = bar.top >= row.bottom;
       const ok = (above || below) && inside && belowRow;
-      // The bar's controls (#291), printed rather than judged: every edge, and the
-      // ones past the bar's own right edge — the swipe #286's width record is about.
-      // They add no clause to `ok`: this reading informs, the predicate decides.
+
       const barControls = reading.barControls ?? [];
       const edges = barControls.map((control) => `${control.label} ${control.right}`).join(", ");
       const past = barControls
@@ -872,18 +722,7 @@ export const CLAIMS = [
     name: "convert-menu-box",
     about:
       "the 转换为 menu in the selection row is drawn with height, inside the viewport, never taller than its twelve rows, and shorter than them when the window has less room",
-    /*
-     * The menu is transient and its cap is the placement's own answer, so this is a
-     * state-reaching claim with an injected falsification: `measureConvertMenu`
-     * presses the row's leading control the way a visitor does, and the entry in the
-     * list removes the cap from the list's own `role="menu"` element. The
-     * predicate's numbers are the script's — twelve rows of 44px — not the page's
-     * `max-height`, so removing the cap reddens it on both halves: at 375×667 the
-     * uncapped list is its natural 528px, which is not shorter than the room the
-     * window leaves below its top, and its bottom lands past the viewport. The rows
-     * inside it are the shared value list's and are already measured twice by
-     * `block-submenus`, so this claim reads the box and not a third row walk.
-     */
+
     falsification: { injection: true },
     per: "page",
     only: (ctx) => ctx.page.convertMenu !== undefined,
@@ -898,11 +737,7 @@ export const CLAIMS = [
         ];
       }
       const { box, viewport } = reading;
-      // Every number here is the script's own: twelve conversion rows at the shared
-      // list's 44px row height, and the room the window leaves below the menu's own
-      // top. The page's `max-height` is not read at all — it is the value this claim
-      // is about, and a predicate that judged the box against it would be satisfied
-      // by any finite cap (and by `none` until the box left the viewport).
+
       const drawn = box.height > 0;
       const inside =
         box.left >= 0 &&
@@ -941,10 +776,7 @@ export const CLAIMS = [
     name: "image-panel-clearance",
     about:
       "the panel an image gets sits outside the picture it edits, below the pinned row, and inside the viewport",
-    /*
-     * The panel's position is React's inline style too; see the selection claim's
-     * comment. The `!important` injection is what lands it in the row's band.
-     */
+
     falsification: { injection: true },
     per: "page",
     only: (ctx) => ctx.page.image !== undefined,
@@ -989,11 +821,7 @@ export const CLAIMS = [
     name: "block-handle-clearance",
     about:
       "在上方插入 and 块手柄 sit beside the block they name, clear of that block's text, below the pinned row, and inside the viewport",
-    /*
-     * The rail's position is React's inline style per home; see the selection
-     * claim's comment. The `!important` injection is what lands the pair in the
-     * row's band.
-     */
+
     falsification: { injection: true },
     per: "page",
     only: (ctx) => ctx.page.block !== undefined,
@@ -1001,14 +829,9 @@ export const CLAIMS = [
       ctx.reset();
       await waitForElement(ctx.client, ctx.page.block.handle);
       await waitForElement(ctx.client, ctx.page.block.plus);
-      // The rail names the caret's block when no pointer is on the page, and the
-      // reading takes that block from the DOM selection. Put the caret in the first
-      // top-level block first, so the identification is the page's own statement
-      // rather than a guess from a top the viewport clamp may have moved.
+
       await caretInFirstBlock(ctx.client, ctx.page.block);
-      // The page is scrolled by the hit-area walk before this claim runs; the
-      // rail is `position: fixed` and follows the caret's block, so a reading
-      // taken mid-scroll would name a block that is no longer on screen.
+
       await ctx.client.evaluate("window.scrollTo(0, 0)");
       await new Promise((resolve) => setTimeout(resolve, 300));
     },
@@ -1037,8 +860,7 @@ export const CLAIMS = [
           box.width > 0 &&
           box.height > 0,
       );
-      // Both controls, as one pair: the row's bottom edge is the usable top of the
-      // viewport (#252), and a pair half under the row is the defect.
+
       const belowRow = boxes.every(({ box }) => box.top >= row.bottom);
       const ok = clear && inside && belowRow;
       return [
@@ -1059,20 +881,7 @@ export const CLAIMS = [
       "块操作's two submenus open into the card's own second column, and every row of both answers at the control floor",
     falsification: { injection: true },
     per: "page",
-    /*
-     * Both submenus exist only after presses, so this claim reaches them the way a
-     * visitor does — the handle, then the row that opens the submenu — which is the
-     * state-reaching pattern the file menu's hook and the three menus' hooks already
-     * establish (#238 row 3, #236). It is a claim rather than part of `hit-areas`
-     * because a submenu is not a control: the reading is a column's geometry and a
-     * set of rows' hit areas, and the only thing that can fail it is this menu's own
-     * placement or the width its rows are drawn in (#249).
-     *
-     * The rows are read with the same walk every other control gets, so 对齐's three
-     * are measured at the floor by the reading that measures 转换为's twelve: a row
-     * behind a menu is still a 44px control, and a 44px span reads 43 at the probe's
-     * resolution.
-     */
+
     only: (ctx) => ctx.page.block?.alignMenu !== undefined,
     read: (ctx) => measureBlockMenus(ctx.client, ctx.page.block),
     judge: (reading) => {
@@ -1129,8 +938,6 @@ export const CLAIMS = [
       if (alignColumn === null || convertColumn === null || alignRootRight === null) {
         columnProblems.push("a submenu's column or its root menu was not read");
       } else {
-        // The submenu's column is the list's own parent: the box 转换为's rows are
-        // drawn in, to the right of the root menu, at the same offset and width.
         if (Math.abs(convertColumn.width - alignColumn.width) > 1) {
           columnProblems.push(
             `对齐's column is ${alignColumn.width}px and 转换为's is ${convertColumn.width}px`,
@@ -1171,28 +978,7 @@ export const CLAIMS = [
     falsification: { injection: true },
     per: "page",
     only: (ctx) => ctx.page.row !== undefined && ctx.page.reading !== undefined,
-    /*
-     * The state this claim measures is a long document with the caret on its first
-     * line and the page at its end. #252 explicitly lets the Instrument reach the
-     * state it measures — typing, scrolling, and making the caret's own reveal
-     * happen — because no other gesture puts the caret under the pinned row without
-     * the browser's scroll-into-view. The document is cleared again at the end of the
-     * reading, through the page's own 清空, so the claim leaves the page the way it
-     * found it for the next case.
-     *
-     * #253's review of #251 added a second reading to the same claim rather than a
-     * new claim: the row's two rare, wider states — 表格 present, and the failure
-     * sentence with 重试 — used to be drawn over the save status, and nothing
-     * measured them because the overflow stayed inside the card, where the page-level
-     * overflow claim cannot see it. `measureRowFit` reaches both states the way a
-     * visitor does and reads the row's content box against its two children's.
-     *
-     * #255 adds a third reading to the same claim: the row's own box, centred over
-     * the canvas and no wider than the column's content box. It is taken at rest,
-     * before the caret's keystroke, because the resting box is what the ticket
-     * changed; the save status's minimum width makes the three resting sentences one
-     * width, so the reading does not depend on which of them is showing.
-     */
+
     prepare: async (ctx) => {
       ctx.reset();
       await typeLongDocument(ctx.client);
@@ -1203,9 +989,6 @@ export const CLAIMS = [
 
       const box = JSON.parse(await ctx.client.evaluate(ROW_BOX(ctx.page)));
 
-      // The caret is on the long paragraph's first line, above the viewport. Typing
-      // is the browser's own caret scroll: the field scrolls the line into view, and
-      // the padding this page sets is what decides where "into view" ends.
       await ctx.client.send("Input.insertText", { text: "X" });
 
       let previous = -1;
@@ -1292,19 +1075,7 @@ export const CLAIMS = [
       "the slash menu's box sits below the pinned row and inside the viewport, within the cap the surface that places it passes",
     falsification: { injection: true },
     per: "page",
-    /*
-     * The menu exists only between typing `/` and closing it, so this claim reaches
-     * that state through the hook `hit-areas` already owns (#251) and judges the box
-     * that hook reports (#258).
-     *
-     * It is the **last** claim in the registry on purpose. Its hook clears the
-     * document through the page's own 文件 → 清空 to put the paragraph high enough for
-     * the menu to open downward, and it types and undoes a `/`; a reading that edits
-     * the document must not run before the claims whose state it would rewrite.
-     * Because it is last, it also ends each case, so it puts the page back the way
-     * the previous last claim did — 清空 again, which is where `pinned-toolbar-row`
-     * leaves it — rather than leaving a page a draft save has not settled on.
-     */
+
     only: (ctx) => ctx.page.slash !== undefined,
     read: async (ctx) => {
       const reading = await measureSlashMenu(ctx.client, ctx.page.slash, ctx.page.row);
@@ -1356,30 +1127,6 @@ export const CLAIMS = [
   },
 ];
 
-// ===== falsification table =====
-
-/**
- * The in-place falsification list (#100): one entry per geometry property the claims
- * above guard, and the claim that has to go red when it is broken.
- *
- * `case` is the viewport the injected property binds at, and it belongs to the entry
- * rather than to the mode because that is what the property decides: the preview cap
- * only exists below the breakpoint and only a *short* screen makes it bind (at
- * 360×900 the same injection changes nothing), while the tab row's height reads
- * exactly 43 — the threshold itself — at 375×667 and 41 at 360. An entry measured
- * where its property does not bind would prove nothing and would be read as one.
- *
- * Every entry names what to break (a selector, a property, a value), which claim has
- * to notice, and the case it binds at — plus, when the property only binds for one of
- * the two pointers, `touch: true` to say so, because the desktop pass is the default
- * and a claim about what `hover: none` does cannot be proved from it.
- *
- * An entry may also name the page it is measured on (`page`), and it must when the
- * property it breaks belongs to a page other than the default one: a claim is only
- * proved on the page the sweep measures it on, and a selector that matches nothing
- * there would leave the claim green — which this mode reads as "the injection
- * proved nothing" rather than as a pass (#161).
- */
 export const FALSIFY = [
   {
     case: { height: 667, width: 375 },
@@ -1393,21 +1140,7 @@ export const FALSIFY = [
     case: { height: 900, width: 360 },
     claim: "hit-areas",
     note: "a tab that stops being drawn at all — the floor is a reading off the page, and a control with no box has none",
-    // Two earlier forms of this entry are recorded because each was written, run, and
-    // found not to prove what it claimed:
-    //
-    // - `min-height: 30px` was it until #117, and the run caught its replacement
-    //   being vacuous: the new layer's controls carry a 46px overlay (44 plus the
-    //   two pixels whole-pixel sampling needs, the remedy #91 applied to the row's
-    //   layout), so taking the *box* down to 30px leaves the hit area at 46.
-    // - `transform: scale(0.5)` reads STILL GREEN and then turns the *restored*
-    //   phase red, because the generated component carries `transition-all`: the
-    //   scale is animated, so the walk measures the old geometry and the new one
-    //   arrives a phase late. A guard that changes the page asynchronously is not a
-    //   guard for a synchronous reading.
-    //
-    // `display` is the one here that cannot be animated, so the control is simply
-    // not drawn when the claim is asked.
+
     property: "display",
     selector: '[data-slot="cover-tab"]',
     value: "none",
@@ -1629,34 +1362,8 @@ export const FALSIFY = [
   },
 ];
 
-/**
- * The page an entry is measured on unless it names its own: the cover generator,
- * whose geometry most of these properties are. The percentage pairs on the preview
- * cap and the 46px tab row are that Tool's own rules
- * (`src/tools/cover-generator/rules.md`); the other pages have hit-area claims too,
- * and #161 is the day one of them was worth a falsification run — the 404's way
- * home, which is an entry of its own because a claim is proved on the page the
- * sweep measures it on. #200's pinned action row and the rich-text-editor entries
- * (the menu rows: the file menu's since #238 row 3, the 表格 control's since #250 and
- * the slash menu's since #251) name theirs for the same reason.
- *
- * Two of the entries were written from the mechanism rather than from a run (#109):
- * `order: 2` on the canvas column puts it after the editor whatever the narrow rule
- * does, and `max-width: 50%` on the pane breaks the wide branch's "the pane is
- * exactly its column" by construction. The others have each been watched go
- * red by hand, and every run is recorded in `apps/web/docs/design/log.md`.
- */
 export const FALSIFY_PAGE = "cover";
 
-/**
- * What a claim's declaration says, in one place: the roster prints it and the
- * coverage check judges it, and two readings of the same three-way union is exactly
- * the kind of drift a second copy invites (#109 review).
- *
- * `kind` is the discriminant both readers switch on — `none` for a claim that has
- * not said anything, `injection` for one an injected style proves, `source` for one
- * only a source change can.
- */
 export const routeOf = (claim) => {
   const route = claim.falsification;
   if (route === undefined) return { kind: "none" };
@@ -1665,13 +1372,6 @@ export const routeOf = (claim) => {
   return { kind: "source", source: route.source };
 };
 
-/**
- * How each claim says it can be shown to fail, in the order the registry reads it.
- *
- * Printed at the start of every falsification run, because "which of these guards
- * has ever been red, and how" should be something the run says rather than something
- * a reader assembles from the list below (#109).
- */
 export const falsificationRoster = () =>
   CLAIMS.map((claim) => {
     const route = routeOf(claim);
@@ -1684,19 +1384,6 @@ export const falsificationRoster = () =>
     return `  ${claim.name}: ${how}`;
   }).join("\n");
 
-/**
- * Everything wrong with the claims' own declarations, and with the entries that
- * prove them, as sentences a reader can act on. A claim that cannot say how it goes
- * red is the gap #109 closes: it can be green for years with nobody able to tell
- * whether it still guards anything.
- *
- * The rules are deliberately two-sided. A claim that says an injection proves it must
- * have an entry in the list, because an unproven declaration is the same gap wearing
- * a better word. A claim that says an injection cannot prove it must not have one,
- * because an entry is what proves an injection and a claim cannot be proved by the
- * thing it says cannot prove it. And an entry has to name a claim: the list is what
- * proves the guards, so an entry pointing at nothing proves nothing.
- */
 export function coverageProblems() {
   const problems = [];
   for (const claim of CLAIMS) {
@@ -1720,9 +1407,7 @@ export function coverageProblems() {
       problems.push(`${claim.name}: declares a source route, yet the list injects for it too`);
     }
   }
-  // The same gap from the other side: an entry is a claim's proof, so one
-  // that names no claim proves nothing — and it is refused here, before a
-  // browser is asked for, rather than inside the run's loop.
+
   for (const entry of FALSIFY) {
     if (!CLAIMS.some((claim) => claim.name === entry.claim)) {
       problems.push(

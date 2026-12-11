@@ -9,10 +9,10 @@
  * that hand-assembles its gate can only be as consistent as its memory.
  *
  * The order is the gate's own: `fmt:check` first because it is five seconds and a
- * formatting slip should not wait behind a test run, then the document checks, then
- * lint, types and tests, then — with `--full` — the build and the browser gate.
- * Cheapest first means a push that fails does so early, and the output above the
- * failure is the whole diff's context.
+ * formatting slip should not wait behind a test run, then the document checks and
+ * the no-comments check, then lint, types and tests, then — with `--full` — the
+ * build and the browser gate. Cheapest first means a push that fails does so early,
+ * and the output above the failure is the whole diff's context.
  *
  *   pnpm gate          the checks that need no build: about fifteen seconds warm
  *   pnpm gate --full   adds `build` and `e2e` (the browser gate builds first anyway)
@@ -33,6 +33,8 @@ const FAST = [
   ["check:readme", "pnpm check:readme"],
   ["check:docs", "pnpm check:docs"],
   ["check:docs --falsify", "pnpm check:docs --falsify"],
+  ["check:instrument-comments", "pnpm check:instrument-comments"],
+  ["check:instrument-comments --falsify", "pnpm check:instrument-comments --falsify"],
   ["check:banned-calls", "pnpm check:banned-calls"],
   ["check:banned-calls --falsify", "pnpm check:banned-calls --falsify"],
   ["lint", "pnpm lint"],
