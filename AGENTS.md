@@ -206,11 +206,12 @@ ten minutes into one.
   merging, and update the owning file in the same commit as the change. The
   visual language comes from the `minimalist-ui` protocol, the gates from
   `design-taste-frontend`.
-- **A comment states one mechanism, and every other kind of knowledge has a
-  home.** Code says what the program does, the docs say why it is shaped that
-  way, the agent rules say what may not be done; a rationale, a rule or a
-  restatement moves to one of those homes, and the line keeps one sentence and a
-  pointer written from the repository root. The model is
+- **Before writing or editing any comment, load the `code-comments` skill.** A
+  comment states one mechanism, and every other kind of knowledge has a home.
+  Code says what the program does, the docs say why it is shaped that way, the
+  agent rules say what may not be done; a rationale, a rule or a restatement
+  moves to one of those homes, and the line keeps one sentence and a pointer
+  written from the repository root. The model is
   `docs/adr/0023-a-comment-carries-one-mechanism-and-knowledge-has-a-home.md`;
   the test is the model-invoked `code-comments` skill.
 - **Nothing is loaded from a third party.** The CSP in `apps/web/next.config.ts`
