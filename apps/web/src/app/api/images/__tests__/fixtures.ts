@@ -1,10 +1,7 @@
 /**
- * The two image route tests share these fixtures: one real one-pixel PNG, and
- * the constructed requests the handlers are called with. They are requests a
- * browser could send — multipart with one part named `file`, and the
- * same-origin `Origin` a `fetch` sends on a cross-origin-eligible method — so
- * the tests exercise the validation the visitor's upload meets, not a shape
- * chosen to pass it.
+ * The two image route tests share these fixtures: one real one-pixel PNG, and the
+ * constructed requests the handlers are called with — requests a browser could send, so the
+ * tests exercise the validation the visitor's upload meets.
  */
 
 /** The origin the constructed requests come from and go to. */

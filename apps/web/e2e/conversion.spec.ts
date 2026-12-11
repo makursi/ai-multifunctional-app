@@ -8,12 +8,11 @@ import { convertInEveryFormat, readPixels } from "./tool-page";
  * The Tool's promise, end to end: a file goes in, files come out, and they are
  * what their names say they are.
  *
- * What the unit tests cannot reach. `pnpm test` covers `sniff`, `naming`,
- * `limits`, `bmp` and the plan; it cannot say whether a codec produced a valid
- * file, because a codec needs a browser. That gap is what the manual checklist
- * exists for, and this is the part of it a machine can re-run: one source to
- * five targets, each output decoded back and measured, each download read off
- * disk and checked against its own format signature.
+ * This is the part of the manual checklist a machine can re-run
+ * (`apps/web/docs/adding-a-tool.md`): a codec runs only in the browser, so
+ * `pnpm test` cannot say whether an output is a valid file — one source to five
+ * targets, each output decoded back and measured, each download read off disk
+ * and checked against its own format signature.
  */
 
 /** The stem every output is named from (`core/naming.ts`) — the source is `half-transparent.png`. */

@@ -8,10 +8,9 @@ import {
 } from "@/server/image-inventory";
 
 /**
- * The inventory summary is the whole arithmetic behind the operator route: the
- * seam answers a list of stored objects, and this module turns it into a count,
- * a total size and four age buckets. `now` is a parameter, so every boundary can
- * be put exactly on the edge in a table rather than approximated with a clock.
+ * The inventory summary is the whole arithmetic behind the operator route, and `now` is a
+ * parameter, so every boundary can be put exactly on the edge in a table rather than
+ * approximated with a clock.
  */
 
 /** The instant every case measures age against. */

@@ -4,43 +4,28 @@ import { expect, test } from "@playwright/test";
 import { open } from "./tool-page";
 
 /**
- * The site against axe-core, on the routes this site has (#306, spec #302).
+ * The site against axe-core on its five routes, in both colour schemes.
  *
- * Until this file, no check in the repository read a page's names, roles or
- * contrast: the hit-area instrument measures the box a control is clicked in,
- * and the fingerprint asks whether anything moved. An accessible name or a
- * contrast ratio is neither geometry nor a difference between two renders, so
- * this is a claim about what the page *is* — pass or fail, which is the gate's
- * tier, so it rides `pnpm e2e` and the CI chain stays eight steps.
+ * The tag set is the WCAG 2.2 AA one, in full and with nothing added: axe's
+ * `best-practice` tag is deliberately absent, because a rule nobody has agreed
+ * to is a red build with no criterion behind it. `target-size` stays disabled
+ * because the site's hit areas are the 44px instrument's claim rather than a
+ * 24px one (`docs/adr/0012-playwright-for-the-browser-gate.md`). The route list
+ * is declared here rather than imported from the instruments, so a new page is
+ * not covered until its route is named (`apps/web/docs/adding-a-tool.md`).
  *
- * The route list is declared here rather than imported from the instruments:
- * the gate reads no page list from `apps/web/scripts/`, and the two lists agree
- * by both naming the five routes the site has, not by sharing a constant. The
- * 404 page is out of scope, as the spec says: it is the frame's own.
- *
- * The tag set is the WCAG 2.2 AA one, in full and with nothing added. axe's
- * `best-practice` tag is deliberately absent: a rule nobody has agreed to is a
- * red build with no criterion behind it, and the spec's own instruction is the
- * AA tag set. `target-size` is inside the set but is disabled by default in
- * axe-core and stays disabled — the site's hit areas are the 44px instrument's
- * claim, not a 24px one.
- *
- * The injection that would prove this red — and the one this ticket ran — is a
- * control stripped of its accessible name: delete the `aria-label` from the
- * 文件 button in `src/tools/rich-text-editor/file-menu/file-menu.tsx` and the
- * rich-text-editor case below turns red with axe's `button-name` and that
- * button's target, in both schemes; put it back and the run is green. It is
- * stated rather than kept as a failing test, because a deliberately broken page
- * is not part of the build this gate asserts against. A stripped name is the
- * right injection here: the file inputs these routes ship were exactly that
- * case (`label`), so it is the failure this check was born on.
+ * The injection that proves this red is a control stripped of its accessible
+ * name: delete the `aria-label` from the 文件 button in
+ * `apps/web/src/tools/rich-text-editor/file-menu/file-menu.tsx` and the
+ * rich-text-editor case turns red with axe's `button-name`, in both schemes.
+ * It is stated rather than kept as a failing test, because a deliberately
+ * broken page is not part of the build this gate asserts against.
  *
  * The scheme is set through Playwright's emulation before the page loads, which
- * the site follows while no choice is stored (`src/lib/color-scheme.ts`), and
- * each case asserts the attribute the stylesheet is defined against. A run
+ * the site follows while no choice is stored (`apps/web/src/lib/color-scheme.ts`),
+ * and each case asserts the attribute the stylesheet is defined against: a run
  * whose emulation did not reach the page would analyse light twice and say so
- * about both — the one way this check could look green while measuring one
- * scheme.
+ * about both.
  */
 const SCHEMES = ["light", "dark"] as const;
 

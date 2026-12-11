@@ -24,15 +24,10 @@ import {
  * The Tool's promise at the highest point a machine can reach: a real JPEG goes
  * in through the page's own file input, the page's single action builds the
  * document, and the file that lands on disk is read back by a second PDF
- * implementation.
+ * implementation. What a machine cannot prove is that a reader *draws* it: that
+ * stays in the Tool's manual checklist (`apps/web/docs/adding-a-tool.md`).
  *
- * What this proves is the structure a reader needs — a preamble, a page tree
- * with one page per image, each page's media box on the chosen paper, one image
- * XObject per page, and the original JPEG bytes inside the stream. What it cannot
- * prove is that a reader *draws* it: that stays in the Tool's README as a manual
- * item.
- *
- * The reordering specs press the same controls a visitor does: a real mouse
+ * The reordering specs press the same controls a visitor does — a real mouse
  * down/move/up at the handle's coordinates, the keyboard's lift/move/drop, and a
  * dispatched touch. The file that comes out is the proof in every case, because
  * "the list looks reordered" and "the document is reordered" are different
@@ -255,8 +250,8 @@ test("a portrait JPEG tagged orientation 6 gets the swapped page and a quarter-t
  * that comes out holds exactly the accepted files in the order they arrived.
  *
  * The converted batch is JPEG-only on purpose. PNG and WebP are accepted by the
- * sniffer and do become rows, but their pages are written by #195's decode
- * path; converting one of them here would be asserting #195's work.
+ * sniffer and do become rows, but their pages are written by the decode path;
+ * converting one of them here would be asserting that path's work.
  */
 test("a mixed batch keeps the accepted files and lists every refusal once", async ({ page }) => {
   await open(page);
@@ -303,7 +298,7 @@ test("a mixed batch keeps the accepted files and lists every refusal once", asyn
 
   // The full drop zone has collapsed to one line, and the picker keeps the
   // accessible name the hit-area instrument declares in both states. `exact`
-  // because since #306 the hidden file input carries its own name
+  // because the hidden file input carries its own name
   // (`选择图片文件`) and an `input[type=file]` maps to the button role, so a
   // substring match would resolve both.
   await expect(page.getByText("继续添加")).toBeVisible();
@@ -513,11 +508,11 @@ async function threePages(
  *
  * The caller brings the list into the middle of the viewport first, because
  * `page.mouse` takes viewport coordinates and drops anything outside them
- * without a word (see the Gotchas in `AGENTS.md`), and the pinned result row can
- * sit over a row that was only scrolled to its edge. The point is hit-tested
- * before it is returned: a press at the handle's centre must resolve to the
- * handle, not to a wrapper, or a pointer drag is dead while the keyboard keeps
- * working. That is the assertion the hit-area class's placement exists for.
+ * without a word (`AGENTS.md` → Gotchas), and the pinned result row can sit
+ * over a row that was only scrolled to its edge. The point is hit-tested before
+ * it is returned: a press at the handle's centre must resolve to the handle, not
+ * to a wrapper, or a pointer drag is dead while the keyboard keeps working
+ * (`apps/web/docs/design/components.md`).
  */
 async function centreOf(page: Page, control: Locator): Promise<{ x: number; y: number }> {
   const box = await control.boundingBox();
@@ -669,10 +664,10 @@ test("the keyboard lifts, moves and drops a page, and the document follows the l
 
 /**
  * The pointer path, pressed at coordinates rather than dispatched at the
- * element, because that is the bug this repository has already paid for: an
- * overlay on a wrapper takes the click while the keyboard keeps working. The
- * drag is a real mouse down, a move and an up, and the download that follows is
- * the proof the document moved with the list.
+ * element: an overlay on a wrapper takes the click while the keyboard keeps
+ * working (`AGENTS.md` → Gotchas). The drag is a real mouse down, a move and an
+ * up, and the download that follows is the proof the document moved with the
+ * list.
  */
 test("a pointer drag of a handle reorders the list, and the document follows it", async ({
   page,

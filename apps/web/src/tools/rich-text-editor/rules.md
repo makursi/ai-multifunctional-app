@@ -239,6 +239,10 @@
   是保存状态的；三个都留着。**行的宽度本身由 `pinned-toolbar-row`
   的新一读回答**（#255）：行盒的中心与画布的中心相差 ≤1px，且不宽于列的内容盒。保存状态单独成锚点：它的句子在四个状态之间改变宽度，把它引起的变化读成状态自己的移动，而不是整个工具栏变形。
 
+## 画布排版
+
+- **画布自己的标题层级用站点那一套字阶，不另起一套**：h2 是 24px/1.35、h3 是 20px/1.4，h1 的 34px/1.3 是外壳的标题尺度（`apps/web/docs/design/typography.md`）。标题下的外边距把正文段落与空标题分开——没有它，一个空标题会坐在段落那一行上。
+
 ## 文档模型
 
 - **规范文档是 ProseMirror
@@ -513,7 +517,8 @@
   `modal={false}`；焦点还给触发器、点外面关闭这两条行为不受影响。
 - **装 Primitive 随第一个消费者**（#259）：生成后没人用的不留（`components.md`
   里三次删除的先例）。`dropdown-menu` 带来 `lucide-react` 的三个图标，按
-  `command.tsx` 的先例换成 Phosphor 字面量并在文件头记一笔；`separator`
+  `command.tsx` 的先例换成 Phosphor 字面量，改动记录在
+  `apps/web/docs/design/components.md`；`separator`
   没有图标，不需要记录。行高（约 32px → 44px）与 `.touch-target`
   在调用点覆盖，Primitive 本身不改。
 - **两个量具都不新增缝**：文件菜单的行仍由 `files` 钩子按触发器的
@@ -1037,8 +1042,7 @@
   `@tiptap/react/menus` 同样用不了：那个入口为了同文件的 `BubbleMenu`
   静态 import 了本工具没有声明的
   `@tiptap/extension-bubble-menu`。**这个依赖已经删掉**（#207 复审）：声明了却没有 import 是一个没人用的依赖，而行是页面里一个
-  `position: fixed` 的普通 `div`，不是任何插件的 portal。理由写在
-  `selection-toolbar/selection-toolbar.tsx` 顶部。
+  `position: fixed` 的普通 `div`，不是任何插件的 portal。
 - **无障碍名是「选中文本的格式」**，每个按钮的名字来自命令表；读屏读到的是页面上唯一一条格式行（画布上方那一行不再有格式命令），而不是一排与它重名的按钮。**行首那枚是「转换为」**（`core/copy.ts`
   的 `CONVERT_LABEL`，与块菜单的子菜单、斜杠菜单的组同一个词），带
   `aria-haspopup="menu"`（覆盖 popover 原语默认的
@@ -1316,7 +1320,9 @@
   `id`（随机身份，`core/upload-block.ts` 的
   `newUploadIdentity`）。它在任何关于文件的判断之前插进文档（#270 的实现决定 4），所以一次拒绝有地方显示理由，访客也在字节移动之前看见图片的位置。阶段与拒绝住在页面的一张映射里（`image-upload/upload-state.tsx`
   的 context），键就是那个身份；节点本身不带一个字的运行状态。两者之间的翻译只有一处：`core/upload-block.ts`
-  的 `uploadBlockState`。
+  的 `uploadBlockState`。**provider 挂在 `EditorContent`
+  之上**：TipTap 把块的 node
+  view 画在页面组件树之外的 portal 里，只有编辑面上方的 provider 能让块读到自己的上传在做什么；它不随编辑器是否已经创建而增减，树的形状因此不变。
 - **身份由插入写，属性没有默认值**：`attrs.id` 的 `default` 是 `null`，不是
   `newUploadIdentity`，因为 TipTap 只在建 schema 时调一次 `default`
   函数——函数默认值会让每一个块的 `id`
@@ -1336,7 +1342,8 @@
   `Button`（ghost 变体、44px 自己的框、`.touch-target` 挂在按钮自己身上、`gap-3`
   让两个命中区不相邻），不是手画的链接或 div。
 - **`Spinner` 是生成的，不是写的**：`components/ui/spinner.tsx` 由根 `AGENTS.md`
-  指定的包装器生成，随后按站点规则改了三处，改在文件头记着：字形换成 Phosphor 字面量类（注册表带的是
+  指定的包装器生成，随后按站点规则改了三处，记录在
+  `apps/web/docs/design/components.md`：字形换成 Phosphor 字面量类（注册表带的是
   `lucide-react`，不是本仓的依赖）；旋转写成
   `motion-safe:animate-spin`（`apps/web/docs/design/motion.md` 把动效都放在
   `prefers-reduced-motion: no-preference`
@@ -1509,7 +1516,7 @@
   `/`
   同一个名字、同一个组件——它的焦点也按三种关闭处理，其中 Esc 回到的是「在上方插入」。
 - 编辑面自己**不画焦点环**：编辑面拿到焦点时，画布那条发丝线换成 ink（卡片上的
-  `focus-within:border-ring`），也就是站点「选中只换线、不换色」的那条规矩（格式卡是同一种写法）。
+  `focus-within:border-ring`），也就是站点「选中只换线、不换色」的那条规矩（格式卡是同一种写法）。**不画环的理由**：2px 的 ring 会在一块 60vh 的区域里再画一个矩形，而卡片的发丝线已经是访客读到的边界。
 
 ## 量具
 

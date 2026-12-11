@@ -50,11 +50,9 @@ WEB = REPO / "apps" / "web"
 PUBLIC = WEB / "public"
 ASSETS = WEB / "assets"
 
-#: The card's frame is 4:3 and at least 1320x990 (assets.md). The floor is
-#: written twice on purpose: this refuses at write time, `cover-frame.ts`
-#: refuses at read time, so neither is a stray copy. `centred_crop` floors its
-#: derived side exactly as that file's `centredFrame` does, so the box written
-#: here is the box measured there.
+#: The card's frame is 4:3 and at least 1320x990; this refuses at write time and
+#: `apps/web/src/lib/cover-frame.ts` at read time
+#: (`apps/web/docs/design/assets.md`).
 MIN_SIZE = (1320, 990)
 #: The card's own shape, which the output is measured against whatever `--ratio` is.
 CARD_RATIO = (4, 3)

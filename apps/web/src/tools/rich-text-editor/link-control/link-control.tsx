@@ -11,48 +11,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { commandById } from "../core/commands";
 
 /**
- * The link action: a trigger, one field, 应用 and 移除.
- *
- * It is one component because the link is the one command whose behaviour is an
- * interface rather than a chain (`editor/execute.ts`). Since #251 its one mounted
- * surface is the toolbar that follows a selection: the pinned row lost its link
- * control with the rest of its formatting commands, and this row draws the same
- * component, so there is still one place for the address to be read from.
- *
- * The field's id comes from `useId` rather than a constant, because a second
- * instance may exist while this one is mounted: a fixed id would make one label
- * point at the other instance's input, and a screen reader would announce the wrong
- * field. The field is prefilled from the mark at the cursor when the popover opens,
- * which is what makes reopening on existing link text an edit rather than a reset.
- *
- * `openOnClick: false` on the Link extension is the other half: inside a
- * contenteditable a click is how a visitor puts the caret into a link, and a link
- * that navigates away from an unsaved document is a trap rather than a feature.
- *
- * `openRequest` is the keyboard path (#207): the editor sees `Mod-K` before TipTap's
- * keymap does, and the caller bumps a counter because the address field is React's.
- * A counter rather than a boolean so opening it twice is two opens. The counter is
- * read as a *change*, not as a value: the control now lives inside the selection
- * toolbar, which mounts and unmounts with the selection, and a control that opened
- * whenever it mounted with a non-zero counter would reopen the field on every new
- * selection after one `Mod-K`. `lastRequest` is the previous value seen by this
- * instance; a request that arrives while no selection exists mounts a fresh instance
- * that records it without opening through the effect — and `initialOpen` is how that
- * instance opens instead (#253's review of #251): the row that exists only for this
- * field is mounted *by* the request, so its first render is already the open field.
- * The two paths cannot double-open, because a request with a selection goes through
- * the effect on an instance that is already mounted.
- *
- * `onClosed` is what lets the caret's row leave with its field: the row exists for
- * one request and has no other reason to be on the page, so it unmounts when the
- * field closes rather than lingering as a toolbar with one button and no subject.
- *
- * The field's value is read when the field is *about* to be drawn, which is three
- * moments and not one: the trigger is pressed, a request arrives at an instance that
- * is already mounted, or — for the caret's row — the instance is mounted by the
- * request itself. The first two prefill in the handler or the effect below; the
- * third is why `href` starts from the mark at the caret rather than from an empty
- * string, since no handler will run for a popover that is open on its first render.
+ * The link action: a trigger, one field, 应用 and 移除 — the one command whose
+ * behaviour is an interface rather than a chain, with its field opened by the
+ * selection row's request counter
+ * (`apps/web/src/tools/rich-text-editor/rules.md`).
  */
 export function LinkControl({
   editor,
@@ -64,7 +26,7 @@ export function LinkControl({
   editor: Editor;
   openRequest: number;
   pressed: boolean;
-  /** Whether the field is drawn by the mount rather than by a later request (#253). */
+  /** Whether the field is drawn by the mount rather than by a later request. */
   initialOpen?: boolean;
   /** Told when the field closes, so a row that exists only for it can leave. */
   onClosed?: () => void;
@@ -84,18 +46,16 @@ export function LinkControl({
   };
 
   /*
-   * The request is a ProseMirror keydown handler's, which is an external system:
-   * there is no React event at render time to derive "the field was asked for" from,
-   * so opening the popover here is the synchronisation the effect exists for. The
-   * counter makes two `Mod-K`s two opens; an unchanged counter is the render that
-   * follows a selection change, not a request.
+   * The request is a ProseMirror keydown handler's, so opening the popover here is
+   * the synchronisation the effect exists for; an unchanged counter is the render
+   * that follows a selection change, not a request.
    */
   useEffect(() => {
     if (openRequest === lastRequest.current) return;
 
     lastRequest.current = openRequest;
-    // The same prefill the trigger's `onOpenChange` does, for the same reason: the
-    // field is drawn now, and the mark under the selection is what it should hold.
+    // The same prefill the trigger's `onOpenChange` does: the field is drawn now, and
+    // the mark under the selection is what it should hold.
     // oxlint-disable-next-line react/set-state-in-effect -- see the comment above the effect
     setHref(editor.getAttributes("link").href ?? "");
     setOpen(true);

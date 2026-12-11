@@ -29,9 +29,8 @@ export type NamedBytes = { name: string; mimeType: string; buffer: Buffer };
 /**
  * A JPEG, built by the browser's own canvas encoder.
  *
- * It is built in a page of its own, not in the page about to upload it: a
- * fixture that is generated and handed over in one renderer is the habit the
- * repository's Gotchas warn about, and a separate page is free here.
+ * It is built in a page of its own (`AGENTS.md` → Gotchas: build a large fixture
+ * in a page that is not the one under test).
  *
  * Portrait by default on purpose: A4 is used in the image's orientation, so a
  * 3:4 photo makes the expected media box the portrait pair a reader recognises.
@@ -324,18 +323,18 @@ export async function webp(context: BrowserContext, name = "photo.webp"): Promis
  * decode, an `ImageData` copy and a deflate of its samples, so the work is
  * proportional to the pixel count, and the run is the sum over the pages. Twenty
  * 800x600 pages (9.6 M pixels) are a run of several hundred milliseconds, while
- * the largest single canvas is 1.9 MB of pixels and the whole batch is smaller
- * than one 3000x2250 canvas used to be. The suite runs twelve browsers at once,
- * and a fixture that starves the neighbours is a flaky suite, not a slow one.
+ * the largest single canvas is 1.9 MB of pixels and the whole batch stays under
+ * that. The suite runs twelve browsers at once, and a fixture that starves the
+ * neighbours is a flaky suite, not a slow one.
  *
  * Twenty is also the Tool's own page limit, so the document this produces is the
  * largest list the Tool accepts without being a special case. Being one flat
  * colour, each page is small in bytes and becomes a tiny PDF stream, so the file
  * read back stays small.
  *
- * Built in a page of its own, like every fixture here: images generated and
- * handed over in the same renderer is the habit the repository's Gotchas warn
- * about. The dimensions are checked once, before the batch is handed over,
+ * Built in a page of its own, like every fixture here
+ * (`AGENTS.md` → Gotchas: build a large fixture in a page that is not the one
+ * under test). The dimensions are checked once, before the batch is handed over,
  * because every expectation downstream is stated in terms of them.
  */
 export async function largePngs(

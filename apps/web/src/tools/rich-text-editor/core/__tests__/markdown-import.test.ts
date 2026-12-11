@@ -14,12 +14,8 @@ afterEach(() => {
 });
 
 /**
- * The Markdown reader, in the same terms as the writer it reverses.
- *
- * Every fixture is the Markdown text itself and every expectation is the document
- * a reader would see, written out rather than produced by the parser's helpers. A
- * second half of the contract is that no input throws: the last cases feed it
- * syntax it does not know and assert that the words survive as words.
+ * The Markdown reader, in the same terms as the writer it reverses: every fixture is the Markdown text and every
+ * expectation the document a reader would see; no input throws.
  */
 
 const paragraph = (...content: JSONContent[]): JSONContent => ({
@@ -50,10 +46,10 @@ const tableOf = (...rows: string[][]): JSONContent => ({
 const PNG_DATA_URL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
-/** A picture the store holds, in the two spellings an imported file may carry (#272). */
+/** A picture the store holds, in the two spellings an imported file may carry. */
 const STORED_SRC = "/api/images/photo.webp";
 
-/** The store's public host, as `core/blob-host.ts` reads it at build time (#272). */
+/** The store's public host, as `core/blob-host.ts` reads it at build time. */
 const PUBLIC_HOST = "store.example";
 
 /** A data URL whose payload is `bytes` bytes behind a PNG signature. */
@@ -134,10 +130,8 @@ describe("the Markdown reader", () => {
   });
 
   /**
-   * 高亮 is the second inline-HTML construct (#230), read in the same
-   * angle-bracket branch as underline, `<br>` and an autolink. The export writes
-   * it inside the delimitable marks, so the reader has to find it inside a bold
-   * span — and the whole document has to come back from the writer's own bytes.
+   * 高亮 is the second inline-HTML construct, read in the angle-bracket branch and found inside a bold span, because
+   * the writer emits it inside the delimitable marks.
    */
   it("reads the highlight the export writes as inline HTML, inside a bold span", () => {
     expect(documentFromMarkdown("**<mark>高亮</mark>**")).toEqual(
@@ -168,10 +162,8 @@ describe("the Markdown reader", () => {
   });
 
   /**
-   * Alignment is Markdown's documented degradation (#230): the words and the
-   * block survive, the layout does not. This is not a defect in the reader — the
-   * writer never emits it — but the pair is asserted so an "alignment parsed from
-   * Markdown" cannot appear without someone deciding it should.
+   * Alignment is Markdown's documented degradation: the words and the block survive, the layout does not; the pair is
+   * asserted so "alignment parsed from Markdown" cannot appear without a decision.
    */
   it("drops an alignment, which Markdown has no form for", () => {
     const document = documentOf(
@@ -380,13 +372,8 @@ describe("the Markdown reader", () => {
 });
 
 /**
- * GFM pipe tables (#220).
- *
- * The text is the format the writer emits, read the other way: a header row, the
- * delimiter row under it, then one row per line. Alignment markers are dropped
- * because the document has no column alignment to carry them in, and a row that is
- * the wrong width is padded or cut to the header's, which is what GFM itself says a
- * reader does with one.
+ * GFM pipe tables: a header row, the delimiter row under it, then one row per line; alignment markers are dropped
+ * and a row of the wrong width is padded or cut to the header's.
  */
 describe("the Markdown reader's tables", () => {
   it("reads a header row and its body rows, with the delimiter row dropped", () => {
@@ -457,13 +444,8 @@ describe("the Markdown reader's tables", () => {
 });
 
 /**
- * Images (#220).
- *
- * An image is a block node of this document, while GFM writes it inline, so a data
- * image becomes a block of its own and the words around it keep theirs. A source
- * the document cannot draw — a remote URL, or a data URL that is not base64 — is not
- * an image at all here: its alt text is the text that remains, which is the same
- * answer an over-limit image gets from admission.
+ * Images: an image is a block node of this document while GFM writes it inline, so a data image becomes a block of
+ * its own; a source the document cannot draw leaves its alt text.
  */
 describe("the Markdown reader's images", () => {
   it("reads a data image as an image block", () => {

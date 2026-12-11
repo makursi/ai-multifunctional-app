@@ -343,9 +343,8 @@ export function ImageToPdf() {
               </p>
               {/*
                 The site's own two values: a hover-surface track and an ink
-                segment, 8px high with an 8px radius (`components.md`, 进度条).
-                The percentage is the only thing the bar needs; the text above
-                says the two numbers a visitor counts in.
+                segment, 8px high and 8px round
+                (`apps/web/docs/design/components.md`).
               */}
               <Progress
                 className="h-2 rounded-md bg-secondary"
@@ -375,7 +374,7 @@ export function ImageToPdf() {
  * and revoked when this element goes away. Invalidating a produced file clears
  * the run's result, cancelling a run clears it, and leaving the page unmounts
  * it, so every exit revokes by construction — the same one lifecycle the Image
- * Converter keeps for its downloads (#191).
+ * Converter keeps for its downloads.
  *
  * The bytes are immutable for this element's life: a new run is a new result.
  */

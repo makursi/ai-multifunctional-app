@@ -1,27 +1,7 @@
 /**
- * The README is one document in two languages: `README.md` is the English
- * original, `README.zh-CN.md` is its Chinese translation. The failure mode of a
- * translation is that it quietly stops tracking the original — the file is long,
- * the diff that would have caught it is small, and nobody re-reads both.
- *
- * Nothing here reads the prose: a translation is *supposed* to differ there.
- * What is compared is what a translation has no licence to change:
- *
- *   - the heading structure — the same number of headings at the same levels,
- *     in the same order (their text differs by definition);
- *   - every fenced block that names a language, byte for byte. A block with an
- *     info string holds commands or values (`bash`, `json`) and must not drift;
- *     a bare fence is a picture of text — the directory tree — whose labels are
- *     prose, so those are exempt;
- *   - links and inline code spans, as multisets. Both languages write paths,
- *     command names and flags as code, so a command or a path added to one file
- *     and not to the other lands here.
- *
- * The one link allowed to differ is the language switch at the top of each file,
- * which by construction points at the other README — and whose presence in both
- * files is checked, since deleting it is otherwise invisible.
- *
- * Run with `pnpm check:readme`; CI runs it too.
+ * `README.md` and `README.zh-CN.md` agree on the parts a translation has no
+ * licence to change — heading structure, language-tagged code blocks, links and
+ * inline code — while their prose is free to differ (`AGENTS.md`).
  */
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";

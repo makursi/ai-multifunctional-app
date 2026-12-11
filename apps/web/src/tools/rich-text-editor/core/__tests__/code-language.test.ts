@@ -16,15 +16,8 @@ import { markdownFromDocument } from "@/tools/rich-text-editor/core/markdown";
 import { documentFromMarkdown } from "@/tools/rich-text-editor/core/markdown-import";
 
 /**
- * 代码语言's rule (#237): what a submitted field produces, what the row says, and
- * the form both writers read.
- *
- * The document has carried a code block's `language` since the first reader, but no
- * surface could set one (#233). This file pins the one rule the new surface, the
- * node's attribute and both writers share: the field is trimmed to its first word,
- * and the empty string is *no language* rather than an empty class or an empty
- * info string. There is no list of languages and no detector — GFM's fence info
- * string is free text, so both writers accept any one word.
+ * 代码语言's rule: what a submitted field produces, what the row says, and the form both writers read — the
+ * field is trimmed to its first word, and the empty string is no language.
  */
 
 const text = (value: string): JSONContent => ({ text: value, type: "text" });
@@ -52,7 +45,7 @@ describe("canonicalCodeLanguage", () => {
   });
 
   it("takes the first word, which is what the Markdown reader always took", () => {
-    // `c sharp` used to become `csharp` in HTML and `c` in Markdown; the field's
+    // `c sharp` would otherwise become `csharp` in HTML and `c` in Markdown; the field's
     // answer is one word before either writer sees it.
     expect(canonicalCodeLanguage("c sharp")).toBe("c");
     expect(canonicalCodeLanguage("  c   sharp  ")).toBe("c");

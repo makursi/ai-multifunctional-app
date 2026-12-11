@@ -4,8 +4,8 @@ description:
   Runs and edits the two browser instruments in apps/web/scripts. Use when asked
   to run touch-targets or ui-fingerprint; add a Claim, page, section, hook or
   reading; read a red hit-area run or diff two fingerprint files; change what an
-  instrument measures; or explain one of the six scripts now that they carry no
-  comments.
+  instrument measures; or explain one of the six scripts now that their
+  knowledge lives here.
 ---
 
 # instruments
@@ -15,7 +15,8 @@ measures every `.touch-target` control's hit area, `ui-fingerprint.mjs`
 snapshots the pages' structure and compares two snapshots. The others are the
 shared connection layer (`cdp.mjs`, `cdp-response.mjs`), the launcher
 (`instrument-browser.mjs`) and the Claim registry (`touch-target-claims.mjs`).
-The scripts carry no comments: this skill is what they used to carry.
+This skill is what the six scripts used to carry; what they may carry now is
+`docs/adr/0022-the-instruments-knowledge-lives-in-a-skill.md`'s rule.
 
 **The rules are not in this skill.** `apps/web/docs/design/instruments.md` owns
 what each instrument reads, how a Reading is taken, the shared reading
@@ -149,8 +150,10 @@ widening a threshold.
 
 ## Code map
 
-The scripts are code only, so the map is the way in. Each group below is a
-region of the file, in order; the reference file explains every symbol in it.
+The map below is the way in;
+`docs/adr/0022-the-instruments-knowledge-lives-in-a-skill.md` owns why there is
+nothing else to read first. Each group below is a region of the file, in order;
+the reference file explains every symbol in it.
 
 | Script                    | Groups                                                                                        | Reference                           |
 | ------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------- |
@@ -193,5 +196,7 @@ section the manifest names. The workflows are:
   deliberate output change needs a fresh fingerprint baseline; a move must print
   the same bytes.
 
-No new dependency, no new CI step, and no comment in the six scripts: a check
-enforces the last one (`pnpm check:instrument-comments`, with `--falsify`).
+No new dependency and no new CI step: `pnpm check:instrument-comments` (with
+`--falsify`) holds the rule
+`docs/adr/0022-the-instruments-knowledge-lives-in-a-skill.md` makes for the six
+scripts.

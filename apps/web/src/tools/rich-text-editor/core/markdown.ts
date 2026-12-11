@@ -5,36 +5,12 @@ import { codeLanguageOf } from "./code-language";
 import { codeText, headingLevel } from "./document";
 
 /**
- * The document as GitHub Flavored Markdown (#210).
+ * The document as GitHub Flavored Markdown: every block and mark the editor has, with
+ * text escaped so a visitor's literal `*` stays literal.
  *
- * ProseMirror JSON is the document; Markdown is derived from it on export and is
- * never parsed back into it here (that is the import slice). The writer therefore
- * answers one question: what does this document *say* in GFM? It keeps every
- * block the editor can make (headings, paragraphs, nested lists, task items,
- * quotes, fenced code with its language, rules, images, tables) and every mark it
- * can apply, and it escapes text so a visitor's literal `*` or a paragraph that
- * starts with `1.` stays literal rather than becoming syntax.
- *
- * Underline and highlight are the two marks GFM has no form for, so they are
- * written as inline HTML (`<u>…</u>`, `<mark>…</mark>`), which GFM allows. Code is
- * a span of its own: its content is literal, so it is never escaped and its fence
- * is grown past any backtick run inside it.
- *
- * An image keeps its alt and its bytes but not its width: GFM has no width syntax,
- * so the width is dropped here and here only (#219). Block alignment has no GFM
- * form either, so it is dropped here too (#230): the words and the block stay, and
- * only the layout is lost. The document still keeps both, and the HTML export
- * carries both; `rules.md` records the two degradations.
- *
- * A table is a GFM pipe table, its first row the header (the row the editor makes
- * a header row). GFM reads a row before it reads inline syntax, so a cell is
- * escaped for the row as well as for the format, and a cell holds inline content
- * only: a cell's second paragraph becomes `<br>` rather than starting a line.
- *
- * An empty document exports as an empty string rather than a lone newline: both
- * an empty file and a file of one newline are valid GFM, and `""` is the one that
- * says the document has nothing in it. Every non-empty document ends with exactly
- * one newline, which is the line a POSIX text file ends on.
+ * Underline and highlight have no GFM form, so they are written as `<u>` and `<mark>`;
+ * an image keeps its alt but not its width, and block alignment has no GFM form either
+ * (`apps/web/src/tools/rich-text-editor/rules.md`).
  */
 
 /** Characters that would start inline syntax wherever they stand, escaped everywhere. */
@@ -57,10 +33,8 @@ const DELIMITED_MARKS = [
 type Mark = NonNullable<JSONContent["marks"]>[number];
 
 /**
- * Escape a run of text so GFM reads it as text.
- *
- * `escapeLineStart` is applied by the caller that knows the run is at a line's
- * first column; everything else here is syntax wherever it appears.
+ * Escape a run of text so GFM reads it as text: syntax characters wherever they appear,
+ * line-start characters only at a line's first column.
  */
 function escapeText(text: string): string {
   return text.replace(INLINE_SYNTAX, "\\$&");
@@ -74,9 +48,8 @@ function escapeLineStart(text: string): string {
 }
 
 /**
- * A code span whose fence is longer than any backtick run inside it; CommonMark
- * also wants one space of padding when the content would otherwise touch the
- * fence at a backtick or begin and end with spaces.
+ * A code span whose fence is longer than any backtick run inside it, padded when the
+ * content would otherwise touch the fence.
  */
 function codeSpan(text: string): string {
   const runs = text.match(/`+/gu) ?? [];
@@ -88,31 +61,19 @@ function codeSpan(text: string): string {
 }
 
 /**
- * An image as the one line GFM has for it: the alt text in the label and the
- * export's own spelling of the source as the destination (#272).
+ * An image as the one line GFM has for it: the alt text in the label and the export's own
+ * spelling of the source as the destination.
  *
- * A stored picture is written as its absolute public URL, so pasting the file
- * somewhere else keeps its pictures, and a `data:` source keeps its bytes. Both
- * writers ask `core/blob-host.ts` for that one answer rather than each spelling
- * the URL; when no public host is configured the destination is the same-origin
- * path the document stores, not a broken `https://undefined/…`.
- *
- * The alt is escaped like any other text run, because GFM reads the label as
- * inline content: an alt with a `]` would end it early. An image without alt text
- * keeps the empty label (`![](…)`) rather than gaining a placeholder, which is
- * what "alt text or nothing" means to a screen reader. A line break in an alt is
- * folded to a space so the image cannot end its own line.
- *
- * The width is not written: GFM has no width syntax. It is the one thing this
- * writer drops, and it is recorded in `rules.md`; the document and the HTML export
- * both keep it, so no reader of this file loses the picture.
+ * The alt is escaped because GFM reads the label as inline content; a line break in it
+ * folds to a space. The width is not written, because GFM has no width syntax
+ * (`apps/web/src/tools/rich-text-editor/rules.md`).
  */
 function imageMarkdown(node: JSONContent): string {
   const alt = typeof node.attrs?.alt === "string" ? node.attrs.alt.replace(/\r\n?|\n/gu, " ") : "";
   const src = typeof node.attrs?.src === "string" ? node.attrs.src : "";
 
   // An image with no source has nothing to load; text is what remains of it, the
-  // same answer the import gives an image it cannot draw (#220's rule).
+  // same answer the import gives an image it cannot draw.
   if (src === "") return escapeText(alt);
 
   return `![${escapeText(alt)}](${linkDestination(exportImageSrc(src))})`;
@@ -173,12 +134,8 @@ function renderText(node: JSONContent, atLineStart: boolean): string {
 }
 
 /**
- * A block's inline content.
- *
- * `atLineStart` is true for the first run of a paragraph, which is the only place
- * the writer's own output puts text at a line's first column (a heading, a list
- * item and a quote all stand behind a marker). A hard break starts a new line, so
- * it arms the guard again for the run after it.
+ * A block's inline content; `atLineStart` is true for the first run of a paragraph, which
+ * is the only place the writer's own output puts text at a line's first column.
  */
 function renderInline(nodes: readonly JSONContent[] | undefined, atLineStart = false): string {
   let output = "";
@@ -207,15 +164,10 @@ function renderInline(nodes: readonly JSONContent[] | undefined, atLineStart = f
 }
 
 /**
- * A fenced code block, with its language when the document carries one.
+ * A fenced code block, with its language from `core/code-language.ts`.
  *
- * The language is `core/code-language.ts`'s answer, so the word 代码语言 wrote, the
- * word across a reload with the draft and the word this fence says are one value;
- * a cleared language is no info string at all rather than a trailing space.
- *
- * The fence is grown past any backtick run in the body so the block cannot close
- * itself early; a body without a final newline gets one, because the closing
- * fence has to start its own line.
+ * The fence is grown past any backtick run in the body, and a body without a final
+ * newline gets one so the closing fence starts its own line.
  */
 function fencedCode(node: JSONContent): string {
   const language = codeLanguageOf(node) ?? "";
@@ -227,13 +179,8 @@ function fencedCode(node: JSONContent): string {
 }
 
 /**
- * One list item: its marker, the first paragraph beside it, and everything else
- * indented to the item's content column.
- *
- * The content column is the marker's own width, so a nested list indents to where
- * the item's text starts: two spaces under `-`, three under `1.`, six under
- * `- [ ]`. That is what CommonMark asks for, and it is why the indent is computed
- * from the marker rather than fixed at two spaces.
+ * One list item: its marker, the first paragraph beside it, and everything else indented
+ * to the item's content column, which is the marker's own width.
  */
 function renderListItem(item: JSONContent, marker: string, indent: number): string {
   const contentIndent = indent + marker.length + 1;
@@ -294,11 +241,8 @@ function renderList(node: JSONContent, indent: number): string {
 }
 
 /**
- * One row of a pipe table, padded to the grid's width.
- *
- * Every row is padded to the widest row rather than left short: GFM ends a row at
- * its own pipe count, so a table whose rows disagree is not one table. A table the
- * editor makes is rectangular, so this guard is for a document from elsewhere.
+ * One row of a pipe table, padded to the grid's width: GFM ends a row at its own pipe
+ * count, so rows that disagree are not one table.
  */
 function pipeRow(cells: readonly string[], columns: number): string {
   const padded = Array.from({ length: columns }, (_, index) => cells[index] ?? "");
@@ -307,11 +251,8 @@ function pipeRow(cells: readonly string[], columns: number): string {
 }
 
 /**
- * A cell's text, escaped for the row before the format.
- *
- * GFM splits a row into cells before it reads inline syntax, so a `|` splits cells
- * even inside a code span; the table parser reads the `\|` back as a literal pipe.
- * Everything else is the writer's ordinary escaping, with the marks around it.
+ * A cell's text, escaped for the row before the format: GFM splits a row into cells before
+ * it reads inline syntax, so a `|` splits even inside a code span.
  */
 function renderCellText(node: JSONContent): string {
   const text = node.text ?? "";
@@ -323,22 +264,16 @@ function renderCellText(node: JSONContent): string {
 }
 
 /**
- * An image as a cell's inline text.
- *
- * The row is split into cells before the image's own syntax is read, so a `|` in
- * the alt text has to be escaped for the row too; the source is a `data:` URL and
- * cannot contain one, but escaping the whole line is the one rule that cannot miss.
+ * An image as a cell's inline text; the alt is escaped for the row too, because the row is
+ * split before the image's own syntax is read.
  */
 function cellImageMarkdown(node: JSONContent): string {
   return imageMarkdown(node).replace(/\|/gu, "\\|");
 }
 
 /**
- * A cell's inline content, with the row's own rules: no line-start guard, and a
- * hard break written as `<br>`.
- *
- * A newline inside a row would end the row rather than start a line, and `<br>` is
- * the one inline form GFM readers keep on the same row.
+ * A cell's inline content: no line-start guard, and a hard break written as `<br>`,
+ * because a newline would end the row rather than start a line.
  */
 function renderCellInline(nodes: readonly JSONContent[] | undefined): string {
   let output = "";
@@ -387,12 +322,8 @@ function renderCell(node: JSONContent): string {
 }
 
 /**
- * A table as a GFM pipe table (#219).
- *
- * The first row is the header because that is the row the editor makes a header
- * row; GFM has room for exactly one, and the delimiter row under it is what tells
- * a reader these lines are a table. A table with no rows says nothing, the same
- * answer an empty heading gets.
+ * A table as a GFM pipe table: the first row is the header, and the delimiter row under
+ * it is what tells a reader these lines are a table.
  */
 function renderTable(node: JSONContent): string {
   const rows = (node.content ?? [])

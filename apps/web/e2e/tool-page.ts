@@ -96,18 +96,14 @@ export type RowPart = (typeof ROW_PARTS)[number];
 /**
  * One point on a row, measured after bringing the row into view.
  *
- * The scroll is not a convenience. `page.mouse.click` takes viewport
- * coordinates and drops anything outside them without a word, and at 1280×900
- * the last format cards start below the fold — so a row that was never scrolled
- * to is a row whose "click" lands nowhere, and the test would report a missing
- * handler where there is only a missing scroll.
+ * The scroll is not a convenience: `page.mouse.click` takes viewport coordinates
+ * and drops anything outside them without a word (`AGENTS.md` → Gotchas), and at
+ * 1280×900 the last format cards start below the fold.
  *
- * The two elements are addressed by the incoming layer's own names since #164: the
+ * The two elements are addressed by the incoming layer's own names: the
  * box is the Primitive's `data-slot="checkbox"` and the words are the `<label for>`
- * beside it. Both were the outgoing layer's internals (`.mantine-Checkbox-inner`,
- * `.mantine-Checkbox-label`) until the row moved, and re-deriving them is part of
- * what moving a region means — a selector that no longer matches would read as a
- * row with no geometry rather than as a stale address.
+ * beside it. A selector that no longer matches reads as a row with no geometry
+ * rather than as a stale address.
  */
 async function pointOn(page: Page, label: string, part: RowPart): Promise<Point> {
   const row = formatCard(page, label).locator(".format-row");
@@ -164,7 +160,7 @@ export async function toggleFormat(page: Page, label: string): Promise<void> {
 /**
  * The control a format row's label points at — the element the keyboard reaches.
  *
- * Since #164 it is the registry's `Checkbox`, which is a `<button role="checkbox">`
+ * It is the registry's `Checkbox`, which is a `<button role="checkbox">`
  * rather than an `<input>`: Radix draws the toggle itself. The label still names it
  * (`<label for>`), and a key still toggles it — Space is the checkbox's own key in
  * the ARIA pattern, which is what the keyboard test presses.
@@ -188,9 +184,9 @@ export type Pixels = { width: number; height: number; left: number[]; right: num
  * Built by the browser's own canvas encoder rather than committed as a binary or
  * written by hand here: no fixture enters the repo, no test has to carry a PNG
  * encoder, and the fixture cannot disagree with the image decoder that will read
- * it back. It is built in a page of its own — a fixture is not built in the page
- * that is about to upload it (see the Gotchas in `AGENTS.md`), and at 64×48 the
- * habit is the only thing at stake.
+ * it back. It is built in a page of its own
+ * (`AGENTS.md` → Gotchas: build a large fixture in a page that is not the one
+ * under test).
  *
  * Its own pixels are checked before it is handed over, because every expectation
  * downstream is stated in terms of them: a fixture that is not what it claims

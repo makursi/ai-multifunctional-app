@@ -3,10 +3,9 @@ import { describe, expect, it } from "vitest";
 import { shareMetadata, siteDescription, siteName } from "@/lib/site";
 
 /**
- * These assertions exist because of one specific trap: metadata fields are
- * replaced whole, not merged. A page that sets `openGraph.title` and stops there
- * loses `siteName`, `locale` and `type` from the card, and nothing in the build
- * complains — the tag is simply absent from the HTML.
+ * Metadata fields are replaced whole, not merged: a page that sets `openGraph.title` and
+ * stops there loses `siteName`, `locale` and `type`, and nothing in the build complains —
+ * the tag is simply absent from the HTML (`apps/web/docs/adding-a-tool.md`).
  */
 describe("shareMetadata", () => {
   it("keeps the site identity on every page that has its own title", () => {

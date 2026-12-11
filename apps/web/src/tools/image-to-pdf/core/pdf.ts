@@ -2,27 +2,17 @@ import type { PageGeometry, Rectangle } from "./geometry";
 import { orientationMatrix, type ExifOrientation } from "./orientation";
 
 /**
- * This repository's PDF writer: pages in, PDF bytes out.
- *
- * It is deliberately one replaceable layer. Nothing above it knows that a PDF is
- * a catalog pointing at a page tree whose pages point at content streams and
- * image XObjects; replacing this file with a library would not change the page
- * model, the geometry or the components, which is the whole reason it exists
- * (`docs/adr/0020-the-pdf-writer-is-ours.md`).
- *
- * The file it writes is PDF 1.7 with a classic cross-reference table: no object
- * streams, one page object, one content stream and one image XObject per page,
- * an exact `/Length` on every stream, a binary comment line after the header, a
- * trailer that points at the catalog, `startxref`, and `%%EOF`.
+ * This repository's PDF writer: PDF 1.7, a classic cross-reference table, one
+ * page object, content stream and image XObject per page, an exact `/Length` on
+ * every stream, and `%%EOF` (`apps/web/src/tools/image-to-pdf/rules.md`).
  */
 
 /** One encoded image to place on a page. */
 export type JpegImage = {
   kind: "jpeg";
   /**
-   * The original JPEG bytes. They are copied into the file as one
-   * `/Filter /DCTDecode` stream, so the image is neither decoded nor
-   * recompressed and the visitor's photo keeps its own generation.
+   * The original JPEG bytes, copied into the file as one `/Filter /DCTDecode`
+   * stream (`apps/web/src/tools/image-to-pdf/rules.md`).
    */
   bytes: Uint8Array<ArrayBuffer>;
   /** The stored pixel dimensions, from the JPEG's own frame header. */
@@ -31,25 +21,17 @@ export type JpegImage = {
   /** Colour components: 1 = gray, 3 = YCbCr (PDF shows it as RGB), 4 = CMYK. */
   channels: number;
   /**
-   * The EXIF orientation, which becomes the content stream's matrix. The bytes
-   * above are the picture as recorded, so the turn is placement, not pixels:
-   * no value of it causes a decode or a re-encode.
+   * The EXIF orientation, which becomes the content stream's matrix: the turn is
+   * placement, not pixels (`apps/web/src/tools/image-to-pdf/rules.md`).
    */
   orientation: ExifOrientation;
 };
 
 /**
- * An image the browser had to decode: PNG and WebP take this path, and since
- * #198 progressive and four-channel JPEGs do too. Its pixels are packed as RGB
- * samples and zlib-compressed by `core/packing.ts`, already composited onto
- * white page paper, so the stream carries `/Filter /FlateDecode` and **no
- * `/DecodeParms`**.
- *
- * The PNG predictor that would preserve the original compressed bytes is a legal
- * alternative and was deliberately not taken: it is one more thing every reader
- * must agree about, and `docs/adr/0020-the-pdf-writer-is-ours.md` records why the
- * unverified bytes were not worth the saved kilobytes. A predictor-free stream is
- * readable by every PDF implementation there is.
+ * An image the browser had to decode: RGB samples packed and zlib-wrapped by
+ * `core/packing.ts` with `/Filter /FlateDecode` and **no `/DecodeParms`**, because
+ * a predictor's reader support was never verified
+ * (`apps/web/src/tools/image-to-pdf/rules.md`).
  */
 export type RawRgbImage = {
   kind: "raw-rgb";
@@ -61,9 +43,8 @@ export type RawRgbImage = {
 };
 
 /**
- * What may be embedded. The writer picks the stream's filter and colour space
- * from the kind, so a caller hands over the image it has and the layer that
- * knows the PDF format decides how it is written.
+ * What may be embedded: the writer picks the stream's filter and colour space
+ * from the kind (`apps/web/src/tools/image-to-pdf/rules.md`).
  */
 export type PdfImage = JpegImage | RawRgbImage;
 
@@ -76,8 +57,8 @@ export type PdfPage = {
 const HEADER = "%PDF-1.7\n";
 
 /**
- * A comment line of four bytes above 127 directly after the header. Readers and
- * transfer tools use it to treat the file as binary rather than as text.
+ * Four bytes above 127 directly after the header: readers and transfer tools use
+ * them to treat the file as binary rather than as text.
  */
 const BINARY_COMMENT = "%\u00e2\u00e3\u00cf\u00d3\n";
 
@@ -105,9 +86,8 @@ function colourSpaceFor(channels: number): ColourSpace {
 }
 
 /**
- * A number written into the PDF: at most four decimal places, without trailing
- * zeroes. PDF has no opinion beyond precision; four places is below a
- * hundredth of a point and keeps the object dictionaries readable.
+ * A number written into the PDF: at most four decimal places and no trailing
+ * zeroes, below a hundredth of a point.
  */
 function num(value: number): string {
   return String(Number(value.toFixed(4)));
@@ -153,14 +133,9 @@ function objectsPerPage(): number {
 }
 
 /**
- * The content stream: place the image XObject on the rectangle and turn it the
- * way its EXIF orientation says.
- *
- * The rectangle is the geometry's display rectangle, and `orientationMatrix`
- * maps the image's unit square into it. Value 1 is the plain scale-and-place the
- * Tool started with; the other seven fold a mirror or a quarter turn in, and the
- * negative scale a mirrored value produces is legal in `cm`. No pixel is
- * touched: this is the whole of orientation handling on the passthrough path.
+ * The content stream: one matrix places the image XObject on the geometry's
+ * rectangle and folds its EXIF turn in
+ * (`apps/web/src/tools/image-to-pdf/rules.md`).
  */
 function contentStream(rectangle: Rectangle, orientation: ExifOrientation): string {
   const [a, b, c, d, e, f] = orientationMatrix(orientation);
@@ -203,10 +178,9 @@ function imageObject(image: PdfImage): { dictionary: string; data: Uint8Array<Ar
 /**
  * Write the whole document.
  *
- * Object numbers are fixed by position rather than allocated: 1 is the catalog,
- * 2 is the page tree, and each page then owns three consecutive objects (page,
- * content stream, image XObject). That is what lets the page and content
- * dictionaries refer forward to objects that have not been written yet.
+ * Object numbers are fixed by position: 1 is the catalog, 2 is the page tree,
+ * then three consecutive objects per page, so a page dictionary can refer forward
+ * to streams not yet written.
  */
 export function buildPdf(pages: readonly PdfPage[]): Uint8Array<ArrayBuffer> {
   const sink = new ByteSink();

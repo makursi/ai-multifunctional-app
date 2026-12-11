@@ -2,33 +2,17 @@ import type { ImageKind } from "../core/admission";
 import { encodeWins, normalisesType, targetDimensions } from "../core/normalise";
 
 /**
- * The browser half of normalisation: decode, draw, re-encode (#274).
+ * The browser half of normalisation: decode, draw, re-encode — the only file in the Tool that
+ * touches `createImageBitmap` or a canvas, so the platform's codec stays here and
+ * `core/normalise.ts` holds the decisions a Node test can run.
  *
- * This is deliberately the only file in the Tool that touches `createImageBitmap`
- * or a canvas. The decisions it asks about — the target size, whether the encode
- * paid, whether the format is normalised at all — are `core/normalise.ts`'s, so
- * they can be held by a Node test; what is left here is the platform's codec, which
- * no unit test in this repository can run (`docs/adr/0003-vitest-for-unit-tests.md`).
- *
- * The re-encode is conditional. A WebP larger than the file the visitor chose is
- * not an improvement, and neither is one of exactly the same size: both spend a
- * decode and a lossy generation to save nothing, so the original is what goes to
- * the server. GIF never reaches the canvas at all: its ceiling is what keeps it
- * small, and flattening an animation would lose the one thing the format carries.
- *
- * Every expected failure answers a discriminated result instead of throwing: a
- * file whose first bytes named an image but whose body the browser cannot decode
- * is a truncated or corrupt picture, and the caller's answer is the block's
- * unfinished state, not an unhandled rejection.
+ * Every expected failure answers a discriminated result instead of throwing
+ * (`docs/adr/0003-vitest-for-unit-tests.md`).
  */
 
 /**
- * The quality the WebP encoder is asked for.
- *
- * The spec fixes the cap and the format, not this number. 0.8 is the point where a
- * 1600 px picture still reads as itself on a dense display while the bytes stay in
- * the hundreds of kilobytes, which is the whole reason this step exists; raising
- * it spends the store's free tier for a difference the canvas does not show.
+ * The quality the WebP encoder is asked for: 0.8 keeps a 1600 px picture legible on a dense
+ * display while the bytes stay in the hundreds of kilobytes.
  */
 const WEBP_QUALITY = 0.8;
 
@@ -41,12 +25,9 @@ export type NormalisedImage =
   | { readonly kind: "failed" };
 
 /**
- * The bytes one admitted file is uploaded as.
- *
- * `type` is the format admission sniffed, never the browser's declaration: it is
- * what decides whether the file is normalised at all. A GIF comes back exactly as
- * it arrived; every other format is decoded, drawn at {@link targetDimensions} and
- * encoded, and only a strictly smaller encode replaces the original.
+ * The bytes one admitted file is uploaded as: `type` is what admission sniffed, never the
+ * browser's declaration; GIF passes through, every other format is decoded, drawn at the
+ * target size and encoded, and only a strictly smaller encode wins.
  */
 export async function normaliseImage(file: Blob, type: ImageKind): Promise<NormalisedImage> {
   if (!normalisesType(type)) return { kind: "ready", bytes: file };

@@ -3,26 +3,13 @@ import { describe, expect, it } from "vitest";
 import { contrastRatio, tokenNames, tokens, type TokenName } from "@/lib/tokens";
 
 /**
- * "Contrast is calculated, not eyeballed" was a sentence in a document with
- * nothing behind it, and #116 re-derived the whole palette — which is exactly the
- * moment a hand-kept discipline has no protection left. The values and the
- * calculation now live in one plain module, and this file is what reads them
- * (#127). No DOM, no browser, no library, and no new tier: it sits under `src/`
- * with the `*.test.ts` name, which is the include every other unit test is found
- * by.
+ * "Contrast is calculated, not eyeballed" was a sentence in a document with nothing behind
+ * it, so the values and the calculation live in one plain module and this file is what
+ * reads them (`apps/web/docs/design/colour.md`).
  *
- * The list below is the interface's own pairings, **stated rather than derived**.
- * A pairing added to the interface and not added here is a visible omission
- * instead of an invisible one, and the last test is what makes forgetting one
- * fail rather than pass: every token has to appear in at least one pairing.
- *
- * Pairs are named by *token*, never by value, so a value can move without the
- * test needing to move with it — and a value moved below AA turns this red, which
- * is the whole point. That was demonstrated once rather than assumed: with
- * `light.dimmed` temporarily set to `#c9c7c2`, the pairing assertion failed and
- * said which one it was — `light: muted text on the page — dimmed on canvas is
- * 1.56:1` — while the other three tests in the file stayed green. The value was
- * put back afterwards.
+ * Pairs are named by *token*, never by value, so a value can move without the test needing
+ * to move with it; the list below is the interface's pairings, stated rather than derived,
+ * and the last test makes forgetting one fail rather than pass.
  */
 
 const AA_TEXT = 4.5;

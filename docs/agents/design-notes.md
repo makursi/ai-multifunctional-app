@@ -29,6 +29,7 @@ named once; a row that names two trees is an area both settled.
 | 封面与图片资源                                             | `Image assets`, `Asset processing`               |
 | 图片转 PDF / 页面尺寸行（原始尺寸与结果行）                | `Image to PDF`                                   |
 | 量具的知识（注释、skill 与清单）                           | `The instruments' knowledge`                     |
+| 注释的规则（一句机制、知识的归处、指针可解析）             | `One mechanism per comment`                      |
 
 ---
 
@@ -2179,3 +2180,128 @@ a skill. The tree settled over one round; the spec is #308, the slices
 - **Leave `touch-targets.mjs` in one reference file.** The per-script references
   are keyed by the function or section the comment sat beside; one file would
   lose the code map's shape.
+
+---
+
+# One mechanism per comment — the reader cut, and the sweep (2026-12-11)
+
+## The question
+
+The owner asked for the repository's comments to be handled properly:
+classified, deduplicated, and each kind of knowledge put where it belongs —
+mechanism in the source, constraints in the agent rules, architecture and
+rationale in the documentation. The measurement found 3,611 comments and 15,840
+lines across 302 first-party files; of the 150 comments that name a document,
+129 repeat a reason the document already states, 13 state a reason that exists
+in no document, three cite a path that does not resolve, three cite the wrong
+authority, and one states a mechanism the design doc set has since recorded as
+false. The tree settled in one round; the spec is **#314** and the slices are
+**#315–#325**.
+
+## Settled branches
+
+1. **The cut is the reader, not the content.** A piece of knowledge has one home
+   chosen by who reads it: the line (one sentence of mechanism), the export's
+   JSDoc (contract facts), `AGENTS.md` / the design doc set / the Tool's
+   `rules.md` (rules for the next editor), an ADR / these notes / the design
+   module (why it is shaped this way), or a skill (an agent that must act
+   without opening anything).
+2. **One mechanism, one sentence.** The sentence says what the code cannot show;
+   a second sentence is a document that has not moved yet.
+3. **JSDoc is a spelling, not a category.** The shape rule binds `//` and
+   `/** */` alike; only the contract allowance distinguishes an export, and no
+   tool in this repository reads a tag.
+4. **The vendored Primitive layer carries no comment.** Its six deviation
+   statements move to the components module, where a regeneration cannot delete
+   them.
+5. **A pointer names a path from the repository root.** An anchor is resolved as
+   an existing heading, slugged the way GitHub slugs it; a bare ADR id, an issue
+   number and a bare file name are not paths. Resolution is mechanical; whether
+   the target states the sentence is review's.
+6. **The sweep is a move in three batches.** The 13 reasons that exist nowhere
+   else land in their receiving document first; the 129 duplicates shrink to a
+   sentence plus a pointer; the six defects are repaired in the batch that
+   touches their file. The evidence is a comment-only diff and a deleted reason
+   matched to a sentence in the document that owns it.
+7. **The rule has three homes, none restating another.** `AGENTS.md` holds the
+   hard lines, the model-invoked `code-comments` skill holds the test, and
+   `docs/adr/0023-a-comment-carries-one-mechanism-and-knowledge-has-a-home.md`
+   holds the model, the measurements and the sweep.
+8. **Only the pointer rule is checkable.** It lands as
+   `pnpm check:comment-pointers`, in the gate's fast list and CI's Docs step,
+   with the same in-memory falsification run as the other source checks. "This
+   restates the code" and "this reason is in the wrong home" stay review's,
+   permanently.
+9. **Language is unchanged.** Comments, ADRs and the skill are English; the
+   design doc set stays Chinese, and a pointer crosses the boundary without
+   translation.
+
+## Batch 1 result
+
+The 13 reasons of branch 6 landed as **8 moves plus the source-rule guard's own
+record**. The original 13-row list was not saved, so this is a re-derived pass
+over the post-repair tree; each row is a source comment whose reason now has a
+document that states it.
+
+| source                                                                                              | receiving document                                 |
+| --------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `apps/web/src/tools/rich-text-editor/RichTextEditor.tsx` (canvas typography and the focus ring)     | `apps/web/src/tools/rich-text-editor/rules.md`     |
+| `apps/web/src/tools/rich-text-editor/RichTextEditor.tsx` (the 720px reading measure)                | `apps/web/docs/design/layout.md`                   |
+| `apps/web/playwright.config.ts` (two workers, not one per core)                                     | `docs/adr/0012-playwright-for-the-browser-gate.md` |
+| `apps/web/src/app/layout.tsx` (the scheme script's attribute mismatch)                              | `apps/web/docs/design/colour.md`                   |
+| `apps/web/src/components/site-header/site-header.tsx` (the decorative mark)                         | `apps/web/docs/design/components.md`               |
+| `apps/web/src/lib/site.ts` (a page's metadata replaces what it inherits)                            | `apps/web/docs/adding-a-tool.md`                   |
+| `apps/web/src/tools/image-converter/core/__tests__/failures.test.ts` (stricter than the copy rules) | `apps/web/src/tools/image-converter/rules.md`      |
+| `scripts/assets.py` (the 1320×990 floor written twice)                                              | `apps/web/docs/design/assets.md`                   |
+
+The guard's own 50-line rationale is the ninth: it moved to
+`docs/adr/0024-the-source-rule-guard-is-a-text-scan.md` before its comment
+shrank (#319). The difference between 13 and 8 is classification under the
+topic-and-mechanism test, not a missing move: the re-derived pass read the
+remaining five as reasons the post-repair tree already states in the document
+that owns their topic.
+
+## Open branches
+
+- **The remaining note surface is governed, not swept.** The 107 paragraphs of
+  ten lines or more that cite no document keep their current shape; the rule
+  binds the next comment written there.
+- **The non-export JSDoc mass is governed, not swept.** 6,734 lines sit in that
+  bucket; this change gives it a verdict, and a later batch would apply it.
+- **A pointer can resolve and still lie.** A document that renamed its subject
+  or dropped the sentence passes the check; only a reader or a reviewer catches
+  it. Green means "every cited path exists", never "the comments agree with the
+  docs".
+- **The check does not resolve a bare file name or a bare ADR id.** The rule
+  says they are not paths; extending resolution to them would manufacture
+  failures in prose that names a file in passing.
+- **Regenerating the Primitive layer itself** stays the separate work it already
+  was; this change only makes the directory safe to regenerate.
+
+## Rejected branches, and why
+
+- **Zero comments everywhere, as ADR-0022 did for the instruments.** The scripts
+  had no export surface; `src/` has 626 exported symbols whose 4,399 JSDoc lines
+  a caller reads, and the sample found none of them worth deleting.
+- **Keep the reasoning in code and maintain it by hand.** ADR-0019's 27
+  duplicated passages rotted twice; 129 of 150 pointer comments already
+  duplicate a document, so a reason with two homes has two answers to "where do
+  I edit it".
+- **Require a pointer on every comment.** Only two of the 150 are pointer-only
+  today; the rule would manufacture pointers, and the broken ones show the
+  failure mode is a stale target, not a missing one.
+- **A baseline or ratchet.** The repository has no baseline mechanism and its
+  checks refuse to falsify on a red tree; a fifth kind of mechanism to avoid a
+  decision is the sediment this change is about.
+- **An oxlint rule.** The installed linter has no rule that can see "this
+  restates the code"; its comment-named rules are content and style rules, none
+  enabled here.
+- **Leave JSDoc on non-exported symbols out of scope.** It is 42.5 % of the mass
+  and mostly the mechanism sentence the rule keeps; excluding it would leave the
+  largest bucket with no verdict.
+- **Move the reasoning into the design doc set wholesale.** That set is Chinese
+  and UI-shaped; a comment's reader is standing at a line of TypeScript, and the
+  reader cut sends each sentence to the home that is already the right one.
+- **A comment-length check, a JSDoc generator, or JSDoc tags.** Each is a
+  mechanism the repository does not have and no reader asked for; the shape rule
+  is held by the skill and by review.

@@ -8,15 +8,13 @@ import { open } from "./tool-page";
 const COVER_PATH = "/tools/cover-generator";
 
 /**
- * The full cover flow, at the gate's seam: a real browser against the
- * production build, writing both texts, picking a library icon, dropping a
- * background image, downloading the PNG and asserting the bytes are a valid
- * 1280×720 PNG named by the rule — with the no-outbound and zero-console
- * assertions that belong to this Tool's page just like the converter's.
+ * The full cover flow at the gate's seam: both texts, a library icon, a dropped
+ * background, and the downloaded PNG's own bytes — with the no-outbound and
+ * zero-console assertions the other Tool pages carry.
  *
- * This spec has been seen red once (see `apps/web/docs/design/log.md`): the
- * filename assertion first expected `16-9-示例文本.png` and the flow returned
- * `16-9-新品发布此刻.png`, which is the rule doing its job. The gate can fail.
+ * This spec has been seen red once: the filename assertion expected
+ * `16-9-示例文本.png` and the flow returned `16-9-新品发布此刻.png`, the rule
+ * doing its job (`apps/web/docs/design/log.md`).
  */
 test.describe("the cover generator", () => {
   test("composes a cover and downloads a valid PNG, touching nothing off this origin", async ({
@@ -55,7 +53,7 @@ test.describe("the cover generator", () => {
     // The background post-processing controls arrive with the background image:
     // blur and grayscale sliders, enabled now that a background exists. Drive
     // each a few steps so a non-zero value reaches the export. They live in
-    // another section of the editor, so the tab has to be picked first (#91).
+    // another section of the editor, so the tab has to be picked first.
     await showSection(page, "样式");
     const blur = page.getByRole("slider", { name: "背景模糊" });
     const grayscale = page.getByRole("slider", { name: "背景灰度" });
@@ -165,15 +163,11 @@ test.describe("the cover generator", () => {
    * #128: a switch's pointer behaviour, proved at coordinates rather than with the
    * keyboard.
    *
-   * The trap this guards is the shape this repo already paid for once — a control
-   * whose toggle lives on an inner input, with an inert wrapper between it and the
-   * row. `.touch-target`'s overlay belongs to the element it is generated on, so
-   * the class on such a wrapper eats the pointer while the keyboard keeps working,
-   * and a keyboard-only check cannot see it. The press is therefore aimed *inside
-   * the overlay and outside the switch's own box*: only an overlay that belongs to
-   * the element owning the click can answer there. The point is measured after
-   * scrolling the control into view and asserted to be inside the viewport,
-   * because `page.mouse.click` drops a coordinate outside it without a word.
+   * The press is aimed *inside the overlay and outside the switch's own box*:
+   * only an overlay generated on the element that owns the click answers there
+   * (`AGENTS.md` → Gotchas). The point is measured after scrolling the control
+   * into view and asserted to be inside the viewport, because `page.mouse.click`
+   * drops a coordinate outside it without a word.
    */
   test("the 样式 section's switches answer a pointer, not only a key", async ({ page }) => {
     await open(page, COVER_PATH);
@@ -209,25 +203,17 @@ test.describe("the cover generator", () => {
   /*
    * #172: a slider answers a touch drag, not only the keyboard.
    *
-   * What was wrong was not the gesture but the target: `.touch-target`'s overlay is
-   * painted above the UA's own thumb, and Chromium starts a range drag only when the
-   * touch hits the *thumb* — a touch on the track does nothing, while a mouse press on
-   * the track moves the value, which is the asymmetry that hid this. With the overlay
-   * in the way there was nothing to drag, so the browser scrolled the page instead:
-   * the report's symptom. `globals.css` takes the overlay out of hit testing, and
-   * *deliberately* leaves `touch-action` alone — the first attempt at this bug set
-   * `touch-action: none` on the element, which was not what restored the drag (this
-   * spec is green without it) and cost the visitor the ability to scroll over the
-   * slider's own track (415px of scroll became 0). Both halves are asserted below.
+   * The overlay had to leave hit testing, and `touch-action` had to stay unset —
+   * setting it cost the page its own scroll over the track while restoring
+   * nothing this spec needs (`apps/web/docs/design/components.md`).
    *
-   * The drag is driven at coordinates through real touch events, the way the switch
-   * test above drives a pointer press: Playwright's `touchscreen` only exposes `tap`,
-   * so the move between the press and the release is sent through the CDP
-   * `Input.dispatchTouchEvent` channel the tap itself uses — the same browser input
-   * pipeline a finger reaches, which is what moves a *native* thumb where a synthetic
-   * DOM event would not. The release point is asserted to stay inside the viewport
-   * for the same reason the switch's point is: a touch that lands nowhere is dropped,
-   * not failed.
+   * The drag is driven at coordinates through real touch events: Playwright's
+   * `touchscreen` only exposes `tap`, so the move between the press and the
+   * release is sent through the CDP `Input.dispatchTouchEvent` channel the tap
+   * uses — the same browser input pipeline a finger reaches, which is what moves
+   * a *native* thumb where a synthetic DOM event would not. The release point is
+   * asserted to stay inside the viewport for the same reason the switch's point
+   * is: a touch that lands nowhere is dropped, not failed.
    */
   test.describe("on a touch screen", () => {
     test.use({ hasTouch: true, viewport: { width: 375, height: 667 } });
@@ -286,11 +272,9 @@ test.describe("the cover generator", () => {
     });
 
     /*
-     * The other half of the rule, and the half `touch-action: none` would have taken
-     * away: a touch that starts on the track — not the thumb, and not a drag handle —
-     * is the page's to use, so it scrolls. #172's fourth user story says exactly that,
-     * and the first attempt at the fix broke it: with `touch-action: none` on the
-     * element, the same gesture moved the page 0px instead of 415.
+     * The other half of the rule: a touch that starts on the track — not the thumb,
+     * and not a drag handle — is the page's to use, so it scrolls
+     * (`apps/web/docs/design/components.md`).
      */
     test("a touch on the track still scrolls the page", async ({ page }) => {
       test.skip(
@@ -432,10 +416,9 @@ test.describe("the cover generator", () => {
    *
    * The icon set is a lazily imported chunk, so before it lands the result list is
    * empty for *every* query — which makes "no matches" the state the page is in on
-   * load. A test that waits for that passes before React has rendered anything,
-   * which is the recorded failure mode ("wait for a state transition, not for an
-   * absence"). So the transition comes first: a query that matches something has to
-   * produce rows, and only then does the empty state mean the filter ran.
+   * load. So the transition comes first: a query that matches something has to
+   * produce rows, and only then does the empty state mean the filter ran
+   * (`AGENTS.md` → Gotchas).
    */
   test("the icon search settles before its result is asserted", async ({ page }) => {
     await open(page, COVER_PATH);
@@ -451,9 +434,8 @@ test.describe("the cover generator", () => {
 
   /*
    * #91: the three sections are a tab row, and only the picked one is on the page.
-   * This is the claim the gate owns — that picking a tab does what it looks like it
-   * does. How the row is drawn, and how big its targets are, belong to the
-   * instrument (`docs/adr/0012-playwright-for-the-browser-gate.md`).
+   * This is the claim the gate owns; how the row is drawn, and how big its targets
+   * are, is the instrument's (`docs/adr/0012-playwright-for-the-browser-gate.md`).
    */
   test("shows one section at a time, and only that one", async ({ page }) => {
     await open(page, COVER_PATH);
@@ -535,11 +517,8 @@ async function readPngHeader(stream: Readable) {
  *
  * The configuration column is a tab row whose unpicked panels are not mounted
  * (#91), so a control from another section is not merely hidden: it is not on the
- * page at all until its tab is picked. One line, and it stays one line because
- * Playwright settles the action itself — the click waits for the tab to be
- * actionable and every `expect` after it waits for the state it asserts. The
- * instrument had to write its own wait for the same click only because plain CDP
- * has no such waiting.
+ * page at all until its tab is picked. Playwright settles the action itself, so
+ * the click waits for the tab to be actionable.
  */
 async function showSection(page: Page, name: "内容" | "样式" | "导出") {
   await page.getByRole("tab", { name }).click();

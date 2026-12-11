@@ -20,12 +20,10 @@ function hardening(response: Response) {
 }
 
 /**
- * `GET /api/images/[...pathname]` is the read route: one same-origin GET that
- * streams the stored object. It is user-uploaded content served from this
- * origin, so it carries the hardening headers the store itself would, and
- * answers 404 for anything that is not a stored image. The 404 carries the same
- * hardening headers as the 200: the answer that says "no picture" is served from
- * this origin too, and a browser must not be free to sniff it into something else.
+ * `GET /api/images/[...pathname]` is the read route: one same-origin GET that streams the
+ * stored object, serving image content types only and answering 404 — with the same
+ * hardening headers — for anything that is not a stored image
+ * (`docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`).
  */
 describe("GET /api/images/[...pathname]", () => {
   it("serves a stored picture with a year of caching and the hardening headers", async () => {

@@ -3,17 +3,8 @@ import { describe, expect, it } from "vitest";
 import { placeSelectionToolbar } from "@/tools/rich-text-editor/core/selection-toolbar";
 
 /**
- * The selection toolbar's placement, as arithmetic (#207, #252).
- *
- * The function is handed the selection's box, the bar's own measured box, the
- * viewport and the pinned row's bottom edge, and answers where the bar goes. Whether
- * the browser draws it there is the hit-area Instrument's question
- * (`selection-toolbar-clearance`); whether the rule is right is this file's.
- *
- * The two promises are the same as the image panel's: the bar never sits on the
- * words it acts on, and it never lands inside the band the pinned command row
- * occupies. The band is the row's bottom edge rather than a constant, because the
- * row is only pinned after the page has scrolled past it.
+ * The selection toolbar's placement, as arithmetic: the bar never sits on the words it acts on, and it never lands
+ * inside the band the pinned row occupies.
  */
 
 /** The selection's viewport rectangle: a line of words at a known height. */
@@ -25,7 +16,7 @@ const SIZE = { height: 44, width: 300 };
 /** A desktop viewport with room on both sides of the selection. */
 const DESKTOP = { height: 900, width: 1024 };
 
-/** The phone the ticket names. */
+/** A phone-width viewport. */
 const PHONE = { height: 844, width: 390 };
 
 describe("placeSelectionToolbar", () => {

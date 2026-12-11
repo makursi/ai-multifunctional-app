@@ -12,10 +12,10 @@ afterEach(() => {
 const PNG_DATA_URL =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
-/** A picture the store holds, in the two spellings an imported file may carry (#272). */
+/** A picture the store holds, in the two spellings an imported file may carry. */
 const STORED_SRC = "/api/images/photo.webp";
 
-/** The store's public host, as `core/blob-host.ts` reads it at build time (#272). */
+/** The store's public host, as `core/blob-host.ts` reads it at build time. */
 const PUBLIC_HOST = "store.example";
 
 /** A data URL whose payload is `bytes` bytes behind a PNG signature. */
@@ -30,17 +30,8 @@ function dataUrlOf(bytes: number): string {
 }
 
 /**
- * The HTML sanitiser, judged by the fragment it hands to TipTap's parser.
- *
- * The shapes below are the two documents this Tool meets most: a complete file
- * from elsewhere (with a head, a stylesheet and a script it must not carry), and
- * the standalone HTML this Tool exports, whose task list is written as a plain
- * `<ul class="task-list">` with checkboxes and has to come back as the editor's
- * own task-list markup so an exported file can be imported again.
- *
- * The security cases are about what must be *absent*: no script, no style, no
- * event handler, no `javascript:` destination, no image the schema has no node
- * for.
+ * The HTML sanitiser, judged by the fragment it hands to TipTap's parser: a complete file from elsewhere, the
+ * standalone HTML this Tool exports, and the security cases about what must be absent.
  */
 
 describe("sanitizeHtml", () => {
@@ -118,14 +109,8 @@ describe("sanitizeHtml", () => {
   });
 
   /**
-   * A copy cannot paste a block back (#273).
-   *
-   * The upload block has an identity and no HTML form: the draft store's JSON is
-   * the only way one comes back. The marker attribute a rendered block could
-   * carry is not on the sanitiser's whitelist, so a copy of it arrives as its
-   * words; and the node declares no `parseHTML` rule at all, which is the half a
-   * TipTap parser would need and the half this Node test cannot run (the parser
-   * wants a DOM). Together those two are the claim: no HTML parses into one.
+   * A copy cannot paste a block back: the sanitiser's whitelist drops the marker attribute and the node declares no
+   * `parseHTML` rule, so no HTML parses into one.
    */
   it("cannot resurrect an upload block from the markup a copy would carry", () => {
     const sanitized = sanitizeHtml(
@@ -168,14 +153,8 @@ describe("sanitizeHtml", () => {
 });
 
 /**
- * Tables and images (#220).
- *
- * The writer's own markup read the other way: the table survives as a table, with
- * the `thead`/`tbody` wrapper taken off because the document's table is rows of
- * cells and its first row is the header; the image survives only when it carries
- * bytes the document can hold, and a source the page cannot draw leaves the alt text
- * it was written with. The security cases are the same ones as above: a script or an
- * event handler inside a cell is dropped by the one rule that drops it anywhere.
+ * Tables and images: the table survives as rows of cells with the `thead`/`tbody` wrapper taken off, and the image
+ * survives only when it carries bytes the document can hold — otherwise the alt text remains.
  */
 describe("sanitizeHtml, tables and images", () => {
   it("keeps a table, with a thead/tbody wrapper taken off", () => {
@@ -340,14 +319,8 @@ describe("sanitizeHtml, tables and images", () => {
 });
 
 /**
- * The mark and the alignment (#230).
- *
- * The sanitiser's job is to keep what the editor's schema has a mark or an
- * attribute for, and to hand TipTap the canonical form: `<mark>`, and the one
- * alignment spelling `text-align: center`. A `left` is the absence of the
- * attribute, so it leaves no style behind; a `justify` is outside the model and
- * leaves none either. The last case is the round trip the ticket asks for: the
- * writer's own bytes come back as the same markup.
+ * The mark and the alignment: the sanitiser keeps what the schema has a mark or attribute for and hands TipTap the
+ * canonical form; `left` and `justify` leave no style behind.
  */
 describe("sanitizeHtml, the mark and the alignment", () => {
   it("keeps a mark the export writes", () => {
@@ -370,11 +343,8 @@ describe("sanitizeHtml, the mark and the alignment", () => {
   });
 
   /**
-   * Alignment's scope is every heading level (#234). It used to stop at 3 —
-   * because no toolbar row could name a level 4–6 heading, an alignment read from
-   * one would have been a state the interface could neither show nor undo, so the
-   * style was dropped and the heading was not. The levels are named now, so the
-   * same element set that keeps `h4`–`h6` also reads their `text-align`.
+   * Alignment's scope is every heading level: the same element set that keeps `h4`–`h6` also reads their
+   * `text-align`.
    */
   it("reads text-align from a heading 4–6 too, now that the level is named", () => {
     expect(sanitizeHtml('<h4 style="text-align: center">四</h4>')).toBe(

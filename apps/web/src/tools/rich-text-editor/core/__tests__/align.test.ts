@@ -22,13 +22,8 @@ const heading = (level: number, textAlign?: string) => ({
 });
 
 /**
- * Alignment's shape (#230), the half both formats share.
- *
- * The value set, the two node types it is a property of, and the one canonical
- * form the HTML writer and the sanitiser must agree about: the document stores an
- * attribute, HTML stores a style, and the style a file carries has to come back as
- * the same tree it left as. Left is the absence of the attribute, so a `left` that
- * arrives in either form is the same document as no alignment at all.
+ * Alignment's shape: the value set, the two node types it is a property of, and the one canonical form
+ * both writers share. `left` is the attribute's absence.
  */
 describe("the alignment attribute", () => {
   it("accepts the two values HTML writes, in any spelling, and treats left as absence", () => {
@@ -49,14 +44,8 @@ describe("the alignment attribute", () => {
   });
 
   /**
-   * Alignment's heading scope is every level, not 1–3 (#234).
-   *
-   * The scope existed because the toolbar could only name 正文 and 标题 1–3, so an
-   * alignment on a level 4–6 heading was a value the canvas painted and the HTML
-   * export refused to write — the Tool's only format-rule degradation. The three
-   * block rows removed that reason, so the one constant both writers and the
-   * sanitiser read now admits all six levels the document can hold. It stays a
-   * scope of headings rather than of blocks: a level outside 1–6 is not a level.
+   * Alignment's heading scope is every level: a level outside 1–6 is not a level, and a heading of any held
+   * level answers its own alignment.
    */
   it("admits every heading level the document can hold", () => {
     expect(TEXT_ALIGN_HEADING_LEVELS).toEqual([1, 2, 3, 4, 5, 6]);
@@ -70,17 +59,8 @@ describe("the alignment attribute", () => {
   });
 
   /**
-   * "This block's alignment", read off the node itself (#249, asserted here since
-   * #253's review).
-   *
-   * 对齐's rows mark the value of the block the *handle names*, not the caret's, and
-   * the half that decides what that block carries is arithmetic over its type and
-   * attributes. It used to live inside the handle's component, where only a browser
-   * could ask it; the gate proves the other half — that the block the handle names is
-   * the one that changes — and this is the half a Node test can hold: a paragraph or
-   * heading answers its own value, `left` is the attribute's absence, and a node
-   * whose type cannot carry the attribute answers `null` rather than a made-up
-   * default.
+   * "This block's alignment", read off the node itself: a paragraph or heading answers its own value,
+   * `left` is the absence, and a type that cannot carry the attribute answers `null`.
    */
   it("answers the alignment the named block carries, and null for a type that cannot", () => {
     expect(blockAlignment(paragraph())).toBe("left");

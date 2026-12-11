@@ -3,27 +3,10 @@ import { defineConfig } from "@playwright/test";
 import { SERVER_ENV } from "./e2e/server-environment";
 
 /**
- * The browser gate: what the site *does*, driven through a real browser, against
- * the build that ships.
- *
- * It answers the half of the pre-flight checklist that is about behaviour — a
- * real click landing on the control it looks like it landed on, a file going in
- * and five files coming out that decode back, and a page that reaches nothing
- * off this origin. The other half is geometry and computed style (does anything
- * move, is anything under 44px) and stays in `scripts/` with the two
- * instruments: they measure the same page twice on one machine, which a test
- * runner cannot express and CI could not reproduce. The one exception is
- * `e2e/accessibility.spec.ts`: an accessible name, role or contrast is a
- * pass/fail assertion with no number to read, so it is a gate check.
- *
- * The browser is the one this package pins (`@playwright/test`), not the Chrome
- * those instruments connect to. Playwright 1.63 pins Chrome for Testing 153 and
- * this config asks for it by name (`channel: "chromium"`) rather than for the
- * headless shell that `chromium` means by default: the instruments were measured
- * on Chrome 153 in `--headless=new`, and the two reading the same build in the
- * same mode is worth one explicit line. What the two still do not share is a
- * lockfile. Install it once with
- * `pnpm --filter @toolbox/web exec playwright install chromium`.
+ * The browser gate: what the site does, driven through a real browser against
+ * the build that ships — accessibility included as a pass/fail gate check
+ * (`apps/web/e2e/accessibility.spec.ts`), geometry left to the instruments
+ * (`docs/adr/0012-playwright-for-the-browser-gate.md`, `AGENTS.md`).
  */
 /*
  * The port the gate's server listens on, overridable because a worktree is a
@@ -51,12 +34,9 @@ export default defineConfig({
   reporter: [["list"]],
 
   /*
-   * Two workers, not one per core. The page places its floating layers in a pass
-   * after the click that opens them, so a run with a worker per core measured
-   * failures whose only cause was the click arriving before that pass — the same
-   * family `apps/web/docs/design/log.md` records, and the same argument the
-   * `expect` timeout below makes for AVIF. The gate is meant to race the page, not
-   * the machine's core count, and a CI runner has the two cores this asks for.
+   * Two workers, not one per core: the gate races the page's placement pass, not
+   * the machine's core count
+   * (`docs/adr/0012-playwright-for-the-browser-gate.md`).
    */
   workers: 2,
 
@@ -75,32 +55,23 @@ export default defineConfig({
   /*
    * The production build, never `next dev`: the dev server holds hydration back
    * until its HMR origin is accepted, so the page renders and then ignores every
-   * click. A green run against it would mean nothing — see `apps/web/docs/design/log.md`
-   * and the Gotchas in `AGENTS.md`.
+   * click. A green run against it would mean nothing
+   * (`apps/web/docs/design/log.md`, `AGENTS.md`).
    *
-   * The gate builds the App it drives, and that is one line more than the obvious
-   * arrangement for a reason the browser exports carry (#270, #276). A stored
-   * picture's absolute URL is the store's public host plus the document's path,
-   * and the host is a `NEXT_PUBLIC_*` value: Next inlines it into the browser
-   * bundle at **build** time, because both exporters run in the browser. A server
-   * started with the value cannot supply it to a build that did not see it, so
-   * `webServer.env` alone is not enough — and a gate must not depend on a value a
-   * caller's shell happened to set, nor does CI have a store host to set. So the
-   * command below makes the build with this run's environment and serves it;
-   * `BLOB_FAKE=1` is the runtime half, selecting the fake store.
+   * The gate builds the App it drives because a stored picture's absolute URL is
+   * a `NEXT_PUBLIC_*` value Next inlines into the browser bundle at **build**
+   * time, so a server started with the value cannot supply it to a build that
+   * did not see it; `BLOB_FAKE=1` selects the fake store at runtime
+   * (`docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`).
    *
-   * `pnpm exec next build` rather than the package script for the same reason the
-   * start command is spelled out: under pnpm 12 a `--` reaches `next`.
+   * `pnpm exec next build` rather than the package script, because under pnpm 12
+   * a `--` reaches `next` (`AGENTS.md`).
    */
   webServer: {
     /*
-     * Not `pnpm start -- -p 3111`: under pnpm 12 the `--` reaches `next` and it
-     * reads `-p` as a project directory. (`pnpm start -p 3111` also works; this
-     * form is spelled out so the two scripts' headers can be corrected to match.)
-     *
-     * The timeout covers the build the gate makes before it starts: a cold
-     * production build is minutes on a loaded CI runner, and a timeout that fires
-     * while `next build` is still working would report the page, not the build.
+     * `pnpm exec next start -p ${PORT}`, not `pnpm start -- -p …`: under pnpm 12
+     * a `--` reaches `next` (`AGENTS.md`), and the timeout below covers the cold
+     * build this command makes before it starts.
      */
     command: `pnpm exec next build && pnpm exec next start -p ${PORT}`,
     env: SERVER_ENV,

@@ -3,14 +3,8 @@ import { describe, expect, it } from "vitest";
 import { revealScrollTop } from "@/tools/rich-text-editor/core/menu-scroll";
 
 /**
- * The scroll that keeps a menu's highlighted row in view (#258).
- *
- * The slash menu is 726px of rows inside a 352px cap, so the arrow keys walk a
- * highlight past the fold; the row the keys land on has to be brought into the
- * menu's own scroller. This is the arithmetic of that move, and the three things it
- * has to keep true are all here: a row already in view costs no movement, a row
- * outside it lands against the nearest edge, and the answer is a whole pixel — a
- * 44px row on a fraction reads 41 at the Instrument's resolution (#91).
+ * The scroll that keeps a menu's highlighted row in view: a row already in view costs no movement, a row outside it
+ * lands against the nearest edge, and the answer is a whole pixel.
  */
 describe("the menu's reveal scroll", () => {
   /** The slash menu at 375×667: fifteen 44px rows in a 352px cap. */
@@ -40,7 +34,7 @@ describe("the menu's reveal scroll", () => {
   });
 
   it("leaves a fractional scroller on a whole pixel, with the row still in view", () => {
-    // A platform scroll can rest on a fraction (#91); the answer is a whole pixel,
+    // A platform scroll can rest on a fraction; the answer is a whole pixel,
     // rounded inward so the adjustment does not cut the row it found visible.
     expect(revealScrollTop({ ...menu, rowHeight: 44, rowTop: 88.5, scrollTop: 12.4 })).toBe(12);
     // The row's top is just inside the fold: rounding up to 13 would put it above.

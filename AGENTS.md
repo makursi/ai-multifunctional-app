@@ -22,22 +22,28 @@ Next.js site made of single-purpose browser tools.
 
 ## Commands
 
-| Command                          | Purpose                                            |
-| -------------------------------- | -------------------------------------------------- |
-| `pnpm dev`                       | run the site via `turbo run dev`                   |
-| `pnpm start`                     | serve the production build                         |
-| `pnpm build`                     | production build                                   |
-| `pnpm lint`                      | `oxlint --type-aware --deny-warnings` per package  |
-| `pnpm lint:fix`                  | same, with `--fix`                                 |
-| `pnpm typecheck`                 | `tsc --noEmit` per package                         |
-| `pnpm test`                      | run Vitest via `turbo run test`                    |
-| `pnpm e2e`                       | the browser gate below, via `turbo run e2e`        |
-| `pnpm fmt`                       | format the repo with Oxfmt                         |
-| `pnpm check:readme`              | check the two READMEs against each other           |
-| `pnpm check:docs`                | check the instruments' manifest both ways          |
-| `pnpm check:instrument-comments` | the instrument scripts carry no comments           |
-| `pnpm check:banned-calls`        | the source rules no linter can express             |
-| `pnpm gate`                      | the CI chain locally (`--full` adds build and e2e) |
+| Command                                    | Purpose                                            |
+| ------------------------------------------ | -------------------------------------------------- |
+| `pnpm dev`                                 | run the site via `turbo run dev`                   |
+| `pnpm start`                               | serve the production build                         |
+| `pnpm build`                               | production build                                   |
+| `pnpm lint`                                | `oxlint --type-aware --deny-warnings` per package  |
+| `pnpm lint:fix`                            | same, with `--fix`                                 |
+| `pnpm typecheck`                           | `tsc --noEmit` per package                         |
+| `pnpm test`                                | run Vitest via `turbo run test`                    |
+| `pnpm e2e`                                 | the browser gate below, via `turbo run e2e`        |
+| `pnpm fmt`                                 | format the repo with Oxfmt                         |
+| `pnpm fmt:check`                           | check formatting without writing                   |
+| `pnpm check:readme`                        | check the two READMEs against each other           |
+| `pnpm check:docs`                          | check the instruments' manifest both ways          |
+| `pnpm check:docs --falsify`                | prove the manifest check can fail                  |
+| `pnpm check:comment-pointers`              | every pointer a comment carries resolves           |
+| `pnpm check:comment-pointers --falsify`    | prove the pointer check can fail                   |
+| `pnpm check:instrument-comments`           | enforce ADR-0022's rule on the instruments         |
+| `pnpm check:instrument-comments --falsify` | prove the check can fail                           |
+| `pnpm check:banned-calls`                  | the source rules no linter can express             |
+| `pnpm check:banned-calls --falsify`        | prove the source rules can fail                    |
+| `pnpm gate`                                | the CI chain locally (`--full` adds build and e2e) |
 
 **The two instruments** live in `apps/web/scripts/` (`node:` plus CDP, against
 the Chromium `instrument-browser.mjs` starts — the launcher measures nothing and
@@ -98,9 +104,8 @@ ten minutes into one.
   `docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`.
 - Directory name equals file name, kebab-case, and no barrel files: every import
   names the file it wants.
-- **Ownership is the threshold here, not the number of consumers.** The one that
-  counts consumers is `packages/*`, and it is unchanged: a second consumer is
-  when something becomes a Package.
+- **Ownership is the threshold here, not the number of consumers** — Conventions
+  names the one place consumer count decides (`packages/*`).
 - `packages/tsconfig` — the only Package: shared TypeScript config, no runtime
   code.
 - **A runner's config sits at the package root; the code it configures lives in
@@ -201,6 +206,13 @@ ten minutes into one.
   merging, and update the owning file in the same commit as the change. The
   visual language comes from the `minimalist-ui` protocol, the gates from
   `design-taste-frontend`.
+- **A comment states one mechanism, and every other kind of knowledge has a
+  home.** Code says what the program does, the docs say why it is shaped that
+  way, the agent rules say what may not be done; a rationale, a rule or a
+  restatement moves to one of those homes, and the line keeps one sentence and a
+  pointer written from the repository root. The model is
+  `docs/adr/0023-a-comment-carries-one-mechanism-and-knowledge-has-a-home.md`;
+  the test is the model-invoked `code-comments` skill.
 - **Nothing is loaded from a third party.** The CSP in `apps/web/next.config.ts`
   allows `img-src 'self'` and `font-src 'self'`, so images, fonts and icons are
   all self-hosted or built at build time. See

@@ -1,35 +1,8 @@
 #!/usr/bin/env node
 /**
- * The instruments under `apps/web/scripts/` are not a list anyone maintains by
- * hand: `apps/web/scripts/instruments.manifest.json` maps each script to the
- * section of the Design doc module that owns its rules. This check keeps that
- * manifest and the directory true to each other, in both directions:
- *
- *   - every `.mjs` in the directory is in the manifest, so a new instrument
- *     cannot arrive uncovered;
- *   - every manifest entry names a script that exists, so a rename or a delete
- *     is a failure rather than a dangling row;
- *   - every entry names a section that exists as a heading in the module, so a
- *     heading rename breaks the mapping where a reader would see it;
- *   - the module names every script's file name back, the direction the old
- *     first-line pointer owned.
- *
- * The pointer comment lines the scripts used to carry are gone (#311); the
- * manifest is what replaced them, and it is also the single list the
- * no-comments check reads. Nothing here resolves the anchor any further than
- * the heading it names.
- *
- * `--falsify` proves the check can go red. It is in memory and writes no file:
- * the audit takes the directory's files, the manifest and a document reader as
- * arguments, so an injection is one array or one map different from the one on
- * disk. It injects (a) a script the manifest does not carry, (b) an entry
- * naming a script that does not exist, (c) an entry naming a section the module
- * does not have and (d) a document that has stopped naming one script,
- * requires each injection to produce the failure it stands for, and then
- * requires the untouched tree to come back green. An injection that leaves its
- * claim green exits 1, the way the hit-area instrument's own `--falsify` does.
- *
- * Run with `pnpm check:docs`; CI runs it and its falsification mode.
+ * `apps/web/scripts/` and its manifest are true to each other in both
+ * directions, and the heading is the only thing checked about the document a
+ * script's rules live in (`apps/web/docs/design/instruments.md`).
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";

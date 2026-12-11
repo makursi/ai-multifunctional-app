@@ -1,27 +1,18 @@
 /**
- * The save-state machine, as data.
+ * The save-state machine as data: the hook owns the timer and the IndexedDB call,
+ * this module owns the decisions between them.
  *
- * The hook owns the timer and the IndexedDB call; this module owns only the
- * decisions between them. That split is what lets a unit test hold the four states
- * and the two ways into them: a debounce that has not closed yet, and a page that
- * is about to be hidden. Nothing here touches the DOM, a timer or a browser API.
- *
- * `revision` is the document's generation and `run` is the write's. A change bumps
- * the revision; a write starts by bumping the run. A write reports back the
- * revision it was started for, so a completion that arrives after the visitor has
- * typed again is ignored instead of painting "saved" over a document the store has
- * never seen. The hook passes the revision back with the result; it does not have
- * to compare documents.
+ * A change bumps `revision`; a write bumps `run` and reports the revision it began
+ * for, so a late completion cannot paint "saved" over a document the store has
+ * never seen (`apps/web/src/tools/rich-text-editor/rules.md`).
  */
 
 /** How long the draft waits after the last change before it writes. */
 export const SAVE_DEBOUNCE_MS = 800;
 
 /**
- * What the toolbar reports.
- *
- * `dirty` is a change whose debounce window is still open, not a document that has
- * no home: a fresh page starts `saved`, because there is nothing to write yet.
+ * What the toolbar reports; `dirty` is a change whose debounce window is still
+ * open, and a fresh page starts `saved`.
  */
 export type SaveStatus = "dirty" | "saving" | "saved" | "failed";
 
