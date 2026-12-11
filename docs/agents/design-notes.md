@@ -28,6 +28,7 @@ named once; a row that names two trees is an area both settled.
 | 图像上传 / 上传块（读取路由）                              | `Image upload`                                   |
 | 封面与图片资源                                             | `Image assets`, `Asset processing`               |
 | 图片转 PDF / 页面尺寸行（原始尺寸与结果行）                | `Image to PDF`                                   |
+| 量具的知识（注释、skill 与清单）                           | `The instruments' knowledge`                     |
 
 ---
 
@@ -2075,3 +2076,106 @@ which stays closed as the record of the original gesture.
 - **A second predicate in the extension, or the rule file as its first copy.**
   One pure function in `core/`, unit-tested; the rule file states the sentence
   it implements.
+
+---
+
+# The instruments' knowledge — comments, a skill, or the doc set (2026-12-11)
+
+## The question
+
+The six instrument scripts carried roughly 2,400 lines of comments. ADR-0019 had
+moved their rules into the Design doc set but deliberately left the usage block,
+each Claim's prose, every per-function reason and the comment-shaped lines
+inside the page-side expressions beside the code. The scripts could no longer be
+read as code, and none of that prose was reachable by an agent trigger. The
+owner asked for zero comments in the scripts and for the knowledge to move into
+a skill. The tree settled over one round; the spec is #308, the slices
+#309–#312.
+
+## Settled branches
+
+1. **The six scripts are code only.** No comment line, including the
+   comment-only lines inside template literals, and no `oxlint-disable`
+   directive: the App's lint config turns `no-console` off for the directory
+   because a script's output is its result.
+2. **A model-invoked, repository-scoped skill, `instruments`, carries the
+   knowledge.** Its description carries the trigger branches (run either
+   instrument; add a Claim, page, section, hook or reading; read a red run or
+   diff a fingerprint; change what is measured; explain a script); `SKILL.md`
+   carries the run recipe and a routing table; references carry the code map,
+   each Claim's prose, the per-function and per-wait reasons, and the expression
+   arithmetic. The skill is English; the design module stays Chinese.
+3. **The design module keeps the rules.** What each instrument reads, how a
+   Reading is taken, the shared semantics, what each refuses to read, and the
+   exit-1 conditions stay there; the skill points at it rather than restating
+   it.
+4. **The manifest replaces the pointer line.** `instruments.manifest.json` maps
+   each script to a module section; the doc check reads it in both directions
+   and resolves the section as an existing heading, which reverses ADR-0019's
+   "the anchor is not read" deliberately.
+5. **A check keeps the convention.** `scripts/check-instrument-comments.mjs`
+   tokenizes the scripts, fails on any comment and on any comment-only line in a
+   template literal, reads the manifest rather than a second list, and has a
+   falsification mode for both shapes.
+6. **The move is proved as a move.** Comment trivia was removed with the
+   TypeScript scanner, the line count stayed the same before formatting, every
+   non-comment token stream and all 324 expression programs equal the pre-purge
+   scripts, the hit-area sweep and `--falsify` print byte-identical output, and
+   two fingerprint captures of one build are byte-identical and compare
+   `ALL IDENTICAL`.
+7. **No dependency and no new CI step.** CI is still the eight steps; the new
+   check joins the existing Docs step, and the gate's fast list.
+8. **ADR-0022 supersedes ADR-0019's "what deliberately stayed".** ADR-0019 is
+   marked superseded and keeps its history; ADR-0022 records the reader split
+   and the rejected alternatives.
+9. **A formatter normalization was caught and repaired, not accepted.** Removing
+   the comments let Oxfmt collapse the rich-text-editor `controls` array, which
+   dropped its trailing comma — one real token difference in an otherwise
+   token-identical move. The array is grouped into three blocks (shell, row,
+   rail) with blank lines, which keeps it multiline, keeps the comma, and is
+   formatter-clean. The evidence is the token comparison, not "the diff looks
+   like comments".
+
+## Open branches
+
+- **The skill's prose is held by review.** No check can read a reference and say
+  it is still true; the manifest catches a missing script or section, the
+  falsification mode catches a guard that cannot fail, and the instrument's
+  numbers catch a reading that moved.
+- **The reference set is large.** `references/touch-targets.md` is the bulk; a
+  later split by hook group is possible if a reader's path through it grows
+  worse than one file.
+- **The no-comments check uses TypeScript 7's scanner API.** The driver is small
+  but not a public, stable export; a TypeScript upgrade may need it rechecked
+  rather than assumed.
+- **The manifest's section resolution is heading existence, not text identity.**
+  A heading rename fails the check (intended); a section that keeps its heading
+  and changes its meaning is still a review finding.
+
+## Rejected branches, and why
+
+- **Keep the comments and maintain them by hand.** The owner asked for zero; the
+  scripts read as documents; the prose was unreachable by trigger.
+- **Move everything into the design module** (ADR-0019's own rejected option).
+  The module would become a second Claim registry and the run/edit reader would
+  be sent to the rule reader's file. The skill is the reader-specific
+  destination.
+- **Keep the first-line pointer as one exception.** "No comments" with one
+  comment is a preference; the manifest keeps the two-way guarantee without it.
+- **A user-invoked or router skill.** The agent must reach it on its own; a
+  slash command would spend cognitive load for a run recipe, and a router would
+  add a second call for one skill.
+- **No no-comments check.** A convention enforced by memory decays; the check is
+  falsifiable, so it cannot quietly stop matching anything.
+- **A line regex for comments.** The scripts contain `http://`, selectors and
+  whole programs inside template literals; a regex fails on strings or misses
+  comments. The scanner is what makes the rule checkable.
+- **An exception for `oxlint-disable-next-line`.** It is still a comment; the
+  lint config states the exception once for the directory instead.
+- **Accept the one trailing-comma token change** as a formatter-only difference.
+  The proof was token equality; accepting the change would have made "only
+  comments were removed" false. Grouping the array keeps the token stream and
+  the formatter clean.
+- **Leave `touch-targets.mjs` in one reference file.** The per-script references
+  are keyed by the function or section the comment sat beside; one file would
+  lose the code map's shape.
