@@ -27,13 +27,9 @@ export function SiteHeader() {
     <header className="border-b border-b-border" data-slot="site-header">
       <div className="mx-auto w-full max-w-[960px] px-4 py-4">
         <div className="flex items-center justify-between gap-4">
-          {/*
-            The mark and the wordmark are one link home. The mark is the same
-            character the tab shows — its crop and its sizes are in
-            `apps/web/docs/design/assets.md` — and it is decorative: the name beside it
-            already says what it is, so a screen reader reading both would hear
-            the site name twice.
-          */}
+          {/* One link home: the mark is the character the tab shows, decorative
+              beside the wordmark that already names the site
+              (`apps/web/docs/design/components.md`). */}
           <Link className="flex items-center gap-2 text-foreground no-underline" href="/">
             <Image alt="" height={28} src="/brand/makursi.png" width={28} />
             <span className="text-base leading-[1.55] font-semibold">{siteName}</span>

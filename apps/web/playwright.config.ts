@@ -51,12 +51,9 @@ export default defineConfig({
   reporter: [["list"]],
 
   /*
-   * Two workers, not one per core. The page places its floating layers in a pass
-   * after the click that opens them, so a run with a worker per core measured
-   * failures whose only cause was the click arriving before that pass — the same
-   * family `apps/web/docs/design/log.md` records, and the same argument the
-   * `expect` timeout below makes for AVIF. The gate is meant to race the page, not
-   * the machine's core count, and a CI runner has the two cores this asks for.
+   * Two workers, not one per core: the gate races the page's placement pass, not
+   * the machine's core count
+   * (`docs/adr/0012-playwright-for-the-browser-gate.md`).
    */
   workers: 2,
 
