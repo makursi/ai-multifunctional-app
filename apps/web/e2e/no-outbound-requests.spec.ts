@@ -27,30 +27,23 @@ import {
 import { convertInEveryFormat } from "./tool-page";
 
 /**
- * The homepage promised "No accounts, no uploads", and ADR 0005 enforces it with
- * a CSP rather than with review discipline: `connect-src 'self'` makes a future
- * analytics script, telemetry beacon or third-party error reporter fail in the
- * browser instead of shipping quietly.
+ * The homepage promised "No accounts, no uploads", and a CSP enforces it rather
+ * than review discipline (`docs/adr/0005-no-outbound-requests.md`).
  *
- * This is the other half of that decision. The policy stops a request that is
- * *forbidden*; it says nothing about one that is merely unexpected — a font, an
- * icon set or a codec fetched from a CDN would be blocked by `img-src`/`font-src`
- * only if it is one of those, and a `.wasm` from a CDN would simply be allowed to
- * fail. Watching the requests themselves is what makes "nothing is loaded from a
- * third party" a fact about the page rather than a reading of the header.
+ * The policy stops a request that is *forbidden*; it says nothing about one that
+ * is merely unexpected — a font, an icon set or a codec fetched from a CDN need
+ * not be blocked by the directive that matches it — so watching the requests
+ * themselves is what makes "nothing is loaded from a third party" a fact about
+ * the page rather than a reading of the header. Every Tool page is held to that
+ * rule by the one listener below.
  *
- * Every Tool that lands is held to the same rule by this file, which is the
- * spec's own instruction for Image to PDF (#191): extend the existing check to
- * this page rather than duplicate it. The listener below is the one definition
- * of "off this origin" for every page; each test drives its own Tool through
- * that Tool's page helper.
- *
- * One Tool narrowed the promise rather than dropping the check (#270, #276). The
- * Rich Text Editor now uploads a chosen picture to this App's own write route, so
- * "nothing leaves this device" is no longer true of that page; what this file
+ * One Tool narrowed the promise rather than dropping the check (#270, #276): the
+ * Rich Text Editor uploads a chosen picture to this App's own write route, so
+ * "nothing leaves this device" is no longer true of that page. What this file
  * asserts for it is the sentence that is still true — every request it makes,
- * the upload included, is same-origin, and nothing is loaded from a third party.
- * The other Tools keep the absolute claim: no request off this origin at all.
+ * the upload included, is same-origin
+ * (`docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`). The other
+ * Tools keep the absolute claim: no request off this origin at all.
  */
 
 type Watched = { offSite: string[]; noise: string[]; crashes: string[] };
@@ -161,25 +154,18 @@ test("the Image to PDF conversion reaches nothing off this origin, and prints no
  * The Rich Text Editor's page, held to the narrower rule (#206, extended by #209,
  * #210 and #211, narrowed by #270 and #276).
  *
- * Typing drives the editor and the draft's own write, and since #210 so does
- * exporting: the editor is a third-party tree mounted into this document, the
- * draft is IndexedDB, and the export builds a blob and hands it to the browser's
- * downloader. Since #211 importing is one too: the file is read as text, parsed
- * and put back through the editor, and the confirmed replacement is saved like
- * any other change. The run therefore types, selects and formats, awaits the save
- * status, downloads both formats and imports a file before it asserts — a page
- * that asked a server for anything would have to do it on one of those paths, and
- * the export and import are the ones that could plausibly want to. The save status
- * is awaited rather than assumed, because a write that happened after the listener
- * had been torn down would be a request nobody watched.
- *
- * Since #270 the page also *uploads*: a chosen picture is read, normalised and
- * sent to `POST /api/images` on this origin, and comes back through the read route
- * on the same one. That is why the claim narrowed (#276): "nothing leaves this
- * device" is no longer true of this page, and the sentence still true — every
- * request it makes is same-origin — is what this case asserts. The upload is
- * driven on purpose: a run that never sent one would satisfy the assertion without
- * ever touching the path the exception is about.
+ * Typing drives the editor and the draft's own write; exporting builds a blob and
+ * hands it to the browser's downloader; importing reads a file as text and puts it
+ * back through the editor. Since #270 the page also uploads — a chosen picture is
+ * read, normalised and sent to `POST /api/images` on this origin — which is why the
+ * claim narrowed to "every request it makes is same-origin"
+ * (`docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`). The run therefore
+ * types, selects and formats, downloads both formats, imports a file and drives the
+ * upload before it asserts: a page that asked a server for anything would have to
+ * do it on one of those paths, and a run that skipped the upload would satisfy the
+ * assertion without touching the path the exception is about. The save status is
+ * awaited rather than assumed, because a write that happened after the listener had
+ * been torn down would be a request nobody watched.
  */
 test("the Rich Text Editor makes only same-origin requests, upload included, and prints nothing", async ({
   page,
