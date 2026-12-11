@@ -4,58 +4,19 @@
  * surfaces print in a fixed order, so two runs on one tree are byte-identical
  * (`docs/agents/design-notes.md#the-post-sweep-baseline-2026-12-11`).
  */
-import { readdirSync, readFileSync } from "node:fs";
-import { dirname, extname, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { commentsOf, pointersOf } from "./comment-reader.mjs";
+import { commentsOf, governedSurfaces, pointersOf, walkSources } from "./comment-reader.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The generated Primitive layer is rebuilt by its generator, so it is not a readable surface. */
-const generated = "apps/web/src/components/ui";
-
-/** The extensions the shared reader understands, so every walked file can be counted. */
-const extensions = new Set([
-  ".cjs",
-  ".css",
-  ".cts",
-  ".js",
-  ".jsx",
-  ".mjs",
-  ".mts",
-  ".py",
-  ".ts",
-  ".tsx",
-  ".yaml",
-  ".yml",
-]);
-
 /** The governed surfaces, in the order the report prints them. */
 const surfaces = [
-  { directory: "apps/web/src", label: "apps/web/src" },
-  { directory: "apps/web/e2e", label: "apps/web/e2e" },
-  { directory: "apps/web/scripts", label: "apps/web/scripts" },
-  { directory: "scripts", label: "scripts" },
-  ...[
-    ".github/workflows/ci.yml",
-    "apps/web/next.config.ts",
-    "apps/web/playwright.config.ts",
-    "apps/web/vitest.config.ts",
-    "lint-staged.config.mjs",
-  ].map((file) => ({ file, label: file })),
+  ...governedSurfaces.directories.map((directory) => ({ directory, label: directory })),
+  ...governedSurfaces.files.map((file) => ({ file, label: file })),
 ];
-
-function walk(directory) {
-  const files = [];
-  for (const entry of readdirSync(resolve(root, directory), { withFileTypes: true })) {
-    const path = `${directory}/${entry.name}`;
-    if (path === generated) continue;
-    if (entry.isDirectory()) files.push(...walk(path));
-    else if (entry.isFile() && extensions.has(extname(entry.name))) files.push(path);
-  }
-  return files;
-}
 
 function censusOf(files) {
   let commentLines = 0;
@@ -82,7 +43,12 @@ function censusOf(files) {
 
 const rows = surfaces.map((surface) => {
   const files =
-    surface.directory === undefined ? [surface.file] : walk(surface.directory).toSorted();
+    surface.directory === undefined
+      ? [surface.file]
+      : walkSources(surface.directory, {
+          excluded: [governedSurfaces.generated],
+          extensions: governedSurfaces.extensions,
+        }).toSorted();
   return { label: surface.label, ...censusOf(files) };
 });
 
@@ -118,7 +84,9 @@ say(
 say("  pointer comment  a comment whose line range holds at least one pointer from pointersOf");
 say("  longest block    the largest endLine - line + 1 among a surface's comments");
 say("  total            the columns summed; the longest block is the tree's largest block");
-say(`  excluded         ${generated}, the generated Primitive layer; no other path is excluded`);
+say(
+  `  excluded         ${governedSurfaces.generated}, the generated Primitive layer; no other path is excluded`,
+);
 say("");
 say(line("surface", columns));
 for (const row of rows) {

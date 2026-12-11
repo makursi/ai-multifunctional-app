@@ -16,6 +16,49 @@ const topLevel = new Set(
     .map((entry) => entry.name),
 );
 
+/** The files the comment checks govern, and the generated directory they exclude. */
+export const governedSurfaces = {
+  directories: ["apps/web/src", "apps/web/e2e", "apps/web/scripts", "scripts"],
+  files: [
+    ".github/workflows/ci.yml",
+    "apps/web/next.config.ts",
+    "apps/web/playwright.config.ts",
+    "apps/web/vitest.config.ts",
+    "lint-staged.config.mjs",
+  ],
+  generated: "apps/web/src/components/ui",
+  extensions: new Set([
+    ".cjs",
+    ".css",
+    ".cts",
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".mts",
+    ".py",
+    ".ts",
+    ".tsx",
+    ".yaml",
+    ".yml",
+  ]),
+};
+
+/** Every file under one governed directory, with the named paths skipped; callers sort. */
+export function walkSources(
+  directory,
+  { excluded = [], extensions = governedSurfaces.extensions } = {},
+) {
+  const files = [];
+  for (const entry of readdirSync(resolve(root, directory), { withFileTypes: true })) {
+    const path = `${directory}/${entry.name}`;
+    if (excluded.includes(path)) continue;
+    if (entry.isDirectory()) files.push(...walkSources(path, { excluded, extensions }));
+    else if (entry.isFile() && (extensions === false || extensions.has(extname(entry.name))))
+      files.push(path);
+  }
+  return files;
+}
+
 const require = createRequire(resolve(root, "apps/web/package.json"));
 const typescript = dirname(require.resolve("typescript/package.json"));
 const { createScanner } = await import(pathToFileURL(join(typescript, "dist/ast/scanner.js")).href);
