@@ -15,25 +15,19 @@ import {
 } from "./tool-page";
 
 /**
- * The checklist item the keyboard let through.
+ * The format row under a real mouse press, not only under the keyboard: a key
+ * never hits a pseudo-element, so a control whose overlay sits on a wrapper
+ * keeps working from the keyboard while every pointer click is eaten
+ * (`AGENTS.md` → Gotchas).
  *
- * The Tool's manual checklist says it in capitals: every format row toggles
- * under a real mouse press, not only under the keyboard. That is not a flourish
- * — the toggle once sat on a `<label>`, the overlay that was supposed to grow the
- * hit area sat on the `<div>` above it, and every pointer click was taken by an
- * element that handles none. A key never hits a pseudo-element, so the keyboard
- * kept working and the bug survived a QA round that used Space.
- *
- * So this presses at coordinates, the way the instruments do, and reads the
- * answer off the card — both because that is what a visitor does and because a
+ * So this presses at coordinates and reads the answer off the card, because a
  * click that lands nowhere leaves no other trace.
  */
 
 /**
- * A narrow screen and a wide one. Not the instruments' 360/390/768/1024 matrix:
- * that one is about geometry and lives in `apps/web/scripts/touch-targets.mjs`. These two
- * are here to prove the row behaves the same when the label wraps and when it
- * does not.
+ * A narrow screen and a wide one. These two prove the row behaves the same when
+ * the label wraps and when it does not; the five-width geometry matrix is the
+ * instruments' (`apps/web/docs/design/instruments.md`).
  */
 const WIDTHS = [360, 1280];
 

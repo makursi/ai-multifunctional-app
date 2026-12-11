@@ -29,9 +29,8 @@ export type NamedBytes = { name: string; mimeType: string; buffer: Buffer };
 /**
  * A JPEG, built by the browser's own canvas encoder.
  *
- * It is built in a page of its own, not in the page about to upload it: a
- * fixture that is generated and handed over in one renderer is the habit the
- * repository's Gotchas warn about, and a separate page is free here.
+ * It is built in a page of its own (`AGENTS.md` → Gotchas: build a large fixture
+ * in a page that is not the one under test).
  *
  * Portrait by default on purpose: A4 is used in the image's orientation, so a
  * 3:4 photo makes the expected media box the portrait pair a reader recognises.
@@ -333,9 +332,9 @@ export async function webp(context: BrowserContext, name = "photo.webp"): Promis
  * colour, each page is small in bytes and becomes a tiny PDF stream, so the file
  * read back stays small.
  *
- * Built in a page of its own, like every fixture here: images generated and
- * handed over in the same renderer is the habit the repository's Gotchas warn
- * about. The dimensions are checked once, before the batch is handed over,
+ * Built in a page of its own, like every fixture here
+ * (`AGENTS.md` → Gotchas: build a large fixture in a page that is not the one
+ * under test). The dimensions are checked once, before the batch is handed over,
  * because every expectation downstream is stated in terms of them.
  */
 export async function largePngs(

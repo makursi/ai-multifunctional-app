@@ -104,32 +104,17 @@ import {
 import { BLOB_HOST } from "./server-environment";
 
 /**
- * The Rich Text Editor: the page and its placeholders (#206), the toolbar and the
- * command table (#207), the three ways to write without leaving the keyboard (#208),
- * the two exports (#210), the local draft with its save status (#209), the import
- * (#211), the images and tables that travel with the document (#216, #217), the
- * two formats that carry them (#219), the same two formats read back (#220), the
- * block handle and its menu (#229), the sixth mark with block alignment
- * (#230), the block's own actions with the rail's insert button (#236), a code
- * block's language (#237), what the handle names inside a table, a code block
- * and a nested list (#239), the body paragraph a press at its coordinates after
- * 清空 must leave the caret in (#241), and the pictures a draft saved before #270
- * migrates when it opens (#280).
- *
- * What this holds is the document's *external* behaviour: the two sentences an
- * empty document paints, the text a visitor typed read back out of the browser,
- * what each control does to the blocks and marks a screen reader can see, the
- * bytes of the files the file menu downloads, the record the browser keeps, and the
- * document an imported file produces. It does not read TipTap's state, React's
- * state or any serialiser: the exported file is judged by its own text, the
- * filename by the rule's arithmetic, the draft through the page's own IndexedDB,
- * and the imported document by the blocks the canvas renders.
+ * The Rich Text Editor's external behaviour: the placeholders, the command table
+ * and its surfaces, the keyboard paths, the exports and imports, the draft, and
+ * the pictures that travel with the document
+ * (`docs/adr/0012-playwright-for-the-browser-gate.md`).
  *
  * Every toolbar press goes through `pressAt`, which measures the control and
  * clicks its centre: a control that looks right and is dead to the mouse is the
- * failure this file exists to catch, and a keyboard path would never see it. The
- * slash menu is the exception that proves the rule — it is a keyboard surface, so it
- * is driven by keys and only its rows are pressed when a row has to be checked.
+ * failure this file exists to catch (`AGENTS.md` → Gotchas), and a keyboard path
+ * would never see it. The slash menu is the exception — it is a keyboard
+ * surface, so it is driven by keys and only its rows are pressed when a row has
+ * to be checked.
  */
 
 /**
@@ -382,25 +367,14 @@ test("the block menu names the block and turns a paragraph into headings 1-6 and
 /**
  * 对齐's submenu through the one component that draws it (#238, #249, #251).
  *
- * The "current value" menus used to close differently from 转换为, and that is the
- * behaviour this case moves rather than preserves: they were Radix popovers that
- * handed the focus back to their trigger on *every* close, so choosing a row pulled
- * the caret out of the document and into the toolbar, while 转换为 already followed
- * `rules.md`'s rule. Now the surfaces share it — **a commit leaves the focus where
- * the command put it, an outside press leaves it where the visitor put it, and
- * Escape returns it to the trigger** — and they share the keys and the marker that
- * came with being one surface: the first row takes the focus on open, the arrows
- * walk the rows, and `aria-current` marks the row in force and only that row.
+ * Both submenus follow the one close rule and share the keys and the marker: the
+ * first row takes the focus on open, the arrows walk the rows, `aria-current`
+ * marks the row in force, and ArrowLeft is 对齐's extra key back into the parent
+ * (`apps/web/src/tools/rich-text-editor/rules.md`).
  *
- * #249 moved 对齐 off the toolbar and into 块操作 as a second submenu; #251 removed
- * the 块类型 popover with the row's formatting commands, so 对齐 is the one value
- * menu left to walk. Its own extra key — ArrowLeft, the one way back into its
- * parent — is asserted here too, because the close rule is one rule for both
- * submenus.
- *
- * The rows are pressed at their coordinates like every other control in this file,
- * because a menu row that is right and dead to the pointer is the failure this idiom
- * exists to catch.
+ * The rows are pressed at their coordinates like every other control in this
+ * file, because a menu row that is right and dead to the pointer is the failure
+ * this idiom exists to catch.
  */
 test("the 对齐 submenu names its value, walks with the arrows and closes by one rule", async ({
   page,
@@ -1304,10 +1278,9 @@ test("a query that matches no applicable row closes the menu in a nested context
  * the documented 3 × 3 (`TABLE_DEFAULT_SIZE`) — and the toolbar's 表格 control
  * exists only while the caret is inside a table. The control is absent rather than
  * disabled outside a table, because a disabled control with no reason is the dead
- * end this Tool has a rule against (重试 is the precedent for a control that exists
- * in one state). What is asserted is the table the canvas then holds — rows, header
- * cells, cells and their text — not TipTap's state, so a row that opened a different
- * size would fail here.
+ * end this site has a rule against (`apps/web/docs/design/components.md`). What is
+ * asserted is the table the canvas then holds — rows, header cells, cells and their
+ * text — not TipTap's state, so a row that opened a different size would fail here.
  */
 test("the 表格 control is absent outside a table, and the slash menu inserts the documented 3 × 3", async ({
   page,
@@ -1640,17 +1613,11 @@ test("a slash glued to a character stays text", async ({ page }) => {
  * The toolbar that follows a selection: the six marks and the link, from the same
  * command table, applied at the row's own coordinates.
  *
- * Since #251 this is the marks' only resting surface: the pinned row lost them with
- * the rest of its formatting commands, so the behaviour they used to be asserted
- * through there is asserted once, here. The row's `aria-pressed` is the state at the
- * cursor, so a button that only looks pressed cannot pass, and the second press
- * removes the mark.
- *
- * Where the row sits — above the words when there is room, below them otherwise,
- * never across them — is the hit-area Instrument's claim
- * (`selection-toolbar-clearance` in `apps/web/scripts/touch-targets.mjs`): that is a
- * geometry reading, and the site's tier rule puts those in `scripts/`. This file
- * holds what the surface does.
+ * Since #251 this is the marks' only resting surface
+ * (`apps/web/src/tools/rich-text-editor/rules.md`), and the row's `aria-pressed`
+ * is the state at the cursor, so a button that only looks pressed cannot pass.
+ * Where the row sits is the instruments' claim
+ * (`apps/web/docs/design/instruments.md`); this file holds what the surface does.
  */
 test("the selection toolbar offers the six marks and the link, and each mark toggles", async ({
   page,
@@ -2531,9 +2498,9 @@ test("the slash menu lists 图片, and applying it opens the same insert", async
  * cases press the picture, because that is how a visitor selects one later. What is
  * asserted is the document's own answer — the `style` the image is drawn with, the
  * `alt` a screen reader reads, whether the node is still there, and the JSON the
- * draft stores — never the panel's internals. The panel is transient, so the hit-area
- * Instrument does not declare it; these presses at coordinates are what proves its
- * controls are reachable.
+ * draft stores — never the panel's internals. The panel is transient, so the
+ * instruments do not declare it and these presses are what prove its controls are
+ * reachable (`apps/web/docs/design/components.md`).
  *
  * Since #284 the picture's selection is also the proof that the *other* surface is
  * absent: a node selection has no words, so the row of marks belongs to no state it
@@ -2627,10 +2594,8 @@ test("each width preset writes the image's own style and the stored width", asyn
      * serialisation is the browser's.
      *
      * What the picture's box is at that percentage is not read here: how a share of
-     * the measure becomes pixels is geometry, and geometry lives in the hit-area
-     * Instrument (`docs/adr/0012-playwright-for-the-browser-gate.md`). The gate
-     * proves what the document carries — the style the node renders and the draft's
-     * `width`.
+     * the measure becomes pixels is geometry, and geometry is the instruments'
+     * (`docs/adr/0012-playwright-for-the-browser-gate.md`).
      */
     expect(await image.getAttribute("style")).toContain(`width: ${percent}%`);
     await expect(widthPreset(page, percent)).toHaveAttribute("aria-checked", "true");
@@ -3329,8 +3294,9 @@ test.describe("the conversion menu at 390px (#235)", () => {
    * guard `pointAt` makes before it presses one. The last press proves the pointer
    * can land on a row at the bottom.
    *
-   * Page width is not read here: `horizontal-overflow` in `apps/web/scripts/touch-targets.mjs`
-   * owns that reading, and it opens these two menus before taking it.
+   * Page width is not read here: the instruments own that reading, and
+   * `horizontal-overflow` opens these two menus before taking it
+   * (`apps/web/docs/design/instruments.md`).
    */
   test("every row of both menus is reachable", async ({ page }) => {
     await open(page);
@@ -3420,9 +3386,8 @@ async function storedOutline(page: Page): Promise<string> {
  * Every press is at a coordinate, as the rest of this page's controls are, and
  * every row acts on the block the handle names rather than on the caret's: the
  * caret is deliberately put in another block in these cases, because that is what
- * tells the two apart. The geometry of the pair — both controls 44×44, clear of
- * the block's text, inside the viewport — is the hit-area Instrument's
- * `block-handle-clearance`, not this file's.
+ * tells the two apart. The geometry of the pair is the instruments' claim
+ * (`apps/web/docs/design/instruments.md`).
  */
 test.describe("the block menu's actions and 在上方插入 (#236)", () => {
   /*
@@ -5069,11 +5034,12 @@ test.describe("at 390px", () => {
 
   /*
    * The row's middle no longer scrolls: it is four controls at rest (#251), and the
-   * claim that read the scroll region retired with the region and its anchor. The
-   * row's fit at 360 / 375 / 390 is the hit-area Instrument's page-overflow reading
-   * (`horizontal-overflow`), and its width was read once on the built page and
-   * recorded in `rules.md`. What is left for the gate is the behaviour a visitor
-   * needs on a phone: the intact end still opens, and every row in it is there.
+   * claim that read the scroll region retired with the region and its anchor. Its fit
+   * at 360 / 375 / 390 is the instruments' `horizontal-overflow` reading, and its
+   * width was read once on the built page and recorded in
+   * `apps/web/src/tools/rich-text-editor/rules.md`. What is left for the gate is the
+   * behaviour a visitor needs on a phone: the intact end still opens, and every row
+   * in it is there.
    */
   test("the pinned file menu still opens", async ({ page }) => {
     await open(page);
@@ -5087,15 +5053,14 @@ test.describe("at 390px", () => {
   });
 
   /*
-   * The row is pinned (#252), and a press where it now is has to reach it.
-   *
-   * This is behaviour rather than geometry: the Instrument owns the row's position
-   * (`pinned-toolbar-row`), and what the gate adds is that the control still answers
-   * a pointer where the pin put it. The scroll is the state a visitor reaches in a
-   * long document; the press is made at the trigger's measured box with no
-   * `scrollIntoViewIfNeeded`, because a row that had scrolled away would leave that
-   * box above the viewport, the click would be dropped without a word, and the menu
-   * would not open — the failure this case exists to catch.
+   * The row is pinned (#252), and a press where it now is has to reach it: the
+   * instruments own the row's position, and what the gate adds is that the control
+   * still answers a pointer where the pin put it
+   * (`apps/web/docs/design/instruments.md`). The press is made at the trigger's
+   * measured box with no `scrollIntoViewIfNeeded`, because a row that had scrolled
+   * away would leave that box above the viewport and the click would be dropped
+   * without a word — the failure this case exists to catch
+   * (`AGENTS.md` → Gotchas).
    */
   test("a press on the pinned row still reaches 文件 after the page scrolls", async ({ page }) => {
     await writeScrollingDocument(page);
@@ -5127,12 +5092,12 @@ test.describe("at 390px", () => {
   /*
    * The image panel at 390px (#218).
    *
-   * The bar's geometry — inside the viewport, off the picture it edits — moved to
-   * the hit-area Instrument (`image-panel-clearance`, #215 review): it reaches the
-   * state through the page's own 插入图片 input, which leaves the picture selected,
-   * and reads the panel's and the picture's boxes against the viewport. What is
-   * left here is the phone's behaviour: pressing the picture still opens the panel,
-   * and its controls are there to press.
+   * The bar's geometry is the instruments' claim: `image-panel-clearance` reaches the
+   * state through the page's own 插入图片 input and reads the panel's and the
+   * picture's boxes against the viewport
+   * (`apps/web/docs/design/instruments.md`). What is left here is the phone's
+   * behaviour: pressing the picture still opens the panel, and its controls are there
+   * to press.
    */
   test("the image panel opens for a selected image at 390px", async ({ page }) => {
     await open(page);
@@ -5152,8 +5117,8 @@ test.describe("at 390px", () => {
 
 /**
  * The registry is what the homepage card and the sitemap both read
- * (`src/tools/registry.ts`), so the two surfaces this ticket's acceptance criteria
- * name are checked here rather than inferred from the entry existing.
+ * (`apps/web/src/tools/registry.ts`), so the two surfaces this ticket's acceptance
+ * criteria name are checked here rather than inferred from the entry existing.
  */
 test("the Tool has a homepage card and a sitemap entry", async ({ page }) => {
   await page.goto("/");

@@ -3,14 +3,8 @@ import { expect, test } from "@playwright/test";
 import { open } from "./tool-page";
 
 /**
- * The colour scheme, which the site owns since #168.
- *
- * Until then the scheme was the outgoing component library's: its manager wrote
- * `data-mantine-color-scheme` before the first paint and its hooks read it back, and
- * nothing in this gate had ever asserted that the switch worked at all — the risk the
- * ticket names in its own user story is exactly "the manual switch is lost with the
- * library that happened to implement it". So the seam moved, and this is the spec that
- * says the behaviour did not.
+ * The colour scheme, which the site owns since #168
+ * (`docs/adr/0017-the-site-owns-the-colour-scheme.md`).
  *
  * What it drives is the whole mechanism and nothing about how it is built: the
  * attribute on `<html>` (which is what the stylesheet's dark variant and the tokens
