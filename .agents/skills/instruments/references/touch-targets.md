@@ -232,8 +232,9 @@ contain a backtick — not even one inside a comment-shaped string, because that
 is where the outer template ends; a `45dvh` written this way once broke the
 whole file with `Invalid or unexpected token` hundreds of lines below (#108). A
 comment-only line inside a template literal is still string content to the file
-and comment trivia to the page-side program; the scripts keep none now, and this
-reference is where their arithmetic lives.
+and comment trivia to the page-side program;
+`docs/adr/0022-the-instruments-knowledge-lives-in-a-skill.md` owns the scripts'
+rule, and this reference is where their arithmetic lives.
 
 ### `FIXTURE` and `REFUSED_FILE`
 

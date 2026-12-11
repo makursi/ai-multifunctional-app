@@ -154,8 +154,10 @@ pnpm fmt:check && pnpm check:readme && pnpm check:docs && pnpm lint && pnpm type
 ```
 
 Add `pnpm e2e` when a page changed; it builds first. CI runs the same checks
-plus the browser gate and the hit-area instrument. The pre-push hook only runs
-`lint` and `typecheck`, so "the hook passed" is not "the work is done".
+plus the browser gate and the hit-area instrument. The pre-push hook runs
+`pnpm gate` — the whole gate chain that needs no build, not a subset, and
+`package.json`'s `simple-git-hooks` owns that line — so "the hook passed" is
+"the chain passed". The build and the browser gate remain `--full`'s.
 
 ## Licence
 

@@ -139,7 +139,9 @@ pnpm fmt:check && pnpm check:readme && pnpm check:docs && pnpm lint && pnpm type
 
 动了页面就再加
 `pnpm e2e`；它会先构建。CI 跑同一组检查，另外加浏览器门禁与命中区域量具。pre-push
-hook 只跑 `lint` 与 `typecheck`，所以「hook 过了」不等于「活干完了」。
+hook 跑的是 `pnpm gate`——整条不需要构建的门禁链，不是其中一部分，这一行归
+`package.json` 的 `simple-git-hooks`
+所有——所以「hook 过了」就是「整条链过了」。构建与浏览器门禁仍由 `--full` 补上。
 
 ## 许可
 

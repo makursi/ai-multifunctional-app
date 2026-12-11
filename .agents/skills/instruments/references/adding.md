@@ -194,4 +194,6 @@ expression taken in that state. They are added together when the state is new.
    what the reading means and what makes the run exit 1; update it in the same
    commit. Add the hook and the arithmetic to `references/touch-targets.md`.
    _Done when_ the module names the reading, the reference carries the
-   arithmetic, and no comment was added to the script.
+   arithmetic, and nothing beyond what
+   `docs/adr/0022-the-instruments-knowledge-lives-in-a-skill.md` allows was
+   added to the script.

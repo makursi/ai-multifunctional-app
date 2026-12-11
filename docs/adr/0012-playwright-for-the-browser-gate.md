@@ -8,7 +8,9 @@ none — came from a one-off CDP script run by hand against
 `pnpm build && pnpm start`, and none of it could stop the next pull request.
 `pnpm e2e` is that half of the pre-flight checklist as a gate:
 `@playwright/test` in `apps/web`, `apps/web/e2e/`, against the production build,
-started by Turborepo (`e2e` depends on `build`) and run by CI.
+run by Turborepo and by CI. The gate's `webServer` owns that build
+(`apps/web/playwright.config.ts`), and the `e2e` task does not depend on `build`
+in `turbo.json`.
 
 The two instruments do not move. `ui-fingerprint.mjs` and `touch-targets.mjs`
 measure geometry and computed style: the same page twice, on one machine, where
@@ -148,3 +150,15 @@ The alternatives were considered, and are recorded so they are not re-derived:
 `@axe-core/playwright` is the one dependency this adds: a dev dependency with a
 literal range in `apps/web/package.json`, the App's file, rather than a catalog
 entry.
+
+## Update — 2026-12-11 (#317): the `e2e` task does not depend on `build`
+
+This record's opening paragraph used to say the gate was "started by Turborepo
+(`e2e` depends on `build`)". Since #279 the configuration has said otherwise:
+`turbo.json`'s `e2e` task declares no `dependsOn`, because the gate builds the
+App it drives inside its own `webServer` (`apps/web/playwright.config.ts`), with
+the run's own environment. The `build` step CI runs before the gate is the
+tree's build check, not a cache the gate reads; the comment beside that step in
+`.github/workflows/ci.yml` says why. The paragraph above now states the
+arrangement, and this note records that the correction was made rather than the
+sentence quietly rewritten.

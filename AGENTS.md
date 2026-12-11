@@ -35,7 +35,7 @@ Next.js site made of single-purpose browser tools.
 | `pnpm fmt`                       | format the repo with Oxfmt                         |
 | `pnpm check:readme`              | check the two READMEs against each other           |
 | `pnpm check:docs`                | check the instruments' manifest both ways          |
-| `pnpm check:instrument-comments` | the instrument scripts carry no comments           |
+| `pnpm check:instrument-comments` | enforce ADR-0022's rule on the instruments         |
 | `pnpm check:banned-calls`        | the source rules no linter can express             |
 | `pnpm gate`                      | the CI chain locally (`--full` adds build and e2e) |
 
@@ -98,9 +98,8 @@ ten minutes into one.
   `docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`.
 - Directory name equals file name, kebab-case, and no barrel files: every import
   names the file it wants.
-- **Ownership is the threshold here, not the number of consumers.** The one that
-  counts consumers is `packages/*`, and it is unchanged: a second consumer is
-  when something becomes a Package.
+- **Ownership is the threshold here, not the number of consumers** — Conventions
+  names the one place consumer count decides (`packages/*`).
 - `packages/tsconfig` — the only Package: shared TypeScript config, no runtime
   code.
 - **A runner's config sits at the package root; the code it configures lives in
