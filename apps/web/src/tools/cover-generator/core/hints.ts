@@ -1,18 +1,7 @@
 /**
  * The sentences that explain a disabled control, and why the system-font list is
- * empty.
- *
- * A disabled control says which step is missing, in words that change with the
- * state rather than one generic line (`apps/web/docs/design/components.md`), and
- * the words come from here — the Tool's own copy layer, the way `failures.ts` keeps
- * the refusal sentences and the Image Converter's `core/hints.ts` keeps its
- * convert-button hints. They live in the pure half so a test holds the wording.
- *
- * #129 and #130 wrote three of these inline in the component and recorded them as
- * owed to this round's consistency pass, because their own scope forbade touching
- * `core/`. This is that pass: the sentences moved here, the component reads them,
- * and the tests below hold them — including the one property the component cannot
- * show by itself, that two states disabling one control read *differently*.
+ * empty: the Tool's own copy layer, in the pure half so a test holds the wording
+ * (`apps/web/docs/design/components.md`).
  */
 
 /** The browser has no Local Font Access API (not Chromium, or denied at launch). */

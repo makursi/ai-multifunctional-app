@@ -101,15 +101,9 @@ export function CoverGenerator() {
   const { exportCover, exporting } = useCoverExport(exportRef, composition, ratio);
 
   /*
-   * A disabled control has to say which step is missing, and the sentence has to
-   * change with the state rather than being one generic line
+   * A disabled control says which step is missing, in a sentence that changes with
+   * the state; the sentences live in `core/hints.ts`
    * (`apps/web/docs/design/components.md`).
-   *
-   * The sentences live in the Tool's copy layer (`core/hints.ts`) with the tests
-   * that hold them, which is where this rule always said they belonged. #128's and
-   * #129's batches wrote them inline because their own scope forbade touching
-   * `core/` and recorded the module as owed to this round's consistency pass; #119
-   * is that pass, so what is left here is the wiring and the reasons are elsewhere.
    */
   const backgroundReason = backgroundProcessingReason({
     hasBackground: composition.backgroundImage !== null,
@@ -156,46 +150,27 @@ export function CoverGenerator() {
        the same 768 as the order swap below, and `sm:flex-row` would have flipped the
        columns 128 pixels earlier, splitting the layout from the swap. */
     <div className="flex flex-col gap-5 md:flex-row md:items-start">
-      {/* The configuration column. `order` swaps it under the canvas on a narrow
-          screen without a second tree; the accordion is the same component at
-          every width.
-
-          Both halves of the layout flip at 768 — the direction above and this swap
-          — which is the whole reason the class is `md:` rather than `sm:`. The
-          outgoing layer spelled 768 `sm` (48em) and Tailwind spells 640 `sm`
-          (40rem), so the names disagree about the same word; the numbers are what
-          have to agree, and a `sm:` here would have opened a 128px band where the
-          columns stack but the swap has not happened (#80, and
-          `apps/web/docs/design/layout.md`). */}
+      {/* The configuration column: `order` swaps it under the canvas on a narrow
+          screen without a second tree, and both halves of the layout flip at 768
+          (`md:`), not at Tailwind's 640 `sm:`
+          (`apps/web/docs/design/layout.md`). */}
       <div
         className="cover-editor-column order-2 w-full md:order-1 md:w-[320px]"
         data-slot="cover-editor-column"
       >
-        {/* The three sections as a tab row, the same behaviour at every width
-            (#91): a second behaviour per width is what `ADR-0010` rejected, and a
-            narrow screen is where this one earns its keep.
-
-            Since #117 this is the incoming component layer's `Tabs`, and the
-            unpicked panels are **unmounted** — not the element hidden, the element
-            gone. That is what the sentence above always meant and what the outgoing
-            library only half did (it kept every panel element in the DOM and hid it
-            inline, while `keepMounted={false}` kept the *contents* out). It is also
-            the thing `touch-targets.mjs` reads: its `presence` claim asks whether a
-            panel is *showing*, so an unmounted one answers 0 rather than lying.
-            `ui-fingerprint.mjs` therefore declares only the panel that exists in the
-            default state as an anchor — the three are mutually exclusive by design,
-            and each is covered by the Instrument, which opens all three. */}
+        {/* The three sections as a tab row, the same behaviour at every width, with
+            the unpicked panels unmounted rather than hidden
+            (`apps/web/src/tools/cover-generator/rules.md`). */}
         <Tabs
           className="cover-tabs"
           data-slot="cover-tabs"
           defaultValue="content"
           style={{ "--cover-preview-height": `${paneHeight}px` }}
         >
-          {/* `variant="line"` rather than the registry's default: the default marks
-              the active tab with a filled pill and `shadow-sm`, and a resting shadow
-              is a position this site has taken (`apps/web/docs/design/colour.md`).
-              `line` marks it with a 2px bar in the foreground colour, which is what
-              the outgoing layer's underline already was. */}
+          {/* `variant="line"` rather than the registry's default: a filled pill and a
+              resting shadow are a position this site has taken
+              (`apps/web/docs/design/colour.md`); `line` draws a 2px bar in the
+              foreground colour. */}
           {/* `h-auto` because the registry's list is a fixed `h-9` (36px) while this
               site's tabs owe a finger 46px: without it the tabs would draw outside
               the row that is supposed to be their background. The class is written
@@ -401,8 +376,8 @@ export function CoverGenerator() {
                   拖拽背景图到此处，或用下面的按钮选择
                 </p>
                 {/* The element `touch-targets.mjs` takes the file in, declared by
-                    this hook class rather than by the outgoing library's markup: the
-                    drop zone it used to live in was Mantine's. */}
+                    this hook class rather than by the outgoing library's markup
+                    (`apps/web/docs/design/components.md`). */}
                 <Field htmlFor="cover-background-image" label="背景图">
                   <Input
                     accept="image/*"
@@ -454,21 +429,9 @@ export function CoverGenerator() {
                 获取系统字体
               </PrimitiveButton>
               {sysHint !== null && <p className="text-sm text-muted-foreground">{sysHint}</p>}
-              {/* The picker is the registry's own searchable list — `Popover` + the
-                  `Command` generated for it — rather than the outgoing layer's
-                  `Select`, because the rule is a *substring* filter with an empty
-                  state (`rules.md`: 默认折叠、按子串、大小写不敏感、无匹配时给出文案)
-                  and a Radix select filters by typeahead rather than by query. The
-                  filter itself stays this Tool's pure `matchesFont`, so `shouldFilter`
-                  is off and the library's own fuzzy match is not consulted.
-
-                  The name is the `<label for>` `Field` draws, and the trigger is a
-                  real form element for the same reason: `role="combobox"` on an input
-                  is the shape the accessibility rules here accept and the shape the
-                  Radix select this replaces had. A read-only input that opens the list
-                  on click, Enter or ArrowDown is the select-only combobox of the ARIA
-                  authoring practices, and the typing happens in the search field
-                  inside. */}
+              {/* The picker is the registry's `Popover` + `Command`, with the
+                  substring filter left to this Tool's pure `matchesFont`
+                  (`apps/web/src/tools/cover-generator/rules.md`). */}
               <Field htmlFor="cover-font" label="系统字体">
                 <Popover onOpenChange={setFontPickerOpen} open={fontPickerOpen}>
                   <PopoverAnchor asChild>
@@ -540,18 +503,9 @@ export function CoverGenerator() {
                     </Command>
                   </PopoverContent>
                 </Popover>
-                {/* A disabled control says which step is missing
-                    (`apps/web/docs/design/components.md`), and the sentence changes
-                    with the state: while the list has not been read the trigger
-                    itself says 先获取系统字体, and this says where to press. When the
-                    machine's list is *unavailable* the hint above already carries the
-                    reason, so this stays silent rather than competing with it —
-                    which is one of the properties `core/hints.ts` is tested for.
-
-                    It fits one line at the editor column's own 320px, which is
-                    measured rather than hoped: the first wording ran two characters
-                    long and wrapped inside the 「获取系统字体」 it names, which is what
-                    the look at both colour schemes caught. */}
+                {/* A disabled control says which step is missing, in a sentence that
+                    changes with the state and fits one line at the editor column's
+                    320px (`apps/web/docs/design/components.md`). */}
                 {fontReason !== null && (
                   <p className="text-sm text-muted-foreground">{fontReason}</p>
                 )}
@@ -689,9 +643,8 @@ export function CoverGenerator() {
                 <Label htmlFor="cover-color-sync">颜色同步</Label>
               </div>
               {/* A colour field is the composed cover's own colour, not the
-                  interface's, so the swatch is allowed to be any colour at all —
-                  the same exception the cover frames and the thumbnails already
-                  have (`apps/web/docs/design/colour.md`). */}
+                  interface's, so the swatch may be any colour
+                  (`apps/web/docs/design/colour.md`). */}
               <Field htmlFor="cover-text-color" label="文字颜色">
                 <input
                   className="cover-field touch-target h-11 w-full"
@@ -864,14 +817,9 @@ export function CoverGenerator() {
         </Tabs>
       </div>
 
-      {/* The canvas column, and it is the sticky element itself rather than the pane
-          inside it. A sticky box can only travel inside its own containing block: the
-          inner wrapper's parent was the column, which is exactly as tall as the pane,
-          so it never moved at all — the preview scrolled away like a static box
-          (measured 2026-09-30, recorded in `rules.md`). On the column the containing
-          block is the Flex spanning both columns, so the preview really does stay in
-          view while the settings scroll beneath it — hence the z-index, since it
-          overlays the column that follows it on a narrow screen. */}
+      {/* The canvas column is the sticky element itself: a sticky box travels only
+          inside its own containing block, and this column's parent spans both
+          columns (`apps/web/src/tools/cover-generator/rules.md`). */}
       <div
         className="cover-canvas-column sticky top-4 z-[2] order-1 min-w-0 flex-1 md:order-2"
         data-slot="cover-canvas-column"

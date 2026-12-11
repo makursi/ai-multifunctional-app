@@ -343,9 +343,8 @@ export function ImageToPdf() {
               </p>
               {/*
                 The site's own two values: a hover-surface track and an ink
-                segment, 8px high with an 8px radius (`components.md`, 进度条).
-                The percentage is the only thing the bar needs; the text above
-                says the two numbers a visitor counts in.
+                segment, 8px high and 8px round
+                (`apps/web/docs/design/components.md`).
               */}
               <Progress
                 className="h-2 rounded-md bg-secondary"
