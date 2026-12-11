@@ -3329,7 +3329,7 @@ test.describe("the conversion menu at 390px (#235)", () => {
    * guard `pointAt` makes before it presses one. The last press proves the pointer
    * can land on a row at the bottom.
    *
-   * Page width is not read here: `horizontal-overflow` in `scripts/touch-targets.mjs`
+   * Page width is not read here: `horizontal-overflow` in `apps/web/scripts/touch-targets.mjs`
    * owns that reading, and it opens these two menus before taking it.
    */
   test("every row of both menus is reachable", async ({ page }) => {

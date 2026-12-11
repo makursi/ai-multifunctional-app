@@ -16,7 +16,7 @@ import { tokensCss } from "@/lib/tokens";
  * strings that tie the document to it: the script that runs before the first paint
  * (which cannot import this module, so its key is interpolated) and the tokens'
  * dark block (which is defined against the attribute the script writes). The switch's
- * behaviour in a real browser is the gate's (`apps/web/e2e/colour-scheme.spec.ts`),
+ * behaviour in a real browser is the gate's (`apps/web/e2e/color-scheme.spec.ts`),
  * and the two halves are deliberately not a copy of each other.
  */
 describe("parseScheme", () => {
