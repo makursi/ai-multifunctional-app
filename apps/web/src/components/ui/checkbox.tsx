@@ -1,12 +1,3 @@
-/*
- * One recorded change to the registry's own file (#164): it imported `CheckIcon`
- * from `lucide-react`, a package this site does not have and does not want — icons
- * are Phosphor names compiled into the CSS at build time, written as a literal class
- * (`docs/adr/0009-phosphor-icons-through-iconify.md`). This is the same exception
- * `command.tsx` carries: an icon the registry reaches for from a package we do not
- * install is replaced by this site's own, never by adding the package. The size is
- * the 14px the registry's `size-3.5` asked for, because the indicator is a 16px box.
- */
 "use client";
 
 import { cn } from "cn";
