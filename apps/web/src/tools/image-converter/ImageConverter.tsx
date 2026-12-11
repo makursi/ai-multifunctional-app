@@ -19,23 +19,10 @@ import type { Outcome } from "./worker/converter";
 import { zipConversions } from "./zip";
 
 /**
- * The image converter, client-side by necessity: the codecs are WebAssembly
- * running in a Worker and the files never leave the tab.
- *
- * Two things this file is not: it does not hold the visitor's files (that is
- * `useFileQueue`) and it does not run a Batch (that is `useConversionBatch`).
- * What is left is the form — which target formats are on, and the words around
- * it — because a Conversion has no settings beyond the format it is encoded to
- * (see `docs/adr/0010-no-output-settings.md`).
- *
- * The controls are the incoming layer's since #166 — the whole file is off the
- * outgoing library, which is what makes this the ticket that lets the page be read
- * as one layer. Labels, roles and keyboard behaviour come from Radix or from the
- * platform rather than being re-derived here, and the two places a Primitive was the
- * wrong tool say why in place: the file input (a replaced element, so a real
- * `<button>` opens it and the input itself takes the file) and the row's stretched
- * `<label for>` (measured in Chrome before it was chosen: a label whose control is a
- * button does forward the click, which is what keeps "press anywhere on the row").
+ * The image converter: the form only — which target formats are on, and the words
+ * around them. The visitor's files live in `useFileQueue`, a Batch in
+ * `useConversionBatch`, and a Conversion has no settings beyond its target format
+ * (`docs/adr/0010-no-output-settings.md`).
  */
 
 /**
@@ -50,13 +37,9 @@ function initialEnabled(): Record<ImageFormat, boolean> {
 }
 
 /**
- * The page's secondary action, in one place: 选择文件, 取消 and the ZIP button are the
- * same control, and the outgoing layer's numbers are in it — a 42px box, a 1px hairline
- * border, the surface token as the fill, 22px of inline padding, 16px text on a 16px
- * line, and this site's hover surface in both schemes. It is a constant rather than the
- * registry's `outline` variant because no variant of the ladder is 42px and the
- * variant's dark fill is a translucent input colour rather than a token (see
- * `apps/web/docs/design/components.md`).
+ * The page's secondary action: one 42px control with a hairline border, the surface
+ * token as its fill and 22px of inline padding, shared by 选择文件, 取消 and the ZIP
+ * button (`apps/web/docs/design/components.md`).
  */
 const SECONDARY_ACTION =
   "h-[42px] border-input bg-card px-[22px] text-base leading-4 font-semibold hover:bg-secondary dark:bg-card dark:hover:bg-secondary";
@@ -145,12 +128,8 @@ export function ImageConverter() {
     <div className="mt-10 flex flex-col gap-8 sm:mt-12">
       <section>
         {/*
-          The region this batch moved (#164), and an anchor for two Instruments at
-          once: `ui-fingerprint.mjs` reads its geometry and its own computed styles
-          per view state, and `touch-targets.mjs` scans it for the outgoing layer's
-          class names. It wraps the heading, the drop zone and the promise rather
-          than the whole `<section>`, because the file list under them is a later
-          batch (#165) and a scope may only claim what has moved.
+          The region #164 moved: an anchor for `ui-fingerprint.mjs` and
+          `touch-targets.mjs` (`apps/web/docs/design/components.md`).
         */}
         <div data-slot="converter-add">
           <h2 className="text-[18px] leading-[1.45] font-semibold">1. 添加图片</h2>
@@ -241,11 +220,9 @@ export function ImageConverter() {
         </div>
 
         {/*
-          The region #165 moved: the count line, the 清空 beside it, the queued rows
-          and the rejected list. The anchor is a region for `touch-targets.mjs`,
-          which drops a file before it measures — `ui-fingerprint.mjs` reads it too,
-          but only because the fingerprint now drops the same file (its `fileInput`),
-          since an anchor the captured state cannot carry fails the run.
+          The region #165 moved: an anchor `touch-targets.mjs` declares, and which
+          `ui-fingerprint.mjs` reads only after dropping the file it needs
+          (`apps/web/docs/design/components.md`).
         */}
         {(summary !== null || refused.length > 0) && (
           <div className="mt-4 flex flex-col" data-slot="converter-files">
@@ -313,16 +290,13 @@ export function ImageConverter() {
               return (
                 /*
                  * A card, and the same card the homepage's Tool card is: the site's
-                 * own utilities rather than a generated `Card`, which carries a
-                 * resting shadow, a 24px block padding and a surface fill this rule
-                 * does not want — four overrides to arrive where these four classes
-                 * start (`apps/web/docs/design/components.md`).
+                 * own utilities rather than a generated `Card`, whose resting shadow,
+                 * 24px block padding and surface fill would each need an override
+                 * (`apps/web/docs/design/components.md`).
                  *
-                 * `data-checked` is the row's own state written as an attribute, and
-                 * the gate asserts *it* rather than the input's `checked`: an
-                 * attribute written from React state cannot be flipped by the
-                 * browser's default action on an input whose handlers are not
-                 * attached yet.
+                 * `data-checked` is the row's state as an attribute the gate asserts,
+                 * not the input's `checked`, which the browser could flip before
+                 * React's handlers attach.
                  */
                 <div
                   className="format-card rounded-lg border border-border bg-background p-5 data-[checked]:border-primary"
@@ -364,18 +338,11 @@ export function ImageConverter() {
       </section>
 
       {/*
-        The action row. A column below 640px and a row above it, rather than a
-        `Group`: on a narrow screen the buttons take the width and the reason sits
-        under them, which a `Group` cannot express. The three controls are the page's
-        own since #166, and all three carry `.touch-target` and a name — 转换 and the
-        ZIP are named in `touch-targets.mjs` and measured; 取消 cannot be, because it
-        exists only while a Batch runs and a declaration has to match something in the
-        state the claims run in.
-
-        The filled button's label colour moves with the layer, deliberately: the
-        outgoing layer painted it pure white, and this site's `text-primary-foreground`
-        is its own paper, because pure white is banned
-        (`apps/web/docs/design/colour.md`) and the ban is not waived for a label.
+        The action row: a column below 640px and a row above it. 转换 and the ZIP
+        button are named in `touch-targets.mjs`; 取消 cannot be, because it exists
+        only while a Batch runs (`apps/web/docs/design/components.md`). The filled
+        button's label is the site's paper rather than pure white, which is banned
+        even for a label (`apps/web/docs/design/colour.md`).
       */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
         <Button
@@ -413,12 +380,9 @@ export function ImageConverter() {
               已完成 {outcomes.length} / {planned.length}
             </p>
             {/*
-              The track is this site's own hover surface rather than the registry's
-              `bg-primary/20`: an alpha of a token is a value nobody measured against
-              anything, and this palette has two values it can name instead — the
-              track is a surface, the bar is ink. `rounded-md` rather than the
-              registry's `rounded-full`: a pill container is a rejected direction
-              (`apps/web/docs/design.md`), and the outgoing bar was an 8px radius.
+              The site's own two values: a hover-surface track and an ink segment,
+              8px high and 8px round rather than the registry's `rounded-full`
+              (`apps/web/docs/design/components.md`).
             */}
             <Progress
               className="mt-2.5 h-2 rounded-md bg-secondary"
@@ -485,12 +449,9 @@ function DownloadLink({ outcome }: { outcome: Extract<Outcome, { ok: true }> }) 
   const url = useObjectUrl(outcome.bytes, outcome.mime);
 
   /*
-   * A real anchor with `download`, and the class is on it because it is the element
-   * that owns the click. It is a 28x20 line of text, which is under this site's
-   * floor on its own — the overlay is what makes it a target, and it is the reason
-   * this link is declared as a `carriers` selector in `touch-targets.mjs`: every
-   * match must carry the class, and a link that lost it would otherwise leave the
-   * report without moving a pixel.
+   * A real `<a download>` carrying `.touch-target` itself: the link is 28×20 on its
+   * own, and it is a `carriers` selector in `touch-targets.mjs` because every match
+   * must carry the class (`apps/web/docs/design/components.md`).
    */
   return (
     <a

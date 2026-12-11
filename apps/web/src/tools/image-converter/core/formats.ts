@@ -14,26 +14,17 @@ export type FormatSpec = {
   /** Whether the format can carry an alpha channel. */
   alpha: boolean;
   /**
-   * The quality this format is encoded at.
-   *
-   * There is no quality control to start anywhere (see
-   * `docs/adr/0010-no-output-settings.md`), so these numbers *are* the setting.
-   * Not the same number for every codec on purpose: libavif's 50 is roughly
-   * libwebp's and MozJPEG's 75, so one shared number would make AVIF output
-   * look worse than the others for no reason the visitor chose. PNG and BMP
-   * ignore it, because both are encoded without a codec that takes one.
+   * The quality this format is encoded at: 50 for AVIF and 75 for the rest, because
+   * libavif's 50 is roughly libwebp's and MozJPEG's 75
+   * (`docs/adr/0010-no-output-settings.md`).
    */
   quality: number;
 };
 
 /**
- * What transparent pixels become when the target format cannot carry alpha.
- *
- * Pure white, and deliberately not the interface's surface token: this is a
- * pixel in the visitor's own file, not a surface of the site. Flattening onto
- * the warm bone of the light scheme would read as a tinting bug in the exported
- * image. There is no control for it any more — see
- * `docs/adr/0010-no-output-settings.md`.
+ * What transparent pixels become when the target format cannot carry alpha: pure
+ * white, a pixel in the visitor's own file rather than a surface of the site
+ * (`docs/adr/0010-no-output-settings.md`).
  */
 export const flattenBackground = "#ffffff";
 
