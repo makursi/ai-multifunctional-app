@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 /**
- * A comment's pointer resolves from the repository root, and
- * `docs/adr/0023-a-comment-carries-one-mechanism-and-knowledge-has-a-home.md` owns the rule.
+ * A comment's pointer resolves from the repository root: a pointer is a path
+ * written from the repository root whose first segment is a repository
+ * directory, and a package-relative module citation (`core/image.ts`) is not a
+ * document pointer
+ * (`docs/adr/0023-a-comment-carries-one-mechanism-and-knowledge-has-a-home.md`).
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -15,6 +18,13 @@ const topLevel = new Set(
   readdirSync(root, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name),
+);
+
+/** A second reading of the same path, from a package root, names the package it belongs to. */
+const packageRoots = ["apps", "packages"].flatMap((parent) =>
+  readdirSync(join(root, parent), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => `${parent}/${entry.name}`),
 );
 
 const require = createRequire(resolve(root, "apps/web/package.json"));
@@ -32,12 +42,26 @@ const scope = {
   directories: ["apps/web/src", "apps/web/e2e", "apps/web/scripts", "scripts"],
   excluded: ["apps/web/src/components/ui"],
   files: [
+    ".github/workflows/ci.yml",
     "apps/web/next.config.ts",
     "apps/web/playwright.config.ts",
     "apps/web/vitest.config.ts",
     "lint-staged.config.mjs",
   ],
-  extensions: new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".css"]),
+  extensions: new Set([
+    ".cjs",
+    ".css",
+    ".cts",
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".mts",
+    ".py",
+    ".ts",
+    ".tsx",
+    ".yaml",
+    ".yml",
+  ]),
 };
 
 /** Only a token with a path's shape is a pointer: no prose, no glob, no bare file name. */
@@ -191,6 +215,107 @@ function scanCss(source) {
   return comments;
 }
 
+/** The end of a Python string that starts at `index`; its quote may be part of triple. */
+function pythonStringEnd(source, index) {
+  const quote = source[index];
+  const delimiter = source.startsWith(quote.repeat(3), index) ? quote.repeat(3) : quote;
+  index += delimiter.length;
+  while (index < source.length) {
+    if (source[index] === "\\") {
+      index += 2;
+      continue;
+    }
+    if (source.startsWith(delimiter, index)) return index + delimiter.length;
+    // A one-line string that reaches a newline is unterminated; the next line
+    // starts cleanly, and treating its first `#` as a comment is the useful reading.
+    if (delimiter.length === 1 && source[index] === "\n") return index;
+    index++;
+  }
+  return source.length;
+}
+
+/**
+ * Python's comments are read from tokens: a `#` starts one only outside a
+ * string, and a single, double or triple quoted string is walked to its own
+ * close, because a line regex would see the `#` in `f"{x:#x}"` or in a docstring.
+ */
+function scanPython(source) {
+  const comments = [];
+  let index = 0;
+  while (index < source.length) {
+    const character = source[index];
+    if (character === '"' || character === "'") {
+      index = pythonStringEnd(source, index);
+      continue;
+    }
+    if (character === "#") {
+      const start = index;
+      const newline = source.indexOf("\n", index);
+      const end = newline === -1 ? source.length : newline;
+      comments.push({ end, start });
+      index = end;
+      continue;
+    }
+    index++;
+  }
+  return comments;
+}
+
+/** Whether a YAML quote opens a scalar rather than being an apostrophe inside a plain one. */
+const yamlQuoteOpens = (source, index) => {
+  let before = index - 1;
+  while (before >= 0 && (source[before] === " " || source[before] === "\t")) before--;
+  if (before < 0 || source[before] === "\n") return true;
+  return ":,-[{?=".includes(source[before]);
+};
+
+/**
+ * YAML's comments are quote-aware: a `#` starts one only at a line start or
+ * after whitespace, and never inside a quoted scalar. A doubled `''` is YAML's
+ * own escape, and the quote of a plain scalar's apostrophe does not open one.
+ */
+function scanYaml(source) {
+  const comments = [];
+  let index = 0;
+  let quote = null;
+  while (index < source.length) {
+    const character = source[index];
+    if (quote === '"') {
+      if (character === "\\") {
+        index += 2;
+        continue;
+      }
+      if (character === '"') quote = null;
+      index++;
+      continue;
+    }
+    if (quote === "'") {
+      if (character === "'" && source[index + 1] === "'") {
+        index += 2;
+        continue;
+      }
+      if (character === "'") quote = null;
+      index++;
+      continue;
+    }
+    if ((character === '"' || character === "'") && yamlQuoteOpens(source, index)) {
+      quote = character;
+      index++;
+      continue;
+    }
+    if (character === "#" && (index === 0 || /\s/u.test(source[index - 1]))) {
+      const start = index;
+      const newline = source.indexOf("\n", index);
+      const end = newline === -1 ? source.length : newline;
+      comments.push({ end, start });
+      index = end;
+      continue;
+    }
+    index++;
+  }
+  return comments;
+}
+
 function lineStarts(source) {
   const starts = [0];
   for (let index = 0; index < source.length; index++) {
@@ -272,8 +397,17 @@ function pointerOf(token) {
 /** Every pointer a comment carries, with the line the pointer itself sits on. */
 function pointersOf(file, source) {
   const starts = lineStarts(source);
+  const extension = extname(file).toLowerCase();
+  const comments =
+    extension === ".css"
+      ? scanCss(source)
+      : extension === ".py"
+        ? scanPython(source)
+        : extension === ".yml" || extension === ".yaml"
+          ? scanYaml(source)
+          : scan(source);
   const pointers = [];
-  for (const comment of extname(file) === ".css" ? scanCss(source) : scan(source)) {
+  for (const comment of comments) {
     const body = source.slice(comment.start, comment.end);
     for (const match of body.matchAll(/`([^`\n]+)`/g)) {
       const pointer = pointerOf(match[1]);
@@ -288,6 +422,20 @@ function pointersOf(file, source) {
   return pointers;
 }
 
+/** The package a root-relative path would resolve under, when the root does not hold it. */
+function packageRootOf(target) {
+  for (const packageRoot of packageRoots) {
+    let isFile = false;
+    try {
+      isFile = statSync(join(root, packageRoot, target)).isFile();
+    } catch {
+      isFile = false;
+    }
+    if (isFile) return packageRoot;
+  }
+  return undefined;
+}
+
 /** One pointer's verdict: it resolves, or the finding that says why it does not. */
 function findingFor(pointer) {
   const absolute = join(root, pointer.target);
@@ -298,6 +446,13 @@ function findingFor(pointer) {
     isFile = false;
   }
   if (!isFile) {
+    const packageRoot = packageRootOf(pointer.target);
+    if (packageRoot !== undefined) {
+      return {
+        ...pointer,
+        message: `\`${pointer.token}\` resolves under \`${packageRoot}\`, so it is written from the package root — write it from the repository root (\`${packageRoot}/${pointer.target}\`)`,
+      };
+    }
     return {
       ...pointer,
       message: `\`${pointer.token}\` does not resolve from the repository root`,
@@ -354,16 +509,27 @@ const sources = [...scope.directories.flatMap(walk), ...scope.files]
   .map((file) => ({ file, source: readFileSync(resolve(root, file), "utf8") }));
 
 function report(findings) {
+  const groups = new Map();
+  for (const finding of findings) {
+    const group = groups.get(finding.target) ?? [];
+    group.push(finding);
+    groups.set(finding.target, group);
+  }
+  const body = [...groups]
+    .map(
+      ([target, group]) =>
+        `${target}\n${group
+          .map((finding) => `  ${finding.file}:${finding.line} — ${finding.message}`)
+          .join("\n")}`,
+    )
+    .join("\n\n");
   // oxlint-disable-next-line no-console -- a check's whole output is its result.
   console.error(
-    `a comment's pointer does not resolve — write it from the repository root, the way \`apps/web/AGENTS.md\` requires:\n\n` +
-      findings
-        .map((finding) => `  ${finding.file}:${finding.line} — ${finding.message}`)
-        .join("\n"),
+    `a comment's pointer does not resolve — a pointer is a path written from the repository root whose first segment is a repository directory; a package-relative module citation is not a document pointer:\n\n${body}`,
   );
 }
 
-/** A pointer appended to the first source in memory, so no injection ever reaches the tree. */
+/** A pointer appended to a code source in memory, so no injection ever reaches the tree. */
 function withInjection(source, pointer) {
   return {
     ...source,
@@ -410,21 +576,25 @@ function falsify() {
         ),
     },
     {
-      claim: "a comment citing a path written from the package root instead of the repository root",
+      claim: "a comment citing a path written from a package root instead of the repository root",
       pointer: "scripts/touch-targets.mjs",
       expect: (findings) =>
         findings.some(
           (finding) =>
             finding.token === "scripts/touch-targets.mjs" &&
-            finding.message.includes("does not resolve"),
+            finding.message.includes("package root"),
         ),
     },
   ];
 
   let failures = 0;
+  const injectionTarget = sources.findIndex((source) =>
+    [".cjs", ".cts", ".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"].includes(extname(source.file)),
+  );
+  if (injectionTarget === -1) throw new Error("no code source to inject a comment into");
   for (const injection of injections) {
     const injected = sources.map((source, index) =>
-      index === 0 ? withInjection(source, injection.pointer) : source,
+      index === injectionTarget ? withInjection(source, injection.pointer) : source,
     );
     const { findings } = audit(injected);
     const red = injection.expect(findings);

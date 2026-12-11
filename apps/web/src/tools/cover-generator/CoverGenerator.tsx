@@ -2,15 +2,6 @@
 
 import { useRef, useState, type ReactNode } from "react";
 
-/*
- * The incoming component layer's parts of this page (#117). `Button` is aliased
- * because the outgoing layer's `Button` is still used by the parts of 内容 that have
- * not moved — the icon result rows and the background's 清除 — so during the
- * two-layer state the alias is what makes it obvious which layer a line belongs to,
- * and it disappears with the last of them. `Switch` was aliased for the same reason
- * until #129 moved the last one this page had, and `FileInput`, `TextInput`,
- * `Select` and `Dropzone` left the import list with #130.
- */
 import { Button as PrimitiveButton } from "@/components/ui/button";
 import {
   Command,
@@ -53,7 +44,7 @@ import { readAsDataUrl } from "./read-data-url";
  * A label and the control it names, in the arrangement the 样式 panel uses.
  *
  * Every control in that panel is a **native element rather than a Primitive**, and
- * the reason is measured rather than preferred (#128). The incoming layer's
+ * the reason is measured rather than preferred. The incoming layer's
  * `Slider` renders its own thumb and passes it no props, and Radix's thumb falls
  * back to `getLabel(index, totalValues)` — which returns `undefined` for a single
  * thumb, so a one-value slider ships with **no accessible name at all**
@@ -352,7 +343,7 @@ export function CoverGenerator() {
               {iconQuery.trim() !== "" &&
                 iconResults.length === 0 && (
                   // The search's own empty state, so it moves with the search field
-                  // rather than with the grid #131 takes.
+                  // rather than with the grid the icon picker takes.
                   <p className="text-sm text-muted-foreground">没有匹配的图标。</p>
                 )}
 

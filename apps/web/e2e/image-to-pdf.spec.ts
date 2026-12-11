@@ -250,8 +250,8 @@ test("a portrait JPEG tagged orientation 6 gets the swapped page and a quarter-t
  * that comes out holds exactly the accepted files in the order they arrived.
  *
  * The converted batch is JPEG-only on purpose. PNG and WebP are accepted by the
- * sniffer and do become rows, but their pages are written by #195's decode
- * path; converting one of them here would be asserting #195's work.
+ * sniffer and do become rows, but their pages are written by the decode path;
+ * converting one of them here would be asserting that path's work.
  */
 test("a mixed batch keeps the accepted files and lists every refusal once", async ({ page }) => {
   await open(page);
@@ -298,7 +298,7 @@ test("a mixed batch keeps the accepted files and lists every refusal once", asyn
 
   // The full drop zone has collapsed to one line, and the picker keeps the
   // accessible name the hit-area instrument declares in both states. `exact`
-  // because since #306 the hidden file input carries its own name
+  // because the hidden file input carries its own name
   // (`选择图片文件`) and an `input[type=file]` maps to the button role, so a
   // substring match would resolve both.
   await expect(page.getByText("继续添加")).toBeVisible();

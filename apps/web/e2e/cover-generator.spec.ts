@@ -53,7 +53,7 @@ test.describe("the cover generator", () => {
     // The background post-processing controls arrive with the background image:
     // blur and grayscale sliders, enabled now that a background exists. Drive
     // each a few steps so a non-zero value reaches the export. They live in
-    // another section of the editor, so the tab has to be picked first (#91).
+    // another section of the editor, so the tab has to be picked first.
     await showSection(page, "样式");
     const blur = page.getByRole("slider", { name: "背景模糊" });
     const grayscale = page.getByRole("slider", { name: "背景灰度" });

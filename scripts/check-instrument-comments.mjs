@@ -1,30 +1,8 @@
 #!/usr/bin/env node
 /**
- * The six instrument scripts under `apps/web/scripts/` carry no comments: their
- * knowledge lives in the `instruments` skill and their rules in the Design doc
- * module, and this check keeps the convention from decaying into a preference.
- *
- * A line regex cannot see the difference between a comment and comment-shaped
- * text inside a string — the scripts contain `http://`, template literals that
- * send whole programs to the page, and selectors — so this reads tokens with the
- * repository's TypeScript scanner, not lines. It fails on:
- *
- *   - any comment trivia anywhere in a script;
- *   - any comment-only line inside a template literal, which is string content
- *     to the file and comment trivia to the page-side program it emits. Those
- *     lines are exactly what #311 removed from the expressions, and a new one is
- *     a comment in the program even though no line-comment token exists.
- *
- * The scripts are read from `apps/web/scripts/instruments.manifest.json`, the
- * same list the doc check reads; there is no second list here.
- *
- * `--falsify` proves the check can go red. It injects one comment in code and
- * one inside a template literal in memory, requires each to be reported, and
- * then requires the untouched tree to come back green. A check that has stopped
- * matching anything is a defect, not a habit.
- *
- * Run with `pnpm check:instrument-comments`; CI runs it and its falsification
- * mode in the existing Docs step.
+ * The six instrument scripts carry no comment, read from tokens rather than
+ * lines because a string or a template literal can hold comment-shaped text
+ * (`docs/adr/0022-the-instruments-knowledge-lives-in-a-skill.md`).
  */
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";

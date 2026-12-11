@@ -6,13 +6,9 @@ import { shareMetadata } from "@/lib/site";
 import type { ToolMeta } from "@/tools/types";
 
 /**
- * The shell every Tool page shares: the way back, the title, the one-line description,
- * and the page's metadata.
- *
- * A component rather than a route layout, so each Tool keeps
- * `app/tools/<slug>/page.tsx` of its own and the Tool Registry stays data: `ToolMeta`
- * grows no component field, so importing the registry cannot pull a Tool's client code
- * into the module graph (`apps/web/docs/adding-a-tool.md`).
+ * One shell every Tool page shares, a component rather than a route layout so
+ * the Tool Registry stays data and importing it cannot pull a Tool's client
+ * code (`apps/web/docs/adding-a-tool.md`).
  */
 
 /**

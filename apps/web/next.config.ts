@@ -1,15 +1,9 @@
 import type { NextConfig } from "next";
 
 /**
- * Every Tool runs in the browser and the site makes no outbound requests, so
- * this policy is what enforces that rather than a promise in the README — see
- * `docs/adr/0005-no-outbound-requests.md`.
- *
- * It is deliberately static rather than nonce-based: a nonce would force every
- * page to render dynamically, and the thing a nonce buys (XSS hardening) is not
- * what this policy is here for. `'unsafe-inline'` in `script-src` is what keeps
- * the RSC payload Next inlines working; `'wasm-unsafe-eval'` is what lets the
- * image Tool instantiate its codecs.
+ * The CSP that makes "nothing is loaded from a third party" a fact about the
+ * built page, static so every page renders statically
+ * (`docs/adr/0005-no-outbound-requests.md`).
  */
 const isDevelopment = process.env.NODE_ENV === "development";
 
@@ -42,12 +36,9 @@ const nextConfig: NextConfig = {
    */
   allowedDevOrigins: ["127.0.0.1", "10.*.*.*"],
   /*
-   * `experimental.optimizePackageImports` used to list the outgoing library's two
-   * packages — the tree-shaking hint its own Next.js guide asks for, because it ships
-   * a module per component. The library left in #168, and a hint naming a package that
-   * is not installed is not a no-op: Turbopack tries to resolve it and prints
-   * `Can't resolve '@mantine/core/styles.layer.css'` while the build carries on, which
-   * is a warning nobody can act on and a lie about what the App depends on.
+   * No `experimental.optimizePackageImports`: a hint naming a package that is
+   * not installed makes Turbopack print `Can't resolve
+   * '@mantine/core/styles.layer.css'` while the build carries on.
    */
   async headers() {
     return [

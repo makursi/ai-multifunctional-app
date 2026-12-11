@@ -3,16 +3,9 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 /**
- * Unit tests for Tool logic, shared helpers, and the pure parts of the browser
- * instruments — in a Node environment, no Next runtime, no DOM. A Tool that
- * needs browser APIs is tested through its pure parts; see
- * `docs/adr/0003-vitest-for-unit-tests.md`.
- *
- * Tests live in a `__tests__` directory beside what they cover, and keep the
- * `*.test.ts` name, so the globs below find them wherever that directory is.
- * `scripts/` is here for one seam only: the shared connection layer's
- * classification of a single CDP response, which is pure and needs no socket,
- * no browser and no dependency to pin down (see issue #104).
+ * Unit tests in Node, with no Next runtime and no DOM, beside the code they
+ * cover; the one `scripts/` test file covers the shared connection layer's pure
+ * classification (`docs/adr/0003-vitest-for-unit-tests.md`).
  */
 export default defineConfig({
   resolve: {

@@ -48,6 +48,11 @@ checked against a second implementation rather than against itself.
   transparency groups — the subset the Tool needs. A future capability this
   subset cannot express (a text layer, a bookmark, an encrypted file) is a new
   decision, not a reason to keep the library installed "just in case".
+- **PNG predictor passthrough is not taken.** Reusing a PNG's own compressed
+  stream as the image stream is legal and saves bytes, but support in the
+  browser's PDF engine and in the desktop reader on this machine could not be
+  verified; unverified correctness is not worth the saving, so a decoded PNG is
+  written as raw RGB through `FlateDecode` with no `/DecodeParms`.
 - **The gate is deliberately not a reader.** Playwright saves a PDF; it does not
   draw it. "Open it once in a desktop reader, once on a phone" stays a manual
   item in the Tool's README, which is where this repository keeps what a machine

@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 import { open } from "./tool-page";
 
 /**
- * The site against axe-core on its five routes, in both colour schemes (#306).
+ * The site against axe-core on its five routes, in both colour schemes.
  *
  * The tag set is the WCAG 2.2 AA one, in full and with nothing added: axe's
  * `best-practice` tag is deliberately absent, because a rule nobody has agreed

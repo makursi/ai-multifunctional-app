@@ -1477,9 +1477,9 @@ test("each Markdown block rule makes its block", async ({ page }) => {
     { typed: "# 一级标题", level: 1 },
     { typed: "## 二级标题", level: 2 },
     { typed: "### 三级标题", level: 3 },
-    // Levels 4–6 (#234) are the blocks a visitor could type before any row named
-    // them: the input rule has always made them, so it is the same rule under test
-    // and the level is the one thing that used to be unnameable.
+    // Levels 4–6 are the blocks a visitor can type: the input rule makes them, so
+    // it is the same rule under test and the level is the one part no command row
+    // can name.
     { typed: "#### 四级标题", level: 4 },
     { typed: "##### 五级标题", level: 5 },
     { typed: "###### 六级标题", level: 6 },
@@ -2502,11 +2502,10 @@ test("the slash menu lists 图片, and applying it opens the same insert", async
  * instruments do not declare it and these presses are what prove its controls are
  * reachable (`apps/web/docs/design/components.md`).
  *
- * Since #284 the picture's selection is also the proof that the *other* surface is
- * absent: a node selection has no words, so the row of marks belongs to no state it
- * can be in, and the panel is the only bar over the picture. Both ways into the
- * state are asserted, because they are two different presses that used to draw the
- * same pair of bars.
+ * The picture's selection is also the proof that the *other* surface is absent:
+ * a node selection has no words, so the row of marks belongs to no state it can
+ * be in, and the panel is the only bar over the picture. Both ways into the state
+ * are asserted, because they are two different presses.
  */
 test("selecting an image shows the panel, and a text selection hides it", async ({ page }) => {
   await open(page);
@@ -2909,8 +2908,8 @@ test("a pointer resting on a block the document empties opens that block's menu"
   await pressAt(page, blockHandle(page));
   await expect(blockMenu(page)).toBeVisible();
 
-  // The menu is the paragraph's, not an empty card: before #268 the snapshot's
-  // position started no block, so the card opened with no rows at all.
+  // The menu is the paragraph's, not an empty card: a snapshot position that
+  // started no block would open a card with no rows.
   await expect(blockMenu(page).getByRole("menuitem")).toHaveText([
     "上移",
     "下移",
@@ -3014,10 +3013,10 @@ async function writeScrollingDocument(page: Page): Promise<void> {
  * still pointer.
  *
  * The handle is placed by a layout pass the reposition hook re-runs on every scroll;
- * the line's top used to be written only while the pointer moved, so a wheel or
- * PageDown mid-drag left the 2px line at the viewport coordinate it was drawn at —
- * across the wrong gap. This case starts a real drag over a tall block, scrolls the
- * page without moving the pointer, and reads the line again. The claim is the
+ * the line's top is written while the pointer moves, so a wheel or PageDown mid-drag
+ * would leave the 2px line at the viewport coordinate it was drawn at — across the
+ * wrong gap. This case starts a real drag over a tall block, scrolls the page
+ * without moving the pointer, and reads the line again. The claim is the
  * comparison ("it followed the document"), not a number: where the line has to land
  * is the hit-area instrument's business, and the numbers stay there.
  */
@@ -3552,9 +3551,9 @@ test.describe("the block menu's actions and 在上方插入 (#236)", () => {
 
     /*
      * The same row on a picture a document imported: a `data:` source is what a
-     * saved document written before #270 carries (#270's decision 15), and the
-     * download decodes it rather than fetching it. The two sources are one path
-     * with one answer, which is why both are asserted in one case.
+     * saved document from the inline era carries, and the download decodes it
+     * rather than fetching it. The two sources are one path with one answer, which
+     * is why both are asserted in one case.
      */
     const fixture = ["# 图片下载", "", `![照片](${PNG_DATA_URL})`].join("\n");
     await importFromFileMenu(page, fileOf("下载.md", "text/markdown", fixture));
@@ -3810,7 +3809,7 @@ test.describe("the block menu's actions and 在上方插入 (#236)", () => {
     await expect(documentBlocks(page).nth(3)).toHaveText("第三块");
 
     // The node's own attributes are the file's name and the path the route stored
-    // it under; the bytes are no longer the document's (#270).
+    // it under; the bytes are no longer the document's.
     const image = imagesInCanvas(page);
     await expect(image).toHaveCount(1);
     await expect(image).toHaveAttribute("alt", "照片");
@@ -4087,15 +4086,14 @@ async function parkPointerOffCanvas(page: Page): Promise<void> {
 /**
  * Wait until the caller's caret has left the title block and 块手柄 names that block.
  *
- * Until #251 this read the row's 块类型 trigger: moving the caret from the heading
- * into a table cell, a code block or a list item changed that trigger's name, and
- * because the toolbar and the handle subscribe to the same editor transaction, the
- * changed name meant the handle's own render — and with it its placement — had
- * committed. The trigger left the row in #251, so the same state is read where it
- * now lives: the browser's selection names the block, and the handle is placed on
- * that block's top edge (`waitForHandleToNameCaret`). That is the state transition a
- * press at the handle's coordinates needs; where the handle is drawn is the
- * hit-area instrument's `block-handle-clearance`, not this file's.
+ * Moving the caret from the heading into a table cell, a code block or a list item
+ * changes the block the handle names, and because the toolbar and the handle
+ * subscribe to the same editor transaction, the changed name means the handle's own
+ * render — and with it its placement — has committed. The browser's selection names
+ * the block, and the handle is placed on that block's top edge
+ * (`waitForHandleToNameCaret`). That is the state transition a press at the handle's
+ * coordinates needs; where the handle is drawn is the hit-area instrument's
+ * `block-handle-clearance`, not this file's.
  */
 async function waitForCaretInBody(page: Page): Promise<void> {
   await expect.poll(async () => (await caretBlock(page))?.tag).not.toBe("H1");
@@ -4492,12 +4490,10 @@ test.describe("highlight and alignment (#230)", () => {
 
   /*
    * that reads the command table. The command table's `align` group carries a
-   * `block` value outside the slash menu's set, and the 块类型 popover used to read
-   * the same `block` group; #251 removed that popover with the row's formatting
-   * commands, so the two surfaces left to prove the absence are the slash menu and
-   * 转换为. What this case proves is the outcome each has to show: the slash menu is
-   * the fifteen block commands, and 转换为 is the twelve conversion rows, with no
-   * alignment offered by either.
+   * `block` value outside the slash menu's set, and the two surfaces left to prove
+   * the absence are the slash menu and 转换为. What this case proves is the outcome
+   * each has to show: the slash menu is the fifteen block commands, and 转换为 is
+   * the twelve conversion rows, with no alignment offered by either.
    */
   test("alignment is offered by neither the slash menu nor 转换为", async ({ page }) => {
     await open(page);
@@ -4654,8 +4650,7 @@ test.describe("headings 4-6 (#234)", () => {
 
     const standalone = await readDownload(await downloadFromFileMenu(page, "导出 HTML"));
 
-    // The style the canvas paints is the style the file carries: before #234 these
-    // three lines were written without a `style` at all.
+    // The style the canvas paints is the style the file carries.
     for (const { level, word } of headings) {
       expect(standalone).toContain(
         `<h${String(level)} style="text-align: center">${word}</h${String(level)}>`,
@@ -4731,10 +4726,10 @@ test.describe("the local draft", () => {
   });
 
   /*
-   * A draft saved before #270 (#280). The import is the page's own way in — a
-   * legacy export read back — and it leaves the record holding bytes, which is the
-   * state a returning visitor's browser is in. The reload is what opens it, and the
-   * migration runs there.
+   * A draft saved with inline `data:` pictures. The import is the page's own way
+   * in — a legacy export read back — and it leaves the record holding bytes, which
+   * is the state a returning visitor's browser is in. The reload is what opens it,
+   * and the migration runs there.
    *
    * Ten pictures, not one, because the ten-image ceiling is the rule that must not
    * be applied again: measured as an insert, admission would refuse every one of
@@ -5033,7 +5028,7 @@ test.describe("at 390px", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   /*
-   * The row's middle no longer scrolls: it is four controls at rest (#251), and the
+   * The row's middle does not scroll: it is four controls at rest, and the
    * claim that read the scroll region retired with the region and its anchor. Its fit
    * at 360 / 375 / 390 is the instruments' `horizontal-overflow` reading, and its
    * width was read once on the built page and recorded in

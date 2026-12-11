@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { open } from "./tool-page";
 
 /**
- * The colour scheme, which the site owns since #168
+ * The colour scheme, which the site owns
  * (`docs/adr/0017-the-site-owns-the-colour-scheme.md`).
  *
  * What it drives is the whole mechanism and nothing about how it is built: the

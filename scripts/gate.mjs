@@ -1,29 +1,12 @@
 #!/usr/bin/env node
 /**
- * The CI chain, locally, in CI's order and in one command.
+ * The CI chain, locally, in CI's order and stopping at the first failure, with
+ * the step's own output rather than a summary
+ * (`AGENTS.md`, `.github/workflows/ci.yml`).
  *
- * Eight steps run on every pull request (`.github/workflows/ci.yml`), and until this
- * script existed a session rebuilt that chain by hand before each push — a different
- * subset each time, cheapest checks that were easy to forget (format, the docs
- * pointers) left out of the habit while the expensive ones were run twice. A round
- * that hand-assembles its gate can only be as consistent as its memory.
- *
- * The order is the gate's own: `fmt:check` first because it is five seconds and a
- * formatting slip should not wait behind a test run, then the document checks and
- * the no-comments check, then lint, types and tests, then — with `--full` — the
- * build and the browser gate. Cheapest first means a push that fails does so early,
- * and the output above the failure is the whole diff's context.
- *
- *   pnpm gate          the checks that need no build: about fifteen seconds warm
- *   pnpm gate --full   adds `build` and `e2e` (the browser gate builds first anyway)
+ *   pnpm gate          the checks that need no build
+ *   pnpm gate --full   adds `build` and `e2e`
  *   pnpm gate --list   print the steps and stop
- *
- * What is deliberately absent: the hit-area instrument. It needs a server and a
- * Chrome, so it stays CI's step and the instruments' own sections
- * (`apps/web/docs/design/instruments.md#touch-targets`).
- *
- * A step that fails stops the run: the steps after it did not run, which is a
- * different sentence from "they passed", and the exit code is the step's own.
  */
 import { spawn } from "node:child_process";
 

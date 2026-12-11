@@ -81,12 +81,11 @@ export function ImageConverter() {
   const { running, planned, outcomes, start, cancel, clear: clearResults } = useConversionBatch();
   const [enabled, setEnabled] = useState(initialEnabled);
   /*
-   * The drop zone's two pieces of state that the outgoing library used to keep:
-   * the file input a real `<button>` opens, and whether a drag is over the box
-   * (which is what its `data-accept` highlight was). Both are the site's own now
-   * (#164) — the button because a file input's own box is a replaced element and
-   * cannot be styled into the action this page needs, and the highlight because
-   * it is the one thing the box says while a file is over it.
+   * The drop zone's two pieces of state: the file input a real `<button>` opens,
+   * and whether a drag is over the box (which is what its `data-accept` highlight
+   * was). The button exists because a file input's own box is a replaced element
+   * and cannot be styled into the action this page needs, and the highlight
+   * because it is the one thing the box says while a file is over it.
    */
   const fileInput = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);

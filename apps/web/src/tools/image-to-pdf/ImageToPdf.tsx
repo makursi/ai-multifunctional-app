@@ -374,7 +374,7 @@ export function ImageToPdf() {
  * and revoked when this element goes away. Invalidating a produced file clears
  * the run's result, cancelling a run clears it, and leaving the page unmounts
  * it, so every exit revokes by construction — the same one lifecycle the Image
- * Converter keeps for its downloads (#191).
+ * Converter keeps for its downloads.
  *
  * The bytes are immutable for this element's life: a new run is a new result.
  */

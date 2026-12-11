@@ -323,9 +323,9 @@ export async function webp(context: BrowserContext, name = "photo.webp"): Promis
  * decode, an `ImageData` copy and a deflate of its samples, so the work is
  * proportional to the pixel count, and the run is the sum over the pages. Twenty
  * 800x600 pages (9.6 M pixels) are a run of several hundred milliseconds, while
- * the largest single canvas is 1.9 MB of pixels and the whole batch is smaller
- * than one 3000x2250 canvas used to be. The suite runs twelve browsers at once,
- * and a fixture that starves the neighbours is a flaky suite, not a slow one.
+ * the largest single canvas is 1.9 MB of pixels and the whole batch stays under
+ * that. The suite runs twelve browsers at once, and a fixture that starves the
+ * neighbours is a flaky suite, not a slow one.
  *
  * Twenty is also the Tool's own page limit, so the document this produces is the
  * largest list the Tool accepts without being a special case. Being one flat
