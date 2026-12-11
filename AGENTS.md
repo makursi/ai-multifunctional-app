@@ -45,6 +45,7 @@ Next.js site made of single-purpose browser tools.
 | `pnpm check:primitive-comments --falsify`  | prove the check can fail                           |
 | `pnpm check:banned-calls`                  | the source rules no linter can express             |
 | `pnpm check:banned-calls --falsify`        | prove the source rules can fail                    |
+| `pnpm census:comments`                     | report comment mass per surface; not in the gate   |
 | `pnpm gate`                                | the CI chain locally (`--full` adds build and e2e) |
 
 **The two instruments** live in `apps/web/scripts/` (`node:` plus CDP, against
