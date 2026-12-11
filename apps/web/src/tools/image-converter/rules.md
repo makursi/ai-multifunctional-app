@@ -81,7 +81,9 @@
 ## 报错
 
 - 浏览器或编码器自己的报错只进 console，不进界面；用户能读到的拒绝句在纯函数层（`core/hints.ts`、`core/failures.ts`、`core/limits.ts`、`core/admission.ts`），让单测能盯住措辞（这正是站点级「纯函数文案层」模式的实例，路由表见
-  `apps/web/docs/design.md`）。
+  `apps/web/docs/design.md`）。**盯措辞的单测故意比
+  `apps/web/docs/design/copy.md`
+  更严**：失败句里不许出现缩写（PNG、WebP 这类）与 ASCII 空格，因为这两样都是浏览器原句混进中文句子的迹象；哪天真需要其中一样，就同时放宽单测与这一节。
 
 ## 指向
 

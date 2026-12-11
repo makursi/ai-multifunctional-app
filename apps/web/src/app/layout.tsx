@@ -34,19 +34,8 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     /*
-     * The app icons are files rather than code, and Next wires them into the
-     * head from the file convention: `icon1.png` and `icon2.png` are the mark a
-     * tab shows, at two sizes, and `apple-icon.png` is the one iOS uses when the
-     * site is added to a home screen. All three are exports of one supplied
-     * illustration — the crop, the sizes and the master are in
-     * `apps/web/docs/design/assets.md`.
-     *
-     * `suppressHydrationWarning` is on the `<html>` element for one reason: the
-     * scheme script below writes `data-color-scheme` before React hydrates, so the
-     * server's markup and the client's first render disagree about one attribute on
-     * one element — deliberately, and in the only way that avoids a flash of the
-     * wrong scheme. React warns about exactly that mismatch, and this is React's own
-     * way of being told it was intended.
+     * `suppressHydrationWarning` silences the one attribute mismatch the scheme
+     * script writes before hydration (`apps/web/docs/design/colour.md`).
      */
     <html
       className={`${geistSans.variable} ${geistMono.variable}`}

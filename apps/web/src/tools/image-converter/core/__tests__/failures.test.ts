@@ -25,11 +25,9 @@ describe("describeFailure", () => {
   });
 
   it("says it in the language of the interface", () => {
-    // Deliberately stricter than apps/web/docs/design/copy.md, which lets
-    // abbreviations like PNG or WebP through: none of these sentences needs one,
-    // and the point is to catch a browser string arriving. No ASCII space either,
-    // which is its own tell in a Chinese sentence. If one ever does need either,
-    // widen this test and the section together.
+    // Chinese only: no abbreviation and no ASCII space, the two tells of a browser
+    // string arriving in a Chinese sentence
+    // (`apps/web/src/tools/image-converter/rules.md`).
     for (const kind of kinds) {
       expect(describeFailure(new ConversionFailure(kind)), kind).toMatch(/^[^\sA-Za-z]+$/);
     }

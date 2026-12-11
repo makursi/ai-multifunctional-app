@@ -37,15 +37,8 @@ function resolveSiteUrl(): string {
 export const siteUrl = resolveSiteUrl();
 
 /**
- * The metadata that makes a shared link a card rather than a bare line of text.
- *
- * A page that sets these fields *replaces* the ones it inherits whole, so the
- * site name and locale would silently disappear from every Tool page that only
- * wanted to change its own title. One helper is that rule in one place.
- *
- * No `images`: there is no share image, and no placeholder graphic is invented
- * to stand in for one (see `apps/web/docs/design/assets.md`), so the card is
- * meant to be text-only.
+ * The share-card fields every page inherits, spread by this helper rather than
+ * set field by field (`apps/web/docs/adding-a-tool.md`).
  */
 export function shareMetadata(
   title: string,

@@ -49,6 +49,11 @@ claim about drawing wants the pixels rather than an expectation.
   no longer matches.
 - **The gate never retries.** A retry that passes turns a flake into a green run
   and hides the one thing the gate is for. A failure keeps its trace instead.
+- **Two workers, not one per core.** The page places its floating layers in a
+  pass after the click that opens them, so a worker per core measured failures
+  whose only cause was the click arriving before that pass — the gate raced the
+  machine's core count rather than the page. Two workers bound it to the page,
+  and a CI runner has the two cores this asks for.
 - **`apps/web`'s dependency, not the repo's.** One consumer, so a literal range
   in that `package.json` rather than a catalog entry.
 - **ADR 0003 stands.** It rejected Playwright for `pnpm test`, and this does not

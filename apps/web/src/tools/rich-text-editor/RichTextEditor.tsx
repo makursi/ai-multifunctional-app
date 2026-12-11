@@ -56,45 +56,9 @@ const EDITOR_LABEL = "文档内容";
 const NO_UPLOADS: ReadonlyMap<string, UploadEntry> = new Map();
 
 /**
- * The canvas's typography, and the rule that paints the two placeholders.
- *
- * The placeholders are the Placeholder extension's `::before` on the empty block, so
- * they are decoration rather than content: they cannot be selected, they are not part
- * of the document, and typing in the block takes the sentence away. The colour is the
- * site's placeholder token, which the colour rules measured against the surface it
- * sits on (`apps/web/docs/design/colour.md`).
- *
- * The classes are here rather than in `globals.css` because they are this Tool's
- * styling, and an arbitrary variant (`[&_.is-empty::before]`) is the site's way of
- * writing a descendant rule without a stylesheet: `.is-empty` and `data-placeholder`
- * are the extension's own contract, not this page's invention.
- *
- * The title's 34px on a 1.3 line is the shell's own h1 scale (`ToolPage`), which is
- * the site's title scale rather than a second one invented for the canvas; the
- * margin under it is what keeps an empty title from sitting on the paragraph's line.
- * The levels below it are the document's own hierarchy, so they are set from the
- * same scale rather than from a second one: 24px for an h2, 20px for an h3.
- *
- * The editing surface paints no outline of its own: the canvas's hairline becomes ink
- * while the editor holds the focus (`focus-within` on the card below), which is the
- * site's focus colour and the same "the line changes, nothing moves" state the
- * format cards use. A 2px ring around a 60vh area drew a second rectangle inside the
- * card, and the card's own line is the boundary a visitor already reads.
- *
- * Lists, task items, quotes, code and rules are styled here because the document is
- * ProseMirror's own DOM and the site has no stylesheet for it. A task item is a
- * `label` with a native checkbox and a `div` of content, so the checked state is the
- * node's own `data-checked` attribute; the line through a finished item is the one
- * piece of the canvas that changes without the visitor typing.
- *
- * A table (#217) is the extension's own DOM too: its node view wraps the table in
- * `.tableWrapper`, so that wrapper is what scrolls sideways rather than the canvas
- * widening past its 720px measure — a ten-column table is wider than a reading
- * column, and the measure is a site rule. Cells sit on hairlines with the same
- * padding as the rest of the canvas and the first row is the secondary surface,
- * which is how a header row reads without a cell-styling model the spec excludes.
- * The zero margin on a cell's paragraph is geometry: a cell holds a paragraph, and
- * the canvas's own `my-2` would otherwise double the cell's padding.
+ * The canvas's typography and block rules, written as arbitrary variants because
+ * the document is ProseMirror's own DOM and the site has no stylesheet for it
+ * (`apps/web/src/tools/rich-text-editor/rules.md`).
  */
 const EDITOR_CLASS = [
   "min-h-[60vh] outline-none",
@@ -757,35 +721,9 @@ function EditorSurface({
 
   return (
     /*
-     * The toolbar hugs its content and is centred over the canvas, capped at the
-     * column's width (#255); the canvas is the reading measure inside that column: a
-     * line of Chinese text longer than roughly 40 characters is hard to follow back,
-     * and the measure is a site rule for prose (`apps/web/docs/design/layout.md`).
-     * The row was the column's width while it carried sixteen controls at the 44px
-     * floor; with four it read as page frame rather than as the document's status
-     * bar, so its width is now its content's.
-     *
-     * The canvas's `data-slot` is the fingerprint's anchor for the region: the
-     * blocks inside it are ProseMirror's own children, so the card is the thing a
-     * change moves. The toolbar carries its own anchor, so a move of the bar is a
-     * move of the bar rather than of the canvas under it.
-     *
-     * The toolbar sits in `PinnedRow` (#252): the wrapper pins the card to the
-     * viewport's top once the page has scrolled past it, paints the page's own
-     * background behind its corners, and keeps it under the floating layer. The
-     * wrapper stays the column's width even though the card is narrower: it is the
-     * shield that hides the canvas scrolling under a pinned row, and at wide widths
-     * the canvas is wider than the card, so a wrapper that shrank with the card
-     * would let content show beside it — and the three floating surfaces clamp to
-     * the wrapper's bottom edge, which is the card's own bottom because the wrapper
-     * adds no box. The placeholder above is the card's measured width and height, so
-     * the canvas does not move when the editor arrives.
-     *
-     * The upload map's provider wraps the whole surface (#275). It has to be above
-     * `EditorContent`, not beside it: TipTap renders a block's node view through a
-     * portal under that component, so a provider over the editor is the only place
-     * the block can read what its upload is doing. The provider is mounted whether
-     * or not the editor exists, so the tree's shape does not change when it arrives.
+     * The canvas inside this provider is the site's 720px reading measure: a line
+     * of Chinese text longer than roughly 40 characters is hard to follow back
+     * (`apps/web/docs/design/layout.md`).
      */
     <UploadStateProvider entries={uploads} onChooseAnotherFile={chooseAnotherFile}>
       <div className="mx-auto mt-10 w-full max-w-[960px] sm:mt-12">

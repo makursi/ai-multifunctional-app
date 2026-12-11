@@ -125,7 +125,10 @@ PDF 的拒绝清单、富文本编辑器的图片拒绝句）是**画布上的�
 `docs/adr/0008-manual-colour-scheme-switch.md`；**旧键里的选择会重置一次**（不读
 `mantine-color-scheme-value`，否则库的名字会永远留在这个模块里），理由与取舍记在 ADR-0017。
 
-持久化由那个模块自己完成（`localStorage.setItem`，读的时候 try/catch 兜底），根布局的脚本在首屏前读它，所以没有闪白也没有 hydration 不匹配。
+持久化由那个模块自己完成（`localStorage.setItem`，读的时候 try/catch 兜底），根布局的脚本在首屏前读它，所以没有闪白也没有 hydration 不匹配。**`<html>`
+上的 `suppressHydrationWarning` 是有意的**：脚本在首屏前写下的
+`data-color-scheme`
+与 React 的首个客户端渲染在这一个属性上不同，React 会为这个差异报警；这个属性就是告诉它不一致是预期的，也是唯一不闪白的方式。
 
 **名字由样式表切，不由 JS 状态切**：图标与 `sr-only`
 的名字都按模式各备一份、都在 DOM 里，`[data-color-scheme]`
