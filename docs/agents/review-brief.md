@@ -48,6 +48,9 @@ what a review does with it.
   or (c) a pointer to the document that states the reason? A second unexplained
   sentence, history, a restatement of the line, and a pointer whose target does
   not state the sentence are findings.
+- **A changed document still owns its pointers.** When the diff edits a
+  document, read the comments that name it and check the sentence they point at
+  is still stated; a documentation fix that orphans its pointers is a finding.
 - **The spec axis** reads the ticket and its spec: quote the requirement a
   finding breaks, and name behaviour the spec did not ask for.
 - **The diff is the subject**: read it and the files it names, not the

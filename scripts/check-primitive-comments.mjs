@@ -1,30 +1,20 @@
 #!/usr/bin/env node
 /**
- * The generated Primitive directory carries no comment, read from tokens
- * because a comment-shaped string is not one — decision 4 of
- * `docs/adr/0023-a-comment-carries-one-mechanism-and-knowledge-has-a-home.md`.
+ * The generated Primitive directory carries no comment (decision 4 of
+ * `docs/adr/0023-a-comment-carries-one-mechanism-and-knowledge-has-a-home.md`);
+ * the shared reader reads it from tokens rather than lines.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { commentsOf } from "./comment-reader.mjs";
+import { commentsOf, governedSurfaces, walkSources } from "./comment-reader.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const generatedDirectory = "apps/web/src/components/ui";
+const generatedDirectory = governedSurfaces.generated;
 const message = "a comment in the generated Primitive layer";
 
-function walk(directory) {
-  const files = [];
-  for (const entry of readdirSync(resolve(root, directory), { withFileTypes: true })) {
-    const path = `${directory}/${entry.name}`;
-    if (entry.isDirectory()) files.push(...walk(path));
-    else if (entry.isFile()) files.push(path);
-  }
-  return files;
-}
-
-const sources = walk(generatedDirectory)
+const sources = walkSources(generatedDirectory, { extensions: false })
   .toSorted()
   .map((file) => ({ file, source: readFileSync(resolve(root, file), "utf8") }));
 

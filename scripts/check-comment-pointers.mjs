@@ -10,7 +10,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { pointersOf } from "./comment-reader.mjs";
+import { governedSurfaces, pointersOf, walkSources } from "./comment-reader.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -21,32 +21,12 @@ const packageRoots = ["apps", "packages"].flatMap((parent) =>
     .map((entry) => `${parent}/${entry.name}`),
 );
 
-/** The allowlist is the coverage: a directory joins the check by being named here. */
+/** The governed surfaces, and the generated directory the check does not read. */
 const scope = {
-  directories: ["apps/web/src", "apps/web/e2e", "apps/web/scripts", "scripts"],
-  // The shared reader is the check's own implementation, not a governed surface.
-  excluded: ["apps/web/src/components/ui", "scripts/comment-reader.mjs"],
-  files: [
-    ".github/workflows/ci.yml",
-    "apps/web/next.config.ts",
-    "apps/web/playwright.config.ts",
-    "apps/web/vitest.config.ts",
-    "lint-staged.config.mjs",
-  ],
-  extensions: new Set([
-    ".cjs",
-    ".css",
-    ".cts",
-    ".js",
-    ".jsx",
-    ".mjs",
-    ".mts",
-    ".py",
-    ".ts",
-    ".tsx",
-    ".yaml",
-    ".yml",
-  ]),
+  directories: governedSurfaces.directories,
+  excluded: [governedSurfaces.generated],
+  files: governedSurfaces.files,
+  extensions: governedSurfaces.extensions,
 };
 
 /** A heading as GitHub anchors it: tags and marks dropped, spaces to hyphens, duplicates numbered. */
@@ -167,18 +147,12 @@ function audit(sources) {
   return { checked, findings };
 }
 
-function walk(directory) {
-  const files = [];
-  for (const entry of readdirSync(resolve(root, directory), { withFileTypes: true })) {
-    const path = `${directory}/${entry.name}`;
-    if (scope.excluded.includes(path)) continue;
-    if (entry.isDirectory()) files.push(...walk(path));
-    else if (entry.isFile() && scope.extensions.has(extname(entry.name))) files.push(path);
-  }
-  return files;
-}
-
-const sources = [...scope.directories.flatMap(walk), ...scope.files]
+const sources = [
+  ...scope.directories.flatMap((directory) =>
+    walkSources(directory, { excluded: scope.excluded, extensions: scope.extensions }),
+  ),
+  ...scope.files,
+]
   .toSorted()
   .map((file) => ({ file, source: readFileSync(resolve(root, file), "utf8") }));
 
