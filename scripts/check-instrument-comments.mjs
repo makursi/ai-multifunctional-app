@@ -205,7 +205,7 @@ const scripts = Object.keys(manifest.scripts)
 function report(problems) {
   // oxlint-disable-next-line no-console -- a check's whole output is its result.
   console.error(
-    `the instruments carry comments — the six scripts are code only, and the knowledge they used to hold is in the instruments skill and ${manifest.module}:\n\n` +
+    `the instruments carry comments — the instrument scripts are code only, and the knowledge they used to hold is in the instruments skill and ${manifest.module}:\n\n` +
       problems.map((problem) => `  ${problem}`).join("\n"),
   );
 }
@@ -243,11 +243,12 @@ function falsify() {
   }
   say(`  green — the tree as it is, ${scripts.length} scripts checked`);
 
-  const templateScript = scripts.find((script) => withTemplateComment(script) !== undefined);
+  const templateTarget = scripts.findIndex((script) => withTemplateComment(script) !== undefined);
 
   const injections = [
     {
       claim: "a comment in code",
+      index: 0,
       script: withComment(scripts[0]),
       expect: (problems) =>
         problems.some(
@@ -258,11 +259,12 @@ function falsify() {
     },
     {
       claim: "a comment-only line inside a template literal",
-      script: templateScript === undefined ? undefined : withTemplateComment(templateScript),
+      index: templateTarget,
+      script: templateTarget === -1 ? undefined : withTemplateComment(scripts[templateTarget]),
       expect: (problems) =>
         problems.some(
           (problem) =>
-            problem.includes(templateScript.file) &&
+            problem.includes(scripts[templateTarget].file) &&
             problem.includes("comment-only line inside a template literal"),
         ),
     },
@@ -273,11 +275,14 @@ function falsify() {
     if (injection.script === undefined) {
       failures++;
       say(
-        `  STILL GREEN — ${injection.claim} (the first script has no multi-line template to inject into)`,
+        `  STILL GREEN — ${injection.claim} (no script has a multi-line template to inject into)`,
       );
       continue;
     }
-    const problems = audit([injection.script, ...scripts.slice(1)]);
+    const audited = scripts.map((script, index) =>
+      index === injection.index ? injection.script : script,
+    );
+    const problems = audit(audited);
     const red = injection.expect(problems);
     if (!red) failures++;
     say(`  ${red ? "red" : "STILL GREEN"} — ${injection.claim} (${problems.length} problem(s))`);

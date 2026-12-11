@@ -43,9 +43,10 @@ replacement had to keep the guarantee rather than quietly weaken it.
    string content to the file and comment trivia to the program the expression
    sends to the page; a backtick in one would end the outer template, which is
    why they existed as comments rather than as prose outside. No
-   `oxlint-disable` directive either: `no-console` is turned off for
-   `apps/web/scripts/**/*.mjs` in the App's lint config, because a script's
-   output is its result.
+   `oxlint-disable` directive either: `no-console` is turned off for the three
+   scripts that print (`instrument-browser.mjs`, `touch-targets.mjs`,
+   `ui-fingerprint.mjs`) in the App's lint config, because a script's output is
+   its result.
 
 2. **A model-invoked, repository-scoped skill, `instruments`, is the reader's
    companion.** It lives under `.agents/skills/instruments/`. Its description

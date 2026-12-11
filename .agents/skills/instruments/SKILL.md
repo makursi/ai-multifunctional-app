@@ -25,15 +25,15 @@ edit them, or explain a reading.
 
 ## Where each piece lives
 
-| Question                                                       | Read                                |
-| -------------------------------------------------------------- | ----------------------------------- |
-| Run either instrument, or read its report                      | this file, below                    |
-| Why `touch-targets.mjs` reads, waits, lands or restores        | `references/touch-targets.md`       |
-| A Claim's own prose, its route to red, the falsification table | `references/touch-target-claims.md` |
-| Why the fingerprint captures, walks, pools or compares         | `references/ui-fingerprint.md`      |
-| Why the connection layer, the launcher or `classify` behaves   | `references/cdp.md`                 |
-| Add a Claim, page, section, hook or reading                    | `references/adding.md`              |
-| What an instrument is allowed to say (the tier boundary)       | `references/tier.md`                |
+| Question                                                       | Read                                                                                  |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Run either instrument, or read its report                      | this file, below                                                                      |
+| Why `touch-targets.mjs` reads, waits, lands or restores        | `references/touch-targets.md`                                                         |
+| A Claim's own prose, its route to red, the falsification table | `references/touch-target-claims.md`                                                   |
+| Why the fingerprint captures, walks, pools or compares         | `references/ui-fingerprint.md`                                                        |
+| Why the connection layer, the launcher or `classify` behaves   | `references/cdp.md`, `references/cdp-response.md`, `references/instrument-browser.md` |
+| Add a Claim, page, section, hook or reading                    | `references/adding.md`                                                                |
+| What an instrument is allowed to say (the tier boundary)       | `references/tier.md`                                                                  |
 
 ## Tier boundary
 
@@ -107,7 +107,9 @@ restarted: a browser that dies mid-run is a failure.
    line names a view state and a property the change was meant to move.
 
 5. **Stop cleanly.** Kill the launcher, then the server. The launcher forwards
-   `SIGTERM`/`SIGINT` to Chromium and removes its throwaway profile.
+   `SIGTERM`/`SIGINT` to Chromium and removes its throwaway profile. _Done when_
+   ports 9333 and 3111 no longer answer, so the next run cannot reuse a server
+   or a browser from this one.
 
 CI runs the hit-area half in the `Hit areas` step of `.github/workflows/ci.yml`,
 on the build the gate just drove; the fingerprint never runs in CI because its
@@ -118,9 +120,8 @@ on the build the gate just drove; the fingerprint never runs in CI because its
 The hit-area sweep prints one group per page and section, one line per Claim,
 and the controls' lines under `hit-areas`. A `PASS` line is a reading the guard
 accepts; a `FAIL` line names the thing that moved. Exit 1 is reserved for the
-conditions in the design module's `touch-targets` section — a hit area under 43
-on either axis, a declared name or selector that matched nothing, a section that
-is not the one showing, an overflow, or a geometry Claim's own threshold.
+conditions the design module's `touch-targets` section enumerates; that list is
+the one statement, and this skill does not copy it.
 
 Distinguish a page defect from a harness failure before editing anything:
 
@@ -148,17 +149,17 @@ widening a threshold.
 
 ## Code map
 
-The scripts are code only, so the map is the way in. Each banner below is a
-section in the file; the reference file explains every symbol in it.
+The scripts are code only, so the map is the way in. Each group below is a
+region of the file, in order; the reference file explains every symbol in it.
 
-| Script                    | Banner sections                                                                               | Reference                           |
+| Script                    | Groups                                                                                        | Reference                           |
 | ------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------- |
 | `touch-targets.mjs`       | cases and thresholds · page hooks · readings · claims registry · falsification table · runner | `references/touch-targets.md`       |
 | `touch-target-claims.mjs` | claims registry · falsification table                                                         | `references/touch-target-claims.md` |
-| `ui-fingerprint.mjs`      | pages/anchors · readings · capture pool · compare                                             | `references/ui-fingerprint.md`      |
+| `ui-fingerprint.mjs`      | pages and anchors · readings · capture pool · compare                                         | `references/ui-fingerprint.md`      |
 | `cdp.mjs`                 | timeouts · `connect`/`openTab` · `attach` · waits · `navigate`/`setFile`                      | `references/cdp.md`                 |
-| `cdp-response.mjs`        | `classify`                                                                                    | `references/cdp.md`                 |
-| `instrument-browser.mjs`  | the launch command                                                                            | `references/cdp.md`                 |
+| `cdp-response.mjs`        | `classify`                                                                                    | `references/cdp-response.md`        |
+| `instrument-browser.mjs`  | the launch command                                                                            | `references/instrument-browser.md`  |
 
 The manifest `apps/web/scripts/instruments.manifest.json` is the single list of
 these scripts and the design-module section that owns each one. Both the doc

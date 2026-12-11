@@ -51,9 +51,9 @@ declares. **CI runs that one**, with its falsification mode, as the Hit areas
 step in `.github/workflows/ci.yml` — after the gate, on the build the gate
 already drove, with the browser the gate pinned. What it can fail on is in the
 instruments' module (`apps/web/docs/design/instruments.md#touch-targets`), and
-how to run or edit either instrument — including the Chrome they need already
-running — is in the model-invoked `instruments` skill
-(`.agents/skills/instruments/SKILL.md`).
+how to run or edit either instrument — including starting the browser with
+`pnpm --filter @toolbox/web instrument-browser` — is in the model-invoked
+`instruments` skill (`.agents/skills/instruments/SKILL.md`).
 
 `pnpm e2e` is the other half, and it **is** a `turbo` task: `@playwright/test`
 against a production build, in `apps/web/e2e/`, never on `dev`. **The gate's

@@ -1,13 +1,10 @@
-# The connection layer and the launcher
+# `cdp.mjs`
 
-`cdp.mjs`, `cdp-response.mjs` and `instrument-browser.mjs` are one subject: how
-a script reaches a browser that is already running, and what it may assume about
-that browser. The design module's `cdp` section owns the rules; this file
+How a script reaches a browser that is already running, and what it may assume
+about that browser. The design module's `cdp` section owns the rules; this file
 carries the reasons beside the functions.
 
-## `cdp.mjs`
-
-### Timeouts
+## Timeouts
 
 | Constant             | Value | Why                                                                                                                                                                       |
 | -------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -15,7 +12,7 @@ carries the reasons beside the functions.
 | `COMMAND_TIMEOUT_MS` | 30 s  | one command may go unanswered this long. The point is not to police a slow page; it is to stop a dead browser from hanging the run until CI's own ceiling, which is hours |
 | `PROBE_TIMEOUT_MS`   | 2 s   | the "are you still there" probe runs before every navigation, so it is on the hot path of a forty-second sweep, and a live browser answers in single-digit milliseconds   |
 
-### `startCommand(port)` and `gone(port, what)`
+## `startCommand(port)` and `gone(port, what)`
 
 `startCommand` is the one launch text as a person would paste it (#303):
 `CDP_PORT=<port> pnpm --filter @toolbox/web instrument-browser`. It points at
@@ -28,7 +25,7 @@ socket-closed path share it because "was never started" and "died halfway" are
 the same thing to the person acting on it; the runtime's own `fetch failed` says
 nothing they can do.
 
-### `STILL` and the stillness constants
+## `STILL` and the stillness constants
 
 `STILL` is "this page has stopped changing" as one page-side expression: nothing
 is animating, the document is loaded, and neither a resource nor a DOM mutation
@@ -44,7 +41,7 @@ equal samples are what make this a wait rather than a snapshot. One reading of
 Four seconds of a page that never settles is a failure with a sentence; a silent
 longer wait would turn a defect into a slow pass.
 
-### `connect(port)`
+## `connect(port)`
 
 Attaches to the **first page target** in `/json/list`, not to a tab it opens. It
 throws a sentence naming Node 22+ when `WebSocket` is absent, and it
@@ -54,14 +51,14 @@ launch command from `startCommand`.
 
 `touch-targets` is the only caller; the fingerprint opens its own tabs.
 
-### `closeTab(port, id)`
+## `closeTab(port, id)`
 
 Closes a tab through `/json/close/<id>`, not only detaching from it: a tab
 nobody closes outlives the reading, and the next run's `/json/list` would find
 it first. Best effort — a browser that is already gone has no tab left to close,
 and that is not what a caller's failure should be about.
 
-### `openTab(port)`
+## `openTab(port)`
 
 Opens one tab with `PUT /json/new?about:blank` (Chrome 111+ accepts only `PUT`),
 then attaches to the answer's own `webSocketDebuggerUrl`. It addresses the tab
@@ -73,7 +70,7 @@ The returned client's `close()` closes the tab as well as the socket, through
 reading must not leave an empty tab for the next run to measure. If attaching
 fails, the tab is closed before the cause is rethrown.
 
-### `attach(port, socketUrl)`
+## `attach(port, socketUrl)`
 
 The commands, the waits and the client over one target's DevTools socket. It is
 the half `connect` and `openTab` share; which target it is attached to is the
@@ -124,48 +121,9 @@ caller's decision, and only `openTab` takes on closing it.
 The client returns `close`, `evaluate`, `navigate`, `send`, `setFile` and
 `settle`.
 
-## `cdp-response.mjs`
+## The other two scripts
 
-`classify(response)` is a pure function — one answer in, one verdict out — so
-the socket is not the place a sentence's meaning is decided, and this is the
-layer's only seam that a Node unit test can pin without a browser or a socket
-(`apps/web/scripts/__tests__/cdp-response.test.ts`).
-
-- `{ ok: true }` when the answer carries `result`, including an empty one (the
-  enabling commands return `{}`).
-- A protocol error is
-  `{ ok: false, reason: "a protocol error — code …, \"…\"" }`, naming whichever
-  of `code` and `message` exist, and a sentence when neither does.
-- "Neither result nor error" is its own sentence.
-- A non-object is rejected with what it was (`typeof`).
-
-The trap it closes: an answer carrying `error` and no `result` used to settle as
-a success whose value was absent. Nothing threw, so one swallowed protocol error
-was read twice as a page problem — six seconds of "the page never hydrated", and
-a fingerprint dying inside a JSON parse with no mention of the command that
-failed.
-
-## `instrument-browser.mjs`
-
-The instruments' browser: the Chromium `@playwright/test` pins, headless with
-remote debugging on `CDP_PORT` (default 9333), for both instruments to connect
-to.
-
-- `fail(message)` is the launcher's only failure output; it writes to stderr and
-  sets exit code 1.
-- If `chromium.executablePath()` does not exist, it says so and prints
-  `pnpm --filter @toolbox/web exec playwright install chromium`.
-- It creates a throwaway profile under the OS temp directory, spawns Chromium
-  with `--headless=new`, `--no-first-run`, `--remote-debugging-port`,
-  `--user-data-dir`, then `process.argv.slice(2)` (CI's runner flags), then
-  `about:blank`.
-- `SIGTERM`/`SIGINT` are forwarded to Chromium, so killing the launcher stops
-  the browser.
-- `discardProfile()` removes the profile best effort; the OS temp cleaner is the
-  backstop. A browser helper may still hold a file.
-- A spawn failure reports through `error`; the later `exit` must not overwrite
-  that code. Otherwise the exit code is Chromium's, or 1 when it died by signal.
-
-It starts the browser and nothing else. The site and its environment stay the
-caller's business; CI starts `next start` and the launcher in the same step, and
-kills both in its `trap`.
+The manifest lists six scripts; two of them are separate references:
+`cdp-response.mjs`'s `classify` is in `references/cdp-response.md`, and
+`instrument-browser.mjs` is in `references/instrument-browser.md`. This file
+covers `cdp.mjs`, the layer both instruments connect through.

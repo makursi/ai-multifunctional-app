@@ -2096,8 +2096,8 @@ a skill. The tree settled over one round; the spec is #308, the slices
 
 1. **The six scripts are code only.** No comment line, including the
    comment-only lines inside template literals, and no `oxlint-disable`
-   directive: the App's lint config turns `no-console` off for the directory
-   because a script's output is its result.
+   directive: the App's lint config turns `no-console` off for the three scripts
+   that print, because a script's output is its result.
 2. **A model-invoked, repository-scoped skill, `instruments`, carries the
    knowledge.** Its description carries the trigger branches (run either
    instrument; add a Claim, page, section, hook or reading; read a red run or

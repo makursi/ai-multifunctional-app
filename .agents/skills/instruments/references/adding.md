@@ -27,8 +27,8 @@ and by `--falsify`.
 2. **Find or build the reading.** Search the existing expressions in
    `touch-targets.mjs` first: several Claims share a measurement through
    `ctx.read`, and a second expression for the same box is the drift the file
-   exists to prevent. If the reading is new, add it to the `readings` banner as
-   a function returning a template literal. Interpolate inputs with
+   exists to prevent. If the reading is new, add it to the readings group as a
+   function returning a template literal. Interpolate inputs with
    `JSON.stringify`; write no backtick anywhere in the expression, including in
    comment-shaped text; call `assertNoDanglingInterpolation` when the emitter
    interpolates. _Done when_ the expression returns exactly the boxes, labels or
@@ -162,7 +162,7 @@ expression taken in that state. They are added together when the state is new.
    `data-slot`/`aria-label`, not a library class, and every one matches in the
    reached state.
 
-2. **Write the expression.** Add it to the `readings` banner as a function
+2. **Write the expression.** Add it to the readings group as a function
    returning a template literal. Use `JSON.stringify` for every interpolated
    string; interpolate `LABEL` and `WALK` rather than copying them; write no
    backtick inside the literal, including in comment-shaped lines; call

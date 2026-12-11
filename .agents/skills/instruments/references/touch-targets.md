@@ -6,11 +6,11 @@ module's `touch-targets` section owns the rules; this file carries the reasons
 beside the constants, readings, hooks and waits, and the arithmetic that used to
 sit inside the page-side expressions.
 
-The file is six banner sections: `cases and thresholds`, `page hooks`,
-`readings`, `claims registry`, `falsification table`, `runner`. Grep for a
-banner, never a line number. The Claims themselves are data in
-`touch-target-claims.mjs`; their prose and routes are in
-`touch-target-claims.md`.
+The file reads in six groups, in order: the cases and thresholds, the page hooks
+(`PAGES`), the readings and expressions, the claims registry, the falsification
+table, and the runner. There are no banners left to grep; the symbols below are
+the way in. The Claims themselves are data in `touch-target-claims.mjs`; their
+prose and routes are in `touch-target-claims.md`.
 
 ## Cases and thresholds
 
