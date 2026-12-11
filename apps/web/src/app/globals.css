@@ -1,36 +1,17 @@
 /*
- * The layer order, declared before any import.
- *
- * It used to have a fourth name in the middle — `mantine` — because the outgoing
- * component library shipped `.layer.css` entry points that wrapped its styles for
- * exactly this reason, and the order of stylesheet imports cannot be controlled in
- * Next.js. That library left in #168, so the name and its two imports went with it.
- * The order still matters for the same reason it always did: Tailwind's utilities have
- * to be able to override anything we or a Primitive writes.
- *
- * A `@layer` statement may precede `@import`, per the cascade-layers spec.
+ * The layer order, declared before any import: `utilities` last, so a Tailwind utility
+ * can override anything this site or a Primitive writes. A `@layer` statement may
+ * precede `@import`, per the cascade-layers spec (`apps/web/docs/design/layout.md`).
  */
 @layer theme, base, components, utilities;
 
 @import "tailwindcss";
 
 /*
- * The document's own typography, which the outgoing library's global stylesheet used
- * to provide (#168).
- *
- * Every anchor both Instruments read inherits from here — font family, size, leading
- * and colour — so this rule is what makes the layer swap a move rather than a
- * redesign for anything that does not declare its own. The values are the ones that
- * were measured on the built page before the library left: Geist first with the
- * system's CJK fonts behind it (nothing is downloaded for those, see
- * `apps/web/docs/design/typography.md`), 16px, a **1.7** leading (Chinese needs more
- * room than Latin at the same size), the text token as the colour and the canvas token
- * as the background.
- *
- * `body` rather than `html`: Tailwind's preflight sets the html element's family and
- * leading, and this has to win for everything inside the body without fighting the
- * element it belongs to. It is in the `base` layer, after the preflight, so source
- * order settles it.
+ * The document's typography, on `body` rather than `html`: Tailwind's preflight sets the
+ * html element's family and leading, and this has to win for everything inside the body
+ * without fighting the element it belongs to — it sits in `base`, after the preflight, so
+ * source order settles it (`apps/web/docs/design/typography.md`).
  */
 @layer base {
   body {
@@ -47,17 +28,10 @@
 }
 
 /*
- * The incoming component layer's theme block: names, and only names.
- *
- * Every entry points at a custom property the root layout emits from
- * `src/lib/tokens.ts`, so the utilities the generated components are written with
- * read this site's palette without a value being repeated here. A hex in this file
- * would be a second owner of colour, which is what #111 forbids; `tokens.test.ts`
- * is what notices (#127).
- *
- * `inline` is what makes that work: Tailwind substitutes the `var()` reference into
- * each utility instead of emitting a `--color-*` property of its own, so the only
- * definitions in the document are the ones the module produced.
+ * `inline` is what makes this a mapping rather than a second palette: Tailwind
+ * substitutes each `var()` reference into the utility instead of emitting a `--color-*`
+ * property of its own, so the only definitions in the document are the ones
+ * `apps/web/src/lib/tokens.ts` produced (`apps/web/docs/design/colour.md`).
  */
 @theme inline {
   --color-background: var(--site-canvas);
@@ -68,8 +42,6 @@
   --color-popover: var(--site-surface);
   --color-popover-foreground: var(--site-text);
 
-  /* Ink on paper in light, paper on ink in dark: the same one value the outgoing
-   * layer's `primaryShade` picks, read from the same module. */
   --color-primary: var(--site-text);
   --color-primary-foreground: var(--site-canvas);
 
@@ -78,8 +50,6 @@
   --color-muted: var(--site-surface-hover);
   --color-muted-foreground: var(--site-dimmed);
 
-  /* `accent` is a hover surface and not a hue. This design has no accent colour:
-   * the only colour in the interface carries meaning, which is an error. */
   --color-accent: var(--site-surface-hover);
   --color-accent-foreground: var(--site-text);
 
@@ -87,71 +57,24 @@
   --color-input: var(--site-hairline);
   --color-ring: var(--site-text);
 
-  /* The one colour on the site that carries meaning, and a measured one: no single
-   * red clears AA as a filled control in both schemes, so the module holds two
-   * (`apps/web/docs/design/colour.md`). `destructive-foreground` is this site's
-   * paper, which is also what `[data-layer="primitive"]` re-points `text-white`
-   * to — the registry's own variants write `text-white` on this background. */
   --color-destructive: var(--site-error);
   --color-destructive-foreground: var(--site-canvas);
 
-  /* Two values, and the names are chosen to land on the two things the registry's
-   * components actually ask for: a control asks `rounded-md`, a container asks
-   * `rounded-lg` or `rounded-xl`. The incoming default is one value
-   * (`--radius: 0.625rem`) with the rest derived from it, which puts a control at
-   * 8px and a container at 10px; this site's rule is a container at 8px and a
-   * control at 4px, because a pill control in a square-ish card reads as
-   * decoration. */
   --radius-sm: 4px;
   --radius-md: 4px;
   --radius-lg: 8px;
   --radius-xl: 8px;
 
-  /* No resting shadow, as a position rather than an absence
-   * (`apps/web/docs/design/components.md`): the only shadow this site draws is the
-   * card's on hover. The registry's smallest two are re-pointed at nothing so that
-   * a generated component cannot reintroduce one by asking for its own default —
-   * a larger one would still take a decision, which is the point. */
   --shadow-2xs: 0 0 #0000;
   --shadow-xs: 0 0 #0000;
 }
 
 /*
- * The dark variant, defined rather than assumed.
- *
- * Tailwind's `dark:` asks the operating system by default. This site has exactly
- * one owner of the colour scheme and it is not the media query: the script in the
- * layout's head resolves the stored preference — or the system's, once — and writes
- * one attribute on `<html>`, which is also what decides the accessible name of the
- * scheme switch. Leaving `dark:` on the media query would be the second mechanism
- * #126 exists to remove, and it would disagree with the switch the moment a visitor
- * chose a scheme the system does not prefer.
- *
- * The attribute was the outgoing library's until #168 (`data-mantine-color-scheme`);
- * it is this site's now, and `src/lib/color-scheme.ts` is the whole of the policy
- * (`docs/adr/0017-the-site-owns-the-colour-scheme.md`).
- *
- * The variant is written against the attribute, so the generated components'
- * `dark:` utilities follow the switch. `:where()` keeps its specificity at zero.
+ * The variant is written against this site's attribute rather than the media query, and
+ * `:where()` keeps its specificity at zero (`apps/web/docs/design/colour.md`).
  */
 @custom-variant dark (&:where([data-color-scheme="dark"], [data-color-scheme="dark"] *));
 
-/*
- * Pure black and pure white, inside the new layer.
- *
- * The ban is one of the enforced invariants and it was settled by a measurement,
- * so a component layer is not a reason to reopen it (`apps/web/docs/design.md`).
- * A generated Primitive is not ours to edit, and the registry's own variants do
- * ship `text-white` — the destructive one does — so the ban is enforced where the
- * values live instead: inside a region drawn by the new layer, Tailwind's `white`
- * and `black` resolve to this site's paper and ink.
- *
- * It is scoped rather than global on purpose. `bg-white` is a legitimate value
- * somewhere else: the cover generator's preview pane paints the *exported
- * artifact's* background, and an exported image is exactly the exception the
- * colour rule already records. A global override would quietly change the file
- * somebody downloads.
- */
 @layer components {
   [data-layer="primitive"] {
     --color-black: var(--site-text);
@@ -160,27 +83,13 @@
 }
 
 /*
- * A control smaller than the floor needs its overlay to clear it by a margin.
- *
- * `.touch-target` declares 44px, and the Instrument measures 43 for a 44px span
- * because whole pixels hold 43 interior sample points. That arithmetic only holds
- * when the overlay's edges land on whole pixels: the cover generator's tab row
- * measured 41 at one width and 43 at the others until the layout gave it 46px
- * (#91), and the export panel's switch — a 32x18 box — has the same problem twice
- * over, because its overlay's top and bottom both fall on fractions. Measured at
- * 1280: the switch's overlay reaches 21 sample points each way where a 36px
- * control's reaches 22, and the walk requires *both* sides.
- *
- * So the new layer's overlays are 46px rather than 44. It is scoped to
- * `[data-layer="primitive"]` because that is what marks a region drawn by the
- * incoming layer, and it is a re-expression of #91's remedy rather than a second
- * threshold: the site's floor is still 43, and the two extra pixels are what keep
- * the *measured* area above it wherever a control lands.
- *
- * A replaced element is the other half of this: an `<input>` paints no `::after`
- * at all, so the class there is only how the Instrument sees the control and the
- * 44px has to come from the layout (`h-11` on the export panel's filename field,
- * measured at 35 with the registry's 36px box and no overlay to grow).
+ * A control smaller than the floor needs its overlay to clear it by a margin: the export
+ * panel's 32x18 switch reaches 21 sample points each way where a 36px control's reaches
+ * 22, and the walk requires both sides, so the new layer's overlays are 46px rather than
+ * 44 — a re-expression of #91's remedy rather than a second threshold. A replaced
+ * element is the other half: an `<input>` paints no `::after`, so its 44px has to come
+ * from the layout (the export panel's filename field measured 35 with `h-11`)
+ * (`apps/web/docs/design/components.md`).
  */
 [data-layer="primitive"] .touch-target::after {
   height: max(100%, 46px);
@@ -188,35 +97,14 @@
 }
 
 /*
- * Icons, from Phosphor, compiled in at build time.
- *
- * The plugin turns a class like `icon-[ph--sun-bold]` into one rule holding the
- * icon as a `data:` URI in a custom property painted through `mask-image`, in
- * `currentColor` — so an icon takes the colour and the size of the text it sits
- * in, and the browser never asks anything of the network. That matters here:
- * the CSP allows `img-src 'self' blob: data:` and nothing else, and the site
- * promises to make no outbound requests at all (`docs/adr/0005`). See
- * `docs/adr/0009-phosphor-icons-through-iconify.md` for why this route and not
- * an inline-SVG icon component.
- *
- * Icon *data* comes from the installed `@iconify-json/ph`, which is a dev
- * dependency: the sets are read while building the CSS and none of them ship.
- * Only the icons actually named in the source are compiled, and they are read
- * as literal class names, which is why there is no wrapper component — Tailwind
- * has to see the name in the source to know the icon is used. `icons.test.ts`
- * fails on a name that is missing or assembled at runtime, the two mistakes
- * that would otherwise ship an invisible icon with no error.
+ * Icons, compiled in at build time: the plugin turns a literal `icon-[ph--sun-bold]`
+ * class into one rule holding a `data:` URI in a custom property painted through
+ * `mask-image` in `currentColor`, so an icon takes the colour and size of the text
+ * around it and the browser never asks the network
+ * (`apps/web/docs/design/components.md`).
  */
 @plugin "@iconify/tailwind4";
 
-/*
- * Entry motion.
- *
- * The page is two blocks and both are above the fold, so this runs on load rather
- * than on scroll — a scroll observer would be machinery with nothing to observe.
- * Motion is transform and opacity only, and it is off entirely for anyone who has
- * asked for less motion.
- */
 @media (prefers-reduced-motion: no-preference) {
   .reveal {
     animation: reveal 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
@@ -227,17 +115,6 @@
   }
 }
 
-/*
- * The card answers the pointer, because a card that does not is a card nobody
- * clicks. 200ms and a shadow at 4% opacity: enough to register as touchable,
- * not enough to read as depth.
- *
- * Only the transition is gated by reduced motion, not the state: a visitor who
- * asked for less motion still gets the shadow, it simply arrives at once.
- * `apps/web/docs/design/motion.md` asks for everything above the gate to degrade
- * to stillness, which 200ms of moving shadow is not — this transition used to
- * sit outside the gate while the entrance animation sat inside it.
- */
 .lift:hover {
   box-shadow: 0 2px 8px rgb(0 0 0 / 4%);
 }
@@ -248,36 +125,7 @@
   }
 }
 
-/*
- * The drop zone and the format rows, in this site's own terms (#164).
- *
- * What used to be here was a patch aimed at the outgoing library's internals:
- * `.mantine-Dropzone-root` for the box's surface and hairline, its `[data-accept]`
- * for the dragging state, and `.format-row .mantine-Checkbox-body` /
- * `-labelWrapper` / `-label` to stretch a row's label to the 44px a finger needs.
- * Each of those guarded a *site* rule and each of them is now expressed where the
- * element is: the box is `bg-card border border-dashed border-input` in the
- * component, the row is a flex row whose label carries `.touch-target` and
- * `min-h-11`, and only the dragging state needs a rule, because it is a state and
- * not a look — the box says "let go here" while a file is over it, in this site's
- * tokens rather than in a library's green.
- *
- * It is written against `.add-dropzone`, our own class, so it survives whatever
- * draws the box next; the colour pair is the same one the outgoing layer's accept
- * state resolved to (surface-hover, with the hairline becoming ink).
- */
 @layer components {
-  /*
-   * The card, not only the 20px box, says whether a format is on. One token
-   * moves: the hairline becomes ink. No new colour, so no new contrast pairing.
-   *
-   * This one is *not* here any more (#164): it is `data-[checked]:border-primary`
-   * on the card, because a rule in this layer cannot beat the `border-border`
-   * utility that gives the card its hairline — `utilities` is declared after
-   * `components`, and layer order outranks specificity. The measurement that found
-   * it is the fingerprint's: the checked card's border read the hairline after the
-   * move, which is exactly the state this rule exists to make visible.
-   */
   .add-dropzone[data-dragging] {
     background-color: var(--site-surface-hover);
     border-color: var(--site-text);
@@ -285,24 +133,11 @@
 }
 
 /*
- * The files that made it in, one line each. This sits beside the drop zone
- * because it is the same area of the page; each row's rule is what separates it
- * from the row above, and the first row's own rule is what separates the list
- * from the count and the clear button.
- *
- * The picture at the head of the row is the visitor's own image and keeps its
- * own colours, the way the Tool's cover does (apps/web/docs/design/colour.md): it is not a surface of
- * the interface, it is the file. The box is always there and always the same
- * size, so the name cannot jump sideways when a thumbnail arrives; it paints
- * nothing until there is an image to paint, so a file the browser will not
- * decode leaves an empty box rather than an empty frame that reads as a broken
- * picture. The hairline is the row's own token: without it a pale photo has no
- * edge against the canvas.
- *
- * The row's 10px of block padding and the picture's 4px radius are utilities on
- * the elements since #165, because this file used the outgoing layer's spacing and
- * radius variables for them — a stylesheet that outlives the library may not name
- * its variables. What is left here is geometry and colour of this site's own.
+ * The files that made it in, one line each, beside the drop zone it belongs to. The
+ * thumbnail is the visitor's own image and keeps its colours; its box is always there and
+ * always the same size, so the name cannot jump sideways when a thumbnail arrives, and it
+ * paints nothing until there is an image to paint
+ * (`apps/web/src/tools/image-converter/rules.md`).
  */
 @layer components {
   .file-row {
@@ -326,23 +161,12 @@
 }
 
 /*
- * Controls that are visually small still need a 44px touch target: the box that
- * draws the control and the box that answers a thumb do not have to be the same
- * size. This pseudo-element is centred on the control and given at least 44px on
- * both axes, which grows the hit area without touching the layout or the
- * drawing. Whether the expanded areas stay out of each other's way is not assumed
- * from the padding around them: `touch-targets.mjs` walks out from each control's
- * centre and stops when *either* side stops answering, so a target that grew into
- * its neighbour reads small and fails the check.
- *
- * It goes on the element that *owns the click* — a `<button>`, an `<a>`, a
- * `<label for>` — and never on a wrapper that merely renders one. A
- * pseudo-element's clicks target the element it is generated on, and a wrapper
- * has no handler, so there the overlay does not grow the hit area: it covers it.
- * That is what happened to the format checkbox, whose class sat on Mantine's
- * root `<div>`: a full-width 44px overlay took every pointer click and dropped
- * it, while the keyboard still worked, because a key never hits a pseudo-element.
- * The format row no longer needs this class at all (see `.format-row`).
+ * A control smaller than the floor keeps a 44px hit area: this pseudo-element is centred
+ * on it and given at least 44px both ways, growing the target without touching the layout
+ * or the drawing. It goes on the element that owns the click — a `<button>`, an `<a>`, a
+ * `<label for>` — never on a wrapper that only renders one, because a pseudo-element's
+ * clicks belong to the element it is generated on
+ * (`apps/web/docs/design/components.md`).
  */
 .touch-target {
   position: relative;
@@ -359,72 +183,27 @@
 }
 
 /*
- * A range's overlay is a marker, not a mask — and that has to be said in CSS,
- * because the opposite was true until #172.
- *
- * On a range input this class is *only* the Instrument's marker: the input's own
- * `h-11` is its 44px, and the walk reads that box rather than this pseudo-element
- * (`apps/web/docs/design/components.md`). It was not only a marker. Chromium paints
- * this `::after` above the UA's own slider thumb, so a finger that lands on the
- * thumb lands on the overlay instead — and Chromium starts a range drag only when
- * the touch hits the *thumb*: a touch on the track does nothing, while a mouse press
- * anywhere on the track moves the value. That asymmetry is why a dead slider
- * survived every check in this repository — the mouse path worked, the keyboard path
- * worked, and `touch-targets.mjs` measures a control's box, not the thumb's — and it
- * is the whole of the bug: with the overlay in the way there was nothing to drag, so
- * the browser did the only other thing a touch can do and scrolled the page, which is
- * exactly what the report describes.
- *
- * `pointer-events: none` is the whole of the repair: the overlay stops answering hit
- * tests, so the touch reaches the UA's thumb, while the element is still the
- * `.touch-target` the Instrument walks — `elementFromPoint` returns the input itself,
- * which the walk counts, and the walk then reads the input's own 44px box (43 at this
- * resolution) rather than the overlay's 46. Every other control keeps its overlay as
- * the target; a range is the one whose platform needs the pointer on an inner element.
+ * A range's overlay is a marker, not a mask: Chromium paints this `::after` above the UA
+ * thumb and begins a range drag only when the touch hits the thumb, so `pointer-events:
+ * none` is the whole repair — the touch reaches the thumb while the element stays the one
+ * the instrument walks (`apps/web/docs/design/components.md`).
  */
 input[type="range"].touch-target::after {
   pointer-events: none;
 }
 
 /*
- * The Mantine `Button` clip override used to be here, and #166 deleted it: it existed
- * because a `Button` root carries `overflow: hidden`, which cut the 44px overlay down
- * to the button's own box — the header's colour switch measured 31x25 and 清空 45x27
- * while their `::after` computed to 44x44 all along (issue #29, and the ninth round in
- * `apps/web/docs/design/log.md`). The rule was `.touch-target.mantine-Button-root:not(
- * [data-loading]) { overflow: visible }`, with the `:not` keeping the clip for the one
- * state the library needs it in (a loading button slides its label out and sweeps a
- * highlight across itself, and loading also sets `disabled`, so the state that keeps
- * the clip is a state that cannot be clicked).
- *
- * It died with its subject: the last Mantine `Button` carrying `.touch-target` was the
- * second Tool's 清空, and #166 moved it. `touch-targets.mjs` is what would notice the
- * next component that turns out to clip — it is the reason this was ever found, and it
- * measures every control the site declares.
- */
-
-/*
- * The drop zone, and the two ways a small screen changes it.
- *
- * Padding is a class rather than a padding utility because the touch branch has to
- * be able to take the box's padding away entirely, and `utilities` is declared after
- * `components`: a `p-5` on the element would beat `.dropzone-touch-flat`'s `padding:
- * 0` and the flat box would keep its padding. Both rules live in the same layer, so
- * the media query wins on source order — which is the whole reason this pair exists.
- *
- * 20px is the outgoing layer's `lg` (`1.25rem`, not Tailwind's), written as a number
- * since #165: it used to read `var(--mantine-spacing-lg)`, and a stylesheet that
- * outlives the library may not name its variables.
+ * Padding is a class rather than a utility so the touch branch below can take it away:
+ * `utilities` is declared after `components`, so a `p-5` on the element would beat this
+ * rule (`apps/web/docs/design/layout.md`).
  */
 .dropzone-pad {
   padding: 20px;
 }
 
 /*
- * Touch: there is nothing to drag with, so the dashed box promises something
- * the device cannot do. The element stays — the file button lives inside it —
- * and only its box goes, which leaves the button as the whole of "add files".
- * The button grows to a thumb target at the same time.
+ * Touch: the element stays — the file button lives inside it — and only its box goes,
+ * with the button growing to a thumb target (`apps/web/docs/design/components.md`).
  */
 @media (hover: none) {
   .drag-hint {
@@ -443,17 +222,8 @@ input[type="range"].touch-target::after {
 }
 
 /*
- * The registry's popover and alert dialog open with 100ms of fade and zoom, and
- * they are the generated Primitives on this site that move on their own. The
- * pattern above applies to them unchanged — motion is opt-in, and
- * `prefers-reduced-motion: reduce` leaves the list simply there — but it cannot be
- * written the same way round, because the animation comes from the registry's own
- * utility classes rather than from a rule here: this takes it off instead of
- * adding it.
- *
- * It is addressed by the Primitive's `data-slot`, which is the anchor convention
- * #126 settled on for site rules that have to outlive a library (#130). The alert
- * dialog's slot was added with #211, the import confirmation.
+ * The registry's popover and alert dialog animate themselves, so the gate takes the
+ * animation off rather than adding it (`apps/web/docs/design/motion.md`).
  */
 @media (prefers-reduced-motion: reduce) {
   [data-slot="popover-content"],
@@ -463,11 +233,6 @@ input[type="range"].touch-target::after {
   }
 }
 
-/*
- * A narrow screen: an action takes the width it can get. Deliberately separate
- * from the rule above — a narrow window on a desktop still drags files, and a
- * wide tablet still wants the thumb-sized button.
- */
 @media (max-width: 640px) {
   .action-full-width {
     width: 100%;
@@ -475,29 +240,11 @@ input[type="range"].touch-target::after {
 }
 
 /*
- * The cover generator's preview pane: a maximum width, so that the pane's height
- * can be capped.
- *
- * On a short screen the pane is what eats the viewport. Its height comes from its
- * own width through `aspect-ratio`, and at 375px wide a 1:1 composition is 375px
- * tall — 56% of an iPhone SE's 667px — while the pane is pinned, which leaves the
- * settings below it less than half the screen. Below the site's `sm` the pane may
- * therefore be no taller than 45% of the viewport.
- *
- * The cap is written as a maximum *width* rather than a maximum height because
- * clamping the height of a box whose height is derived from its width crops the
- * composition instead of scaling it. The aspect ratio is the only thing that turns
- * one into the other, and it arrives as the custom property the component sets
- * from the one ratio table in the tool's core — so there is no second copy of the
- * ratios here to drift.
- *
- * The pane is centred because a capped pane is narrower than the column it sits in.
- *
- * The breakpoint is Mantine's `sm` (48em) read backwards, the same 768 the cover
- * generator's columns swap at, so the cap lands in the band the layout rule names
- * (`apps/web/docs/design/layout.md`). It is written inside `components` rather than
- * unlayered so that a Tailwind utility can still take it back — the same reason the
- * `Button` override above is.
+ * The cover generator's preview pane: on a short screen the pane is what eats the
+ * viewport, so below the site's `sm` it may be no taller than 45% of it. The cap is a
+ * maximum *width* because clamping the height of a box whose height comes from
+ * `aspect-ratio` crops the composition instead of scaling it
+ * (`apps/web/src/tools/cover-generator/rules.md`).
  */
 @layer components {
   .cover-preview-pane {
@@ -513,34 +260,10 @@ input[type="range"].touch-target::after {
 }
 
 /*
- * A native range's thumb on a touch screen.
- *
- * The cover generator's sliders are native `input[type=range]` by decision (#128):
- * the incoming layer's `Slider` renders its own thumb and passes it no props, so a
- * one-value slider ships with no accessible name, while the platform takes a native
- * range's name from the `<label for>` beside it. Native means the browser draws the
- * thumb, and the browser's default thumb is about 16px — under the 44px this site
- * owes a finger — so it is grown here. `appearance: none` is required on both
- * pseudo-elements before a custom size is honoured; the two selectors cover
- * WebKit/Blink and Firefox. The thumb reads `--site-text` (ink), the same value the
- * elements already declare through `accent-[var(--site-text)]`, so no colour is
- * added — the only colour on this site still carries meaning
- * (`apps/web/docs/design/colour.md`).
- *
- * **What is deliberately *not* here is `touch-action: none`, and that is a decision
- * with numbers behind it** (#172). The first attempt at this bug set it, on the
- * theory that the page was stealing the gesture. The measurement says the page was
- * never the problem — `.touch-target`'s overlay was, and with the overlay out of hit
- * testing the thumb drags under the platform's own default (see the rule beside
- * `.touch-target::after`). What the rule did buy was a dead zone: a diagonal touch
- * that starts on the *track* — which is neither the thumb nor a drag handle — moved
- * the page 415px with the default and 0px with the rule, and #172's own user story is
- * that vertical scrolling keeps working outside the thumb. So it is absent, and the
- * gate asserts both halves: the thumb drags, the track still scrolls.
- *
- * The rule is written against the element type rather than a class because it guards
- * a *platform* behaviour of `input[type=range]` wherever the site uses one, and the
- * site's own class (`.cover-field`) says "control in the cover editor", not "range".
+ * A native range's thumb on a touch screen: the platform draws it at about 16px, under
+ * the 44px this site owes a finger, so it is grown here — and a native range takes its
+ * name from the `<label for>` beside it, where the incoming layer's `Slider` renders its
+ * own thumb and passes it no props (`apps/web/docs/design/components.md`).
  */
 @layer components {
   input[type="range"]::-webkit-slider-thumb {
@@ -562,64 +285,29 @@ input[type="range"].touch-target::after {
 }
 
 /*
- * The cover generator's section tabs (#91).
- *
- * A Mantine tab is about 34px tall and the implementation this pattern was taken
- * from draws 36px; both are under the 44px this site's controls owe a finger. The
- * row is given that height by the layout rather than by the `.touch-target`
- * overlay, because a target the layout grants is one every pointer can use rather
- * than one that has to be probed for (apps/web/docs/design/components.md).
- *
- * The hairline is pointed at this site's warm border token. Mantine's own tab line
- * is its cool `gray-3` / `dark-4`, which would be the one cold line on the page
- * (apps/web/docs/design/colour.md). The active marker needs no override: it is
- * painted with `--tabs-color`, which is the theme's primary — `ink`.
- *
- * The three selectors here are this site's own anchors rather than Mantine's
- * class names, which is #126's point: these rules guard *site* rules — a row that
- * owes a finger 46px, a pinned row that needs its own background — and writing
- * them against `.mantine-Tabs-*` would make them die in the same commit that
- * replaces the tab row. Anchored, they survive the swap; the anchor convention and
- * its owning file are in `apps/web/docs/design/components.md`. The two rules that
- * are still written against Mantine's classes are noted there with what they
- * guard and why they cannot move yet.
+ * The cover generator's section tabs: the row is given its height by the layout rather
+ * than the `.touch-target` overlay, and its selectors are this site's own anchors so they
+ * survive a swap of the tab row (`apps/web/docs/design/components.md`).
  */
 @layer components {
-  /*
-   * The hairline under the row, drawn here rather than by the library.
-   *
-   * It used to be `--tab-border-color`, a variable of the outgoing layer's tab
-   * list — one of the overrides #126 said to check before deleting, and it guarded
-   * a *site* rule: the row needs a line under it. So it is re-expressed against the
-   * row's own anchor, where it survives the swap, and it reads this site's token
-   * instead of the library's variable.
-   */
   [data-slot="cover-tab-row"] {
     border-bottom: 1px solid var(--site-hairline);
   }
 
   /*
-   * 46px rather than the 44px floor. Where this row's top falls is a fraction — the
-   * `aspect-ratio` preview pane above it decides that height — and the probe walks
-   * whole pixels, so a 44px row measured 41 at 360 while measuring 43 to 45 at
-   * 375, 390, 768 and 1024 (#91). The two extra pixels keep the *measured* area
-   * above the floor wherever the row lands, instead of loosening the threshold the
-   * whole site is held to.
+   * 46px rather than the 44px floor: the row's top falls on a fraction, and a 44px row
+   * measured 41 at 360 while measuring 43 to 45 at 375, 390, 768 and 1024
+   * (`apps/web/docs/design/log.md`).
    */
   [data-slot="cover-tab"] {
     min-height: 46px;
   }
 
   /*
-   * The row stays with the visitor, and below the breakpoint the preview is pinned
-   * above it — so the row's offset is the preview's real height plus the gap the
-   * preview itself uses (`top-4`). Above the breakpoint the preview is beside the
-   * row rather than over it, and the offset is that gap alone. CSS cannot read a
-   * sibling's box, so the height arrives as the custom property the component sets
-   * from the scale it already keeps for the composition.
-   *
-   * The row needs a background of its own: it is 46px of transparent tabs with a
-   * hairline, and a panel scrolling under it would otherwise show through.
+   * The row stays with the visitor; CSS cannot read a sibling's box, so its offset uses
+   * the preview height the component passes as a custom property. It also needs a
+   * background of its own, or a panel scrolling under it shows through
+   * (`apps/web/src/tools/cover-generator/rules.md`).
    */
   [data-slot="cover-tab-row"] {
     background-color: var(--site-canvas);
@@ -636,15 +324,9 @@ input[type="range"].touch-target::after {
 }
 
 /*
- * The Tool card's cover frame. Its geometry lives here rather than in the card's
- * `style` prop: an inline declaration outranks every breakpoint (see apps/web/docs/design/layout.md),
- * so the only part of the frame that belongs in the component is the width, which
- * is the part that responds. The 180px cap is inert on a wide screen, where the
- * frame is 220x165 anyway.
- *
- * The radius is not here: it is `rounded-md` on the element, because this rule used
- * to read the outgoing layer's `--mantine-radius-sm` and a stylesheet that outlives
- * the library may not name its variables (#163). The value is the same 4px.
+ * The Tool card's cover frame: its geometry lives here rather than in the card's `style`
+ * prop, because an inline declaration outranks every breakpoint, so only the responding
+ * width belongs in the component (`apps/web/docs/design/layout.md`).
  */
 .cover-frame {
   aspect-ratio: 4 / 3;
@@ -657,17 +339,9 @@ input[type="range"].touch-target::after {
 }
 
 /*
- * The colour-scheme switch: an icon plus the words that name it, hidden from
- * sight, both in the markup with the scheme attribute deciding which pair is
- * live. Doing it here rather than in React state is what keeps the
- * server-rendered markup and the first client render identical — the server
- * cannot know what the operating system prefers (see theme-toggle.tsx).
- *
- * The words are `sr-only` text rather than an `aria-label` for the same reason:
- * a label written in the component is one fixed string that would disagree with
- * the icon half the time. This is the accessible name, so it is written as the
- * sentence a person would read out (切换到深色), which the visible-word version
- * could not afford to be.
+ * The colour-scheme switch: both icon-and-word pairs are in the markup and the
+ * stylesheet decides which is live, so the server-rendered markup and the first client
+ * render stay identical (`apps/web/docs/design/colour.md`).
  */
 .theme-toggle-light,
 [data-color-scheme="dark"] .theme-toggle-dark {
@@ -680,13 +354,9 @@ input[type="range"].touch-target::after {
 }
 
 /*
- * The one thing an icon class cannot say for itself.
- *
- * The plugin draws an `inline-block` box the size of the current font, and an
- * inline-block sits with its bottom edge on the baseline — which reads as too
- * high beside text, because the icon is centred in its box while the letters are
- * not. Nudging it down by an eighth of its own size is what puts the two on the
- * same line; it is also why the size is `em` rather than a pixel value.
+ * The one thing an icon class cannot say for itself: an inline-block sits with its bottom
+ * edge on the baseline while the icon is centred in its box, so it is nudged down an
+ * eighth of its own size (`docs/adr/0009-phosphor-icons-through-iconify.md`).
  */
 @layer components {
   .icon {
@@ -696,10 +366,8 @@ input[type="range"].touch-target::after {
 }
 
 /*
- * A link that sits in dimmed text and comes up to full contrast under the
- * pointer. The card's whole surface answers a hover, and the wordmark is plainly
- * a wordmark; a lone dimmed word in a page of dimmed text has nothing else to
- * say that it is a link.
+ * A dimmed word comes up to full contrast under the pointer: in a page of dimmed text it
+ * has nothing else to say that it is a link (`apps/web/docs/design/components.md`).
  */
 .quiet-link {
   color: var(--site-dimmed);

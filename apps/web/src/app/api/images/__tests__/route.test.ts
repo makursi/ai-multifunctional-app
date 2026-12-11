@@ -6,10 +6,10 @@ import { MAX_GIF_BYTES, MAX_IMAGE_BYTES } from "@/tools/rich-text-editor/core/ad
 import { ORIGIN, UPLOAD_URL, pngForm, readUploadAnswer, uploadRequest } from "./fixtures";
 
 /**
- * `POST /api/images` is the write route: multipart, one part named `file`. It
- * re-validates everything the editor validated, because a script with the
- * endpoint's URL can send anything, and answers with the pathname the store
- * returned plus the same-origin path the document keeps.
+ * `POST /api/images` is the write route: multipart, one part named `file`. It re-validates
+ * everything the editor validated, because a script with the endpoint's URL can send
+ * anything, and answers with the pathname the store returned plus the same-origin path the
+ * document keeps (`docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`).
  */
 describe("POST /api/images", () => {
   it("refuses a request whose Origin is another site", async () => {

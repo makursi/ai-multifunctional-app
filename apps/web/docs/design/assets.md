@@ -63,7 +63,8 @@
 时那条测试是绿的，卡片会渲染成一个空图框。**第三条断言的是像素，不是路径**：同一个文件遍历 Tool
 Registry，对每个声明出来的 `cover`
 从文件自己的字节里读出宽高（JPEG、PNG 与 WebP 的手写文件头读取器在
-`apps/web/src/lib/image-header.ts`，没有依赖），再用
+`apps/web/src/lib/image-header.ts`，没有依赖，也不 import 任何 Tool 的 core：`image-to-pdf`
+那个读取器还要把 EXIF 的转向单独交给 Worker，而这里要的是访客看到的尺寸，所以两份各归各），再用
 `apps/web/src/lib/cover-frame.ts`
 算出卡片会裁出的居中 4:3 框，要求这个框至少 1320×990。它读文件，不读脚本的报告，所以 100×100 的缩略图会让套件变红；16:9 的
 `cover-generator`

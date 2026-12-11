@@ -13,19 +13,11 @@ import { writeImage } from "./image-store";
 import { IMAGE_CONTENT_TYPE, IMAGE_EXTENSION } from "./image-type";
 
 /**
- * The write route's whole decision, in one place outside Next.
- *
- * The editor validates a file before sending it, and this repeats every check
- * because a script with the endpoint's URL never ran the editor: the origin, the
- * magic bytes, and the per-format ceiling. The sniffed type — never the file's
- * name or the browser's declared type — decides the extension and the stored
- * `Content-Type`, which is also what makes the forty-character pathname
- * unguessable: a random identity and an extension that says it is a picture.
- *
- * The byte ceiling is the editor's own (`core/admission.ts`), read from there
- * rather than copied: what crosses the wire is the normalised bytes, so the
- * admitted 5 MB is still the number, and a GIF keeps its 2 MB limit because an
- * animation is the one file that can be enormous without looking it.
+ * The write route's whole decision, in one place outside Next: it repeats every check the
+ * editor ran, because a script with the endpoint's URL never ran the editor, and the
+ * sniffed type (never the file's name or the browser's declared type) decides the
+ * extension and the stored `Content-Type`
+ * (`docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`).
  */
 
 /** The response body a successful upload answers with. */
@@ -40,13 +32,11 @@ export type UploadResult =
   | { readonly kind: "refused"; readonly status: 400 | 403 | 413 | 415; readonly error: string };
 
 /**
- * How much larger than the largest admitted file a multipart request may declare
- * itself to be before it is refused unread.
- *
- * The platform refuses a request body over 4.5 MB before this code runs, but a
- * local server has no such door: a declared length this far over the ceiling is
- * refused before `formData()` buffers it, which is what keeps a 200 MB request
- * from being parsed only to be told it is 200 MB.
+ * How much larger than the largest admitted file a multipart request may declare itself to
+ * be before it is refused unread. The platform refuses a body over 4.5 MB before this code
+ * runs, but a local server has no such door, so a declared length this far over the
+ * ceiling is refused before `formData()` buffers it
+ * (`docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`).
  */
 const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
 
@@ -57,14 +47,11 @@ function refused(status: 400 | 403 | 413 | 415, error: string): UploadResult {
 }
 
 /**
- * Whether a request came from this origin.
- *
- * The `Origin` header is the browser's own statement of which site a request
- * started at, and a write has to carry one: a request without it is not a
- * same-origin `fetch` from this App, so it is refused rather than trusted. The
- * host it is compared with prefers the proxy's `X-Forwarded-Host`, because that
- * is the public host the browser saw, and falls back to the URL the platform
- * built for this request.
+ * Whether a request came from this origin. The `Origin` header is the browser's own
+ * statement of which site a request started at, so a request without one is refused rather
+ * than trusted; the host it is compared with prefers the proxy's `X-Forwarded-Host`,
+ * because that is the public host the browser saw
+ * (`docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`).
  */
 function isSameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
@@ -88,13 +75,11 @@ function isSameOrigin(request: Request): boolean {
 }
 
 /**
- * Re-validates a file the editor says it checked, and stores it.
- *
- * The order is the order of the answers the caller can act on: is this a write
- * from this site at all, then is the body plausibly small, then is there a file,
- * then is it an image, then is this particular file within its format's ceiling.
- * A refusal before `formData()` parses buffers nothing; a refusal after it has
- * read only the sixteen bytes a sniff needs, except the admitted file itself.
+ * Re-validates a file the editor says it checked, and stores it. The order is the order of
+ * the answers the caller can act on: is this a write from this site, is the body plausibly
+ * small, is there a file, is it an image, is it within its format's ceiling — and a refusal
+ * after `formData()` has read only the sixteen bytes a sniff needs
+ * (`docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`).
  */
 export async function acceptImageUpload(request: Request): Promise<UploadResult> {
   if (!isSameOrigin(request)) {

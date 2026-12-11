@@ -5,18 +5,14 @@ import type { StoredObject } from "./image-inventory";
 import type { StoredBlob } from "./stored-blob";
 
 /**
- * The real store: Vercel Blob, reached through the platform's identity.
+ * The real store: Vercel Blob, reached through the platform's identity. It is deliberately
+ * the only file that imports the SDK, and the store is public because the exports have to
+ * stay portable (`docs/adr/0021-the-rich-text-editor-uploads-its-pictures.md`).
  *
- * This is deliberately the only file that imports the SDK. The store is public
- * and that access mode is fixed when the store is created; it is chosen because
- * the exports have to stay portable — a private store can only be read through
- * a function, which would make every exported picture a URL that works only
- * while this site serves it (the decision record is under `docs/adr/`).
- *
- * No read-write token is created or passed: the SDK reads `VERCEL_OIDC_TOKEN`
- * and `BLOB_STORE_ID` from the platform's environment itself, so the credential
- * is short-lived and never reaches this code. Both value names are documented in
- * `apps/web/.env.example`; neither is read here.
+ * No read-write token is created or passed: the SDK reads `VERCEL_OIDC_TOKEN` and
+ * `BLOB_STORE_ID` from the platform's environment itself, so the credential is
+ * short-lived and never reaches this code; both names are documented in
+ * `apps/web/.env.example`.
  */
 
 /** Writes one object under the pathname the write route generated. */
@@ -47,12 +43,9 @@ export async function getBlob(pathname: string): Promise<StoredBlob | null> {
 }
 
 /**
- * Lists every object in the store, as the three facts the inventory needs.
- *
- * The SDK pages: one `list` answers at most 1,000 objects and carries a cursor
- * for the rest, so a store that has outgrown a page is still counted in full.
- * The SDK's own blob shape is mapped here and never leaves this file — the
- * seam's caller learns a pathname, a size and an upload time, not an SDK object.
+ * Lists every object in the store, as the three facts the inventory needs. The SDK pages —
+ * one `list` answers at most 1,000 objects and carries a cursor — and its blob shape is
+ * mapped here and never leaves this file (`AGENTS.md`, the server layer).
  */
 export async function listBlobs(): Promise<readonly StoredObject[]> {
   const objects: StoredObject[] = [];

@@ -6,15 +6,11 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /**
- * An icon is a Tailwind class naming an Iconify icon (`icon-[ph--sun-bold]`),
- * which the icon plugin compiles into CSS at build time — see
- * `docs/adr/0009-phosphor-icons-through-iconify.md`.
- *
- * Both ways that can go wrong are silent. A misspelled name makes the plugin
- * log a warning and return no rules, so the icon is not broken, it is absent;
- * a name assembled at runtime (`icon-[ph--${weight}]`) is never seen by the
- * scanner, so it is never compiled. Neither shows up in a type check, in lint,
- * or in the build's exit code, which is why this test reads the source.
+ * An icon is a Tailwind class naming an Iconify icon, which the plugin compiles into CSS at
+ * build time (`docs/adr/0009-phosphor-icons-through-iconify.md`). Both ways that can go
+ * wrong are silent: a misspelled name makes the plugin return no rules, and a name
+ * assembled at runtime is never seen by the scanner — neither shows up in a type check, in
+ * lint, or in the build's exit code, which is why this test reads the source.
  */
 
 const sourceRoot = fileURLToPath(new URL("../../", import.meta.url));

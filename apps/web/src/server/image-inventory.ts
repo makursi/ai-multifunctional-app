@@ -1,19 +1,10 @@
 import "server-only";
 
 /**
- * What the store holds, summarised: the inventory the operator route answers.
- *
- * The seam's listing (`image-store.ts`) answers one object at a time — a
- * pathname, a size and an upload time, never an SDK object. This module turns
- * that list into the three facts an operator can act on: how many objects, how
- * many bytes, and how they are distributed over four age buckets. It is pure on
- * purpose: the arithmetic is table-tested with no bucket, credential or clock,
- * and the route supplies the only impure input, `now`.
- *
- * Nothing here deletes. A picture may be the picture of a draft in some
- * visitor's browser, and the server cannot know which; the decision to remove an
- * object is the operator's, and the consequence is written in the Tool's
- * `rules.md` (#270's Decision 20, #281).
+ * What the store holds, summarised: the seam's listing answers one object at a time, and
+ * this module turns it into a count, a total size and four age buckets. It is pure on
+ * purpose — the route supplies the only impure input, `now` — and it never deletes
+ * (`apps/web/src/tools/rich-text-editor/rules.md`).
  */
 
 /** One stored object, as far as the store can see it. */

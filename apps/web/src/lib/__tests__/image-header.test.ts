@@ -3,16 +3,10 @@ import { describe, expect, it } from "vitest";
 import { readImageSize } from "@/lib/image-header";
 
 /**
- * A cover's pixel dimensions, read from the file's own header.
- *
- * The cover assertion needs the pixels a visitor will see, and the only honest
- * source for those is the file the registry names — not a script's report of
- * what it wrote. JPEG carries its size inside the `SOFn` frame, behind any
- * number of length-prefixed segments; PNG and WebP each put theirs in the first
- * chunk, and a WebP has three of those shapes (`VP8 `, `VP8L`, `VP8X`).
- *
- * Fixtures are built inline. A signature and a length are numbers, and a
- * committed binary would be one more thing review has to trust.
+ * A cover's pixel dimensions, read from the file's own header: JPEG carries its size inside
+ * the `SOFn` frame behind any number of length-prefixed segments, while PNG and WebP each
+ * put theirs in the first chunk. Fixtures are built inline, because a signature and a
+ * length are numbers and a committed binary would be one more thing review has to trust.
  */
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];

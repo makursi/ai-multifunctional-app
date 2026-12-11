@@ -2,14 +2,11 @@ import "server-only";
 import type { ImageKind } from "@/tools/rich-text-editor/core/admission";
 
 /**
- * The four image formats in the spellings a stored object needs.
- *
- * What an image *is* — the magic bytes and the byte ceilings — already lives in
- * the Tool's `core/admission.ts`, and this layer reads it from there rather
- * than restating it: the endpoint has to admit exactly what the editor admits,
- * or a picture the browser accepted would be refused at the door. What is added
- * here is the pair of names the store and the read route need — an extension
- * for the pathname, and the `Content-Type` the response carries back.
+ * The four image formats in the spellings a stored object needs. What an image *is*
+ * already lives in the Tool's `core/admission.ts`, and this layer reads it from there so
+ * the endpoint admits exactly what the editor admits
+ * (`apps/web/src/tools/rich-text-editor/rules.md`); what is added here is the extension
+ * for the pathname and the `Content-Type` the response carries.
  */
 
 /** The content type of each admitted format. */
@@ -43,12 +40,9 @@ export function isImageContentType(value: string | null | undefined): boolean {
 }
 
 /**
- * The content type a stored pathname's extension implies.
- *
- * The real store records the type it was given and the read route uses that; the
- * fake has only the file it wrote, so it derives the type from the name the
- * write route generated. Anything else is not an image and the read route
- * answers 404.
+ * The content type a stored pathname's extension implies. The real store records the type
+ * it was given; the fake has only the file it wrote, so it derives the type from the name
+ * the write route generated.
  */
 export function contentTypeForPathname(pathname: string): string | null {
   const dot = pathname.lastIndexOf(".");
