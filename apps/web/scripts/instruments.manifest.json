@@ -1,0 +1,11 @@
+{
+  "module": "apps/web/docs/design/instruments.md",
+  "scripts": {
+    "cdp-response.mjs": "#cdp",
+    "cdp.mjs": "#cdp",
+    "instrument-browser.mjs": "#cdp",
+    "touch-target-claims.mjs": "#touch-targets",
+    "touch-targets.mjs": "#touch-targets",
+    "ui-fingerprint.mjs": "#ui-fingerprint"
+  }
+}
