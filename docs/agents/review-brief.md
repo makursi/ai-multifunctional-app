@@ -34,12 +34,20 @@ what a review does with it.
   truncated by the tool, and ten narrowed `git diff -- <path>` calls is what
   that costs.
 - **The standards sources, by name**: the root `AGENTS.md` and
-  `apps/web/AGENTS.md`; the ADRs by number under `docs/adr/` that the diff
-  touches; `apps/web/docs/design.md` and the module under
+  `apps/web/AGENTS.md`; ADR-0023,
+  `docs/adr/0023-a-comment-carries-one-mechanism-and-knowledge-has-a-home.md`,
+  and the model-invoked `code-comments` skill, read unconditionally because any
+  diff can add or change a comment; the other ADRs by number under `docs/adr/`
+  that the diff touches; `apps/web/docs/design.md` and the module under
   `apps/web/docs/design/` for each area the change touches; and the Tool's own
   `apps/web/src/tools/<slug>/rules.md` where the change touches a Tool.
   `CONTEXT.md` defines the words. Anything tooling already enforces is not a
   finding.
+- **Every added or changed comment answers one question**: is it (a) one
+  mechanism sentence the code cannot show, (b) a contract fact above an export,
+  or (c) a pointer to the document that states the reason? A second unexplained
+  sentence, history, a restatement of the line, and a pointer whose target does
+  not state the sentence are findings.
 - **The spec axis** reads the ticket and its spec: quote the requirement a
   finding breaks, and name behaviour the spec did not ask for.
 - **The diff is the subject**: read it and the files it names, not the

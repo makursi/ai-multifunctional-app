@@ -14,6 +14,10 @@ line number, because a line number rots on the next commit.
   and App `AGENTS.md` name. Before writing, read the prior Tool's file map and
   its own `rules.md`, not its README end to end; read the manual QA checklist
   only when the ticket touches a manual verification.
+- A reason that wants a paragraph goes to the owning document first — the design
+  module, the Tool's `rules.md`, an ADR, or the design notes — and the comment
+  keeps one mechanism sentence and one root-relative pointer; before editing a
+  comment, load the model-invoked `code-comments` skill.
 - Build exactly the ticket. Anything it does not name is a later ticket.
 
 ## Checks
