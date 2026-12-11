@@ -1,53 +1,7 @@
 #!/usr/bin/env node
 /**
- * The source rules no linter in this repository can express.
- *
- * Oxlint has no `no-restricted-syntax` (checked against its rule table), so the
- * rules are rows in `RULES` below: a name, the directory it reads, its patterns,
- * the document that owns it, and the sentence a hit prints. The scan is a text
- * scan — a rule here names a literal (`window.addEventListener("scroll")`, a
- * layout metric's property name), which is enough for a rule a linter cannot
- * express, and adding another is a row plus its injection — `--falsify` fails a
- * rule that has none — rather than a second script.
- *
- * The first row is unchanged behaviour: `apps/web/docs/design/motion.md` forbids
- * a `scroll` listener on `window`, because it is the doorway a scroll-driven
- * animation comes in through.
- *
- * The second row enforces `docs/adr/0012-playwright-for-the-browser-gate.md`:
- * `apps/web/e2e/` is the gate, and a measurement of how the page is drawn belongs
- * to the instruments in `apps/web/scripts/`. A claim about geometry is the
- * instruments' — the App's own measuring (placing a popover, a block handle) is
- * product code and does not live in this rule's directory.
- *
- * A line that only explains a rule is not a violation: the file that records a
- * ban quotes the call it bans, and so does the document it points at. Neither
- * row reads an AST, and a computed event name would not be the pattern.
- *
- * What this deliberately does not catch: `getComputedStyle`. The gate
- * legitimately reads a pseudo-element's `content` today
- * (`apps/web/e2e/rich-text-editor-page.ts`) to assert painted words, and a
- * computed-style read is how a claim about the words rather than the metrics is
- * taken; the rule is the layout metric, not the API that can also read one.
- * Playwright's `boundingBox()` and `viewportSize()` are outside it too: the gate
- * presses coordinates it has checked are on screen, at thirteen sites including
- * `apps/web/e2e/tool-page.ts`, and the root `AGENTS.md` prescribes that idiom.
- * They are how the gate reaches the control, not a claim about how the page
- * draws it — a claim about drawing is still the instruments'. Nor is a layout
- * metric read through a helper, or spelled in a string, a hit — the scan reads
- * source text, not behaviour.
- *
- * `--falsify` proves the rules can still go red. It loads the sources once,
- * audits them (which must be green), then feeds the audit one injected source per
- * rule — in memory, no file written to disk — requires each injection to produce
- * that rule's own problem, and requires the untouched tree to come back green.
- * It prints the vocabulary `scripts/check-doc-pointers.mjs` established: a green
- * line per phase, `red — <claim>` per injection, and `ALL FALSIFIED` or
- * `N FALSIFICATION FAILURE(S)` at the end. CI runs it beside that check's own
- * falsification run, so a rule that has stopped matching anything is loud rather
- * than remembered.
- *
- * Run with `pnpm check:banned-calls`.
+ * A rule is a row of `RULES` that a line-by-line text scan matches; the
+ * reasoning is `docs/adr/0024-the-source-rule-guard-is-a-text-scan.md`.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join, relative, sep } from "node:path";
@@ -56,11 +10,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const EXTENSIONS = new Set([".ts", ".tsx", ".mjs", ".js", ".jsx"]);
 
-/**
- * Every source rule a linter cannot express. Adding one is a row plus its
- * injection: name its directory, its patterns, the document that owns it, and
- * the sentence a hit prints. `audit` reads this table and nothing else.
- */
+/** Every source rule a linter cannot express; `audit` reads this table and nothing else. */
 const RULES = [
   {
     name: "a scroll listener on window",
@@ -81,17 +31,13 @@ const RULES = [
   },
 ];
 
-// A line that only explains a rule is not a violation: the file that records a
-// ban quotes the call it bans, and so does the document it points at.
+// A whole-line comment is skipped: the file that records a ban quotes the call it bans.
 const COMMENT = /^\s*(?:\/\/|\/\*|\*)/;
 
 /**
- * One pure pass: a list of `{ path, text }` in, the problems in them out.
- * `path` is repository-relative and slash-separated, and a rule only reads the
- * sources under its own directory.
- *
- * @param {{ path: string, text: string }[]} sources
- * @returns {{ rule: string, path: string, line: number }[]}
+ * One pure pass: `{ path, text }` sources in, the problems in them out; a path is
+ * repository-relative and slash-separated, so a rule reads only the sources under
+ * its own directory.
  */
 function audit(sources) {
   const problems = [];
@@ -121,9 +67,7 @@ function* walk(directory) {
   }
 }
 
-// A rule's owning document is a citation, and a renamed document leaves it
-// dangling with nothing else in the chain to notice. `audit` stays pure: this is
-// a filesystem fact, read where the sources are loaded.
+// `audit` stays pure; a rule's owning document is a filesystem fact, read where the sources are loaded.
 for (const rule of RULES) {
   if (existsSync(join(ROOT, rule.document))) continue;
   console.error(
@@ -132,8 +76,7 @@ for (const rule of RULES) {
   process.exit(1);
 }
 
-// One load per path: a future rule whose directory overlaps another's must not
-// count the same source twice in the green line's "N sources".
+// One load per path, so two rules whose directories overlap count a source once.
 const byPath = new Map();
 for (const rule of RULES) {
   for (const path of walk(join(ROOT, rule.directory))) {
@@ -170,9 +113,8 @@ function report(problems) {
 }
 
 /**
- * One injection per rule, each a source under that rule's own directory — in
- * memory, so nothing is written to the tree and a run cannot leave a probe
- * behind. The claim is the sentence the run prints when the injection goes red.
+ * One injection per rule, a source under that rule's own directory, held in memory;
+ * the claim is the line the run prints when it goes red.
  */
 const INJECTIONS = [
   {
