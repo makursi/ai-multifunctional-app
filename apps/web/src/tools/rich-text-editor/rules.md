@@ -1042,8 +1042,7 @@
   `@tiptap/react/menus` 同样用不了：那个入口为了同文件的 `BubbleMenu`
   静态 import 了本工具没有声明的
   `@tiptap/extension-bubble-menu`。**这个依赖已经删掉**（#207 复审）：声明了却没有 import 是一个没人用的依赖，而行是页面里一个
-  `position: fixed` 的普通 `div`，不是任何插件的 portal。理由写在
-  `selection-toolbar/selection-toolbar.tsx` 顶部。
+  `position: fixed` 的普通 `div`，不是任何插件的 portal。
 - **无障碍名是「选中文本的格式」**，每个按钮的名字来自命令表；读屏读到的是页面上唯一一条格式行（画布上方那一行不再有格式命令），而不是一排与它重名的按钮。**行首那枚是「转换为」**（`core/copy.ts`
   的 `CONVERT_LABEL`，与块菜单的子菜单、斜杠菜单的组同一个词），带
   `aria-haspopup="menu"`（覆盖 popover 原语默认的
@@ -1321,7 +1320,9 @@
   `id`（随机身份，`core/upload-block.ts` 的
   `newUploadIdentity`）。它在任何关于文件的判断之前插进文档（#270 的实现决定 4），所以一次拒绝有地方显示理由，访客也在字节移动之前看见图片的位置。阶段与拒绝住在页面的一张映射里（`image-upload/upload-state.tsx`
   的 context），键就是那个身份；节点本身不带一个字的运行状态。两者之间的翻译只有一处：`core/upload-block.ts`
-  的 `uploadBlockState`。
+  的 `uploadBlockState`。**provider 挂在 `EditorContent`
+  之上**：TipTap 把块的 node
+  view 画在页面组件树之外的 portal 里，只有编辑面上方的 provider 能让块读到自己的上传在做什么；它不随编辑器是否已经创建而增减，树的形状因此不变。
 - **身份由插入写，属性没有默认值**：`attrs.id` 的 `default` 是 `null`，不是
   `newUploadIdentity`，因为 TipTap 只在建 schema 时调一次 `default`
   函数——函数默认值会让每一个块的 `id`
