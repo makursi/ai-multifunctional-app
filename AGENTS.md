@@ -202,12 +202,10 @@ ten minutes into one.
   `server-only` is pinned exactly because it has one release (`0.0.1`): `^0.0.1`
   would allow no other version, so a caret there would be a range in name only.
 - Commits are English, conventional commits.
-- **UI work follows the design doc set.** Start at `apps/web/docs/design.md`:
-  the invariants that must never be missed, the directions already rejected, and
-  the table from "what you are touching" to the file that owns the rule. Change
-  the file that owns the rule, run `apps/web/docs/design/checklist.md` before
-  merging, and update the owning file in the same commit as the change. The
-  visual language comes from the `minimalist-ui` protocol, the gates from
+- **UI work follows the design doc set.** Start at `apps/web/docs/design.md`,
+  change the file that owns the rule, run `apps/web/docs/design/checklist.md`
+  before merging, and update the owning file in the same commit as the change.
+  The visual language comes from the `minimalist-ui` protocol, the gates from
   `design-taste-frontend`.
 - **Before writing or editing any comment, load the `code-comments` skill.** A
   comment states one mechanism, and every other kind of knowledge has a home.
@@ -338,6 +336,11 @@ report — is `docs/agents/implementer-brief.md`.
 
 A review axis's protocol — read-only, one diff dump, the standards sources, the
 single report — is `docs/agents/review-brief.md`.
+
+### Spec run
+
+A spec run's protocol — the frontier in one message, the trees, the gate, the
+finish — is `docs/agents/spec-run-brief.md`.
 
 ### Domain docs
 
