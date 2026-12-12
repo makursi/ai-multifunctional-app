@@ -30,7 +30,7 @@ function audit(sources) {
 
 function report(findings) {
   // oxlint-disable-next-line no-console -- a check's whole output is its result.
-  console.error(
+  console.log(
     `the generated Primitive layer carries comments — the directory is regenerated, so a comment there is deleted by the next generation (decision 4 of \`docs/adr/0023-a-comment-carries-one-mechanism-and-knowledge-has-a-home.md\`):\n\n` +
       findings
         .map((finding) => `  ${finding.file}:${finding.line} — ${finding.message}`)
@@ -128,7 +128,7 @@ if (process.argv.slice(2).includes("--falsify")) {
     process.exit(1);
   }
   // oxlint-disable-next-line no-console -- a check's whole output is its result.
-  console.log(
-    `${sources.length} generated Primitive files carry no comments: ${generatedDirectory}.`,
-  );
+  console.log(`the generated Primitive layer carries no comments: ${generatedDirectory}.`);
+  // oxlint-disable-next-line no-console -- a check's whole output is its result.
+  console.error(`${sources.length} generated Primitive files checked.`);
 }

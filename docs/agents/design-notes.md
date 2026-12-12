@@ -2296,8 +2296,9 @@ in 272 files when the sweep finished. The scanner count replaces the line count
 at its first run: a block comment counts every line it covers, where the
 line-based reading was an estimate, so 10,233 is the baseline from now on. After
 #330 the check counts the census's own header and the shared reader's own file:
-`pnpm check:comment-pointers` reports 269 pointers in 275 files; the reader
-carries no pointer, so the refactor moved the file count only.
+`pnpm check:comment-pointers` reports 269 pointers on stdout and 275 files
+checked on stderr (#337); the reader carries no pointer, so the refactor moved
+the file count only.
 
 The baseline is a point in time, not a ceiling, and not a ratchet: nothing reads
 it and no check compares against it. Escalation is a policy rather than a build
