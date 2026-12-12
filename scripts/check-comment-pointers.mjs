@@ -172,7 +172,7 @@ function report(findings) {
     )
     .join("\n\n");
   // oxlint-disable-next-line no-console -- a check's whole output is its result.
-  console.error(
+  console.log(
     `a comment's pointer does not resolve — a pointer is a path written from the repository root whose first segment is a repository directory; a package-relative module citation is not a document pointer:\n\n${body}`,
   );
 }
@@ -276,5 +276,7 @@ if (process.argv.slice(2).includes("--falsify")) {
     process.exit(1);
   }
   // oxlint-disable-next-line no-console -- a check's whole output is its result.
-  console.log(`${checked} pointers in ${sources.length} files resolve from the repository root.`);
+  console.log(`${checked} pointers resolve from the repository root.`);
+  // oxlint-disable-next-line no-console -- a check's whole output is its result.
+  console.error(`${sources.length} files checked.`);
 }
