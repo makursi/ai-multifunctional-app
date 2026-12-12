@@ -249,12 +249,12 @@ Traps that cost an hour to find the first time and that no check can see.
 - **A write-confined session's preset is not a worktree collision.** It cannot
   write outside the workspace, with three symptoms: `pnpm` dies before it starts
   on `ERR_PNPM_STORE_DIR_OPEN_OPERATION_LOCK` /
-  `Failed to open the store operation lock` / `拒绝访问 (os error 5)`, because
-  the lock lives outside; the formatter fails with `spawn EPERM` once per file,
-  because it spawns a child per file; and a captured native command is denied
-  its pipe. Only a person can set the preset to `danger-full-access` — ask once,
-  before the first command — and `pnpm gate` sets what it can: the pinned
-  package manager first on `PATH`, a temp inside the ignored `.turbo/`;
+  `Failed to open the store operation lock` / `拒绝访问 (os error 5)`; the
+  formatter fails with `spawn EPERM` once per file; and a captured native
+  command is denied its pipe. Only a person can set the preset to
+  `danger-full-access` — ask once, before the first command. The pre-flight
+  exits 2 with one sentence naming it; the gate's steps then get the pinned
+  package manager first on `PATH` and a temp inside the ignored `.turbo/`.
   `--probe` answers in one call.
 - **`next build` rewrites `apps/web/CLAUDE.md`**, the agent-rules block Next
   re-adds itself. Run `pnpm fmt` after a build so the tree reads clean.

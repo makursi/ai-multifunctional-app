@@ -11,7 +11,7 @@
  */
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -60,27 +60,23 @@ const CONFINED =
   "gate: this session cannot write outside the workspace or read a child's output through a pipe — ask a person to set the session preset to danger-full-access.";
 
 /**
- * The environment every step runs with: the pinned package manager's own binary
- * directory first on `PATH` and a temp inside the ignored `.turbo/`
- * (`AGENTS.md` Gotchas).
- *
- * @returns {NodeJS.ProcessEnv}
+ * The steps get the pinned pnpm first on `PATH` and a temp inside the ignored
+ * `.turbo/` (`AGENTS.md` Gotchas).
  */
 function stepEnv() {
-  const version = pinnedPnpm();
-  if (version === null) return process.env;
-  const bin = pnpmBin(version);
-  if (bin === null) return process.env;
-
   const env = { ...process.env };
-  const path = process.env.PATH ?? "";
-  for (const key of Object.keys(env)) {
-    if (key.toUpperCase() === "PATH") delete env[key];
+
+  const version = pinnedPnpm();
+  const bin = version === null ? null : pnpmBin(version);
+  if (bin !== null) {
+    for (const key of Object.keys(env)) {
+      if (key.toUpperCase() === "PATH") delete env[key];
+    }
+    env.PATH = [bin, process.env.PATH ?? ""].filter(Boolean).join(delimiter);
   }
-  env.PATH = [bin, path].filter(Boolean).join(delimiter);
 
   const temp = join(root, ".turbo", "gate-temp");
-  if (creates(temp)) {
+  if (createDir(temp)) {
     env.TEMP = temp;
     env.TMP = temp;
     env.TMPDIR = temp;
@@ -88,11 +84,6 @@ function stepEnv() {
   return env;
 }
 
-/**
- * The version the root manifest pins, when it pins pnpm.
- *
- * @returns {string | null}
- */
 function pinnedPnpm() {
   try {
     const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
@@ -102,12 +93,6 @@ function pinnedPnpm() {
   }
 }
 
-/**
- * The pinned version's self-managed binary directory on this machine.
- *
- * @param {string} version
- * @returns {string | null}
- */
 function pnpmBin(version) {
   const homes = new Set();
   if (process.env.PNPM_HOME) homes.add(process.env.PNPM_HOME);
@@ -123,13 +108,7 @@ function pnpmBin(version) {
   return null;
 }
 
-/**
- * Whether `dir` can be created.
- *
- * @param {string} dir
- * @returns {boolean}
- */
-function creates(dir) {
+function createDir(dir) {
   try {
     mkdirSync(dir, { recursive: true });
     return true;
@@ -139,43 +118,30 @@ function creates(dir) {
 }
 
 /**
- * The two limits a confined session imposes — a write outside the workspace and
- * a child whose output is captured — so the chain stops before its first step
- * (`AGENTS.md` Gotchas).
- *
- * @returns {Promise<boolean>}
+ * Returns the sentence naming what stops the chain, or `null` when this session
+ * can run it (`AGENTS.md` Gotchas).
  */
 async function preflight() {
-  return writesOutside() && (await capturesOutput());
+  const outside = probeOutsideWrite();
+  if (outside !== null) return outside;
+  return (await capturesOutput()) ? null : CONFINED;
 }
 
-/**
- * Whether the session can write beside the workspace, which is outside it.
- *
- * @returns {boolean}
- */
-function writesOutside() {
-  const outside = dirname(root) === root ? homedir() : dirname(root);
-  const probe = join(outside, `.toolbox-gate-probe-${process.pid}`);
+function probeOutsideWrite() {
+  const probe = join(tmpdir(), `.toolbox-gate-probe-${process.pid}`);
   try {
     writeFileSync(probe, "");
   } catch {
-    return false;
+    return CONFINED;
   }
   try {
     rmSync(probe, { force: true });
   } catch {
-    // The probe is empty and outside the repository; a failed cleanup is not a
-    // reason to stop a run.
+    return `gate: the pre-flight could not remove its probe from ${tmpdir()} — remove it and run again.`;
   }
-  return true;
+  return null;
 }
 
-/**
- * Whether a child's output can be read through a pipe.
- *
- * @returns {Promise<boolean>}
- */
 function capturesOutput() {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, ["-e", "process.stdout.write('ok')"], {
@@ -203,13 +169,8 @@ function capturesOutput() {
 }
 
 /**
- * Runs one step with its output going straight to ours.
- * `inherit` is the point: a piped child is what a sandboxed run denies, and a step's
- * own output — the file, the line, the expectation — is more useful than a summary.
- *
- * @param {string} command
- * @param {NodeJS.ProcessEnv} env
- * @returns {Promise<number>}
+ * `inherit` keeps a step's output off the pipe a confined session denies
+ * (`AGENTS.md` Gotchas).
  */
 function run(command, env) {
   return new Promise((resolve) => {
@@ -224,8 +185,9 @@ function run(command, env) {
 
 const started = process.hrtime.bigint();
 
-if (!(await preflight())) {
-  console.error(CONFINED);
+const refusal = await preflight();
+if (refusal !== null) {
+  console.error(refusal);
   process.exit(2);
 }
 
