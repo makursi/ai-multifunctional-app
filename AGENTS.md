@@ -248,15 +248,16 @@ Traps that cost an hour to find the first time and that no check can see.
   `gh pr create --body-file <temp path>`. The reason is that the parent
   directory is outside what `git status` can report, so no check will ever find
   a leftover.
-- **A write-confined session's store-lock failure is not a worktree collision.**
-  The first `pnpm` command dies on `ERR_PNPM_STORE_DIR_OPEN_OPERATION_LOCK` /
-  `Failed to open the store operation lock` / `拒绝访问 (os error 5)`, because a
-  write-confined session cannot write the package manager's lock, which lives
-  outside the workspace. Pulling oxfmt out of `node_modules` fails too, with
-  `spawn EPERM` on every file, because the formatter spawns a child per file.
-  The checks run under full access — ask for it once, before the first command —
-  and a session that cannot be granted it says so, because running the steps by
-  hand and reporting them is a different sentence from "the gate passed".
+- **A write-confined session's preset is not a worktree collision.** It cannot
+  write outside the workspace, with three symptoms: `pnpm` dies before it starts
+  on `ERR_PNPM_STORE_DIR_OPEN_OPERATION_LOCK` /
+  `Failed to open the store operation lock` / `拒绝访问 (os error 5)`, because
+  the lock lives outside; the formatter fails with `spawn EPERM` once per file,
+  because it spawns a child per file; and a captured native command is denied
+  its pipe. Only a person can set the preset to `danger-full-access` — ask once,
+  before the first command — and `pnpm gate` sets what it can: the pinned
+  package manager first on `PATH`, a temp inside the ignored `.turbo/`;
+  `--probe` answers in one call.
 - **`next build` rewrites `apps/web/CLAUDE.md`**, the agent-rules block Next
   re-adds itself. Run `pnpm fmt` after a build so the tree reads clean.
 - **A build that dies spawning a worker** —

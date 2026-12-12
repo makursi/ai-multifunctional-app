@@ -6,9 +6,16 @@
  *
  *   pnpm gate          the checks that need no build
  *   pnpm gate --full   adds `build` and `e2e`
+ *   pnpm gate --probe  the pre-flight alone: can this session run the chain?
  *   pnpm gate --list   print the steps and stop
  */
 import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, delimiter, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
 
 /** @type {[name: string, command: string][]} */
 const FAST = [
@@ -36,9 +43,9 @@ const SLOW = [
 ];
 
 const args = process.argv.slice(2);
-const unknown = args.filter((arg) => arg !== "--full" && arg !== "--list");
+const unknown = args.filter((arg) => !["--full", "--probe", "--list"].includes(arg));
 if (unknown.length > 0) {
-  console.error(`gate: unknown argument ${unknown.join(" ")} (expected --full or --list)`);
+  console.error(`gate: unknown argument ${unknown.join(" ")} (expected --full, --probe or --list)`);
   process.exit(2);
 }
 
@@ -49,17 +56,164 @@ if (args.includes("--list")) {
   process.exit(0);
 }
 
+const CONFINED =
+  "gate: this session cannot write outside the workspace or read a child's output through a pipe — ask a person to set the session preset to danger-full-access.";
+
+/**
+ * The environment every step runs with: the pinned package manager's own binary
+ * directory first on `PATH` and a temp inside the ignored `.turbo/`
+ * (`AGENTS.md` Gotchas).
+ *
+ * @returns {NodeJS.ProcessEnv}
+ */
+function stepEnv() {
+  const version = pinnedPnpm();
+  if (version === null) return process.env;
+  const bin = pnpmBin(version);
+  if (bin === null) return process.env;
+
+  const env = { ...process.env };
+  const path = process.env.PATH ?? "";
+  for (const key of Object.keys(env)) {
+    if (key.toUpperCase() === "PATH") delete env[key];
+  }
+  env.PATH = [bin, path].filter(Boolean).join(delimiter);
+
+  const temp = join(root, ".turbo", "gate-temp");
+  if (creates(temp)) {
+    env.TEMP = temp;
+    env.TMP = temp;
+    env.TMPDIR = temp;
+  }
+  return env;
+}
+
+/**
+ * The version the root manifest pins, when it pins pnpm.
+ *
+ * @returns {string | null}
+ */
+function pinnedPnpm() {
+  try {
+    const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    return /^pnpm@(\d[^+\s]*)/.exec(manifest.packageManager ?? "")?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The pinned version's self-managed binary directory on this machine.
+ *
+ * @param {string} version
+ * @returns {string | null}
+ */
+function pnpmBin(version) {
+  const homes = new Set();
+  if (process.env.PNPM_HOME) homes.add(process.env.PNPM_HOME);
+  for (const entry of (process.env.PATH ?? "").split(delimiter)) {
+    if (entry === "") continue;
+    homes.add(entry);
+    if (basename(entry) === "bin") homes.add(dirname(entry));
+  }
+  for (const home of homes) {
+    const bin = join(home, ".tools", "pnpm", version, "bin");
+    if (existsSync(bin)) return bin;
+  }
+  return null;
+}
+
+/**
+ * Whether `dir` can be created.
+ *
+ * @param {string} dir
+ * @returns {boolean}
+ */
+function creates(dir) {
+  try {
+    mkdirSync(dir, { recursive: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The two limits a confined session imposes — a write outside the workspace and
+ * a child whose output is captured — so the chain stops before its first step
+ * (`AGENTS.md` Gotchas).
+ *
+ * @returns {Promise<boolean>}
+ */
+async function preflight() {
+  return writesOutside() && (await capturesOutput());
+}
+
+/**
+ * Whether the session can write beside the workspace, which is outside it.
+ *
+ * @returns {boolean}
+ */
+function writesOutside() {
+  const outside = dirname(root) === root ? homedir() : dirname(root);
+  const probe = join(outside, `.toolbox-gate-probe-${process.pid}`);
+  try {
+    writeFileSync(probe, "");
+  } catch {
+    return false;
+  }
+  try {
+    rmSync(probe, { force: true });
+  } catch {
+    // The probe is empty and outside the repository; a failed cleanup is not a
+    // reason to stop a run.
+  }
+  return true;
+}
+
+/**
+ * Whether a child's output can be read through a pipe.
+ *
+ * @returns {Promise<boolean>}
+ */
+function capturesOutput() {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, ["-e", "process.stdout.write('ok')"], {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let output = "";
+    let settled = false;
+    let timer = 0;
+    const settle = (ok) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(ok);
+    };
+    timer = setTimeout(() => {
+      child.kill();
+      settle(false);
+    }, 10_000);
+    child.stdout.on("data", (chunk) => {
+      output += chunk;
+    });
+    child.on("error", () => settle(false));
+    child.on("close", (code) => settle(code === 0 && output === "ok"));
+  });
+}
+
 /**
  * Runs one step with its output going straight to ours.
  * `inherit` is the point: a piped child is what a sandboxed run denies, and a step's
  * own output — the file, the line, the expectation — is more useful than a summary.
  *
  * @param {string} command
+ * @param {NodeJS.ProcessEnv} env
  * @returns {Promise<number>}
  */
-function run(command) {
+function run(command, env) {
   return new Promise((resolve) => {
-    const child = spawn(command, { shell: true, stdio: "inherit" });
+    const child = spawn(command, { shell: true, stdio: "inherit", env });
     child.on("error", (error) => {
       console.error(`gate: could not start \`${command}\`: ${error.message}`);
       resolve(1);
@@ -69,10 +223,19 @@ function run(command) {
 }
 
 const started = process.hrtime.bigint();
+
+if (!(await preflight())) {
+  console.error(CONFINED);
+  process.exit(2);
+}
+
+if (args.includes("--probe")) process.exit(0);
+
+const env = stepEnv();
 for (const [name, command] of steps) {
   console.log(`\n▶ ${name}`);
   const stepStarted = process.hrtime.bigint();
-  const code = await run(command);
+  const code = await run(command, env);
   const seconds = Number(process.hrtime.bigint() - stepStarted) / 1e9;
   if (code !== 0) {
     console.error(`\n✗ ${name} — exit ${code} after ${seconds.toFixed(1)}s`);
