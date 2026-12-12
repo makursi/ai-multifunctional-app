@@ -17,15 +17,15 @@ brief's. This file adds only the lead's half.
   branch is checked out in the repository's own tree, the clone the person works
   in, and only that tree merges.
 - **The tree a branch lives in owns its gate.** A ticket worktree runs
-  `pnpm gate` with its own `PW_PORT`, because two servers would share 3111 and
-  `reuseExistingServer` would test the wrong build; the integration tree gates
-  the tree each merge produced, and that is the run's sign-off.
-- **Merging and pushing are full-access operations**: `gh` and a push capture
-  output through a pipe a confined session denies. The root `AGENTS.md` gotcha
-  names the one action only a person can take; settle it before the merge, not
-  at it.
+  `pnpm gate` with its own `PW_PORT`
+  (`apps/web/AGENTS.md#running-two-worktrees-at-once`); the integration tree
+  gates the tree each merge produced, and that is the run's sign-off.
+- **Merging and pushing are full-access operations**: the root `AGENTS.md`
+  gotcha names the action only a person can take; settle it before the merge,
+  not at it.
 - **A refactor's dispatch says its evidence is the findings and the exit code**,
-  not a coverage line that counts files.
+  not a coverage line that counts files. A ticket that asks for byte identity
+  says which stream and which line must not move.
 
 ## The finish
 
@@ -37,10 +37,3 @@ brief's. This file adds only the lead's half.
 - **The cleanup.** Remove every ticket worktree, delete its local branch and
   whatever was pushed; then put the integration tree on `main`, delete the
   integration branch locally and on the remote, and `git worktree prune`.
-
-## What this file does not repeat
-
-The run's task graph and steps are the `/implement-spec` skill's; a ticket's
-protocol is the implementer brief's and a review's is the review brief's; the
-machine's facts are the root `AGENTS.md` Gotchas'. This file carries the lead's
-half only.
