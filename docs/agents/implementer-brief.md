@@ -22,9 +22,9 @@ line number, because a line number rots on the next commit.
 
 ## Checks
 
-- The checks run under full access — the root `AGENTS.md` Gotchas says why and
-  names the two strings — so ask for it once, before the first command, and if
-  it cannot be granted, say so rather than hand-assembling the chain.
+- The checks run under full access; the root `AGENTS.md` Gotchas names the
+  preset to ask for and what `pnpm gate` sets. Ask once, before the first
+  command; `pnpm gate --probe` reports the answer in one call.
 - When a second worktree holds the store lock, the package script run from
   `apps/web` is the same task without the extra pnpm layer.
 - The gate with this worktree's own `PW_PORT`

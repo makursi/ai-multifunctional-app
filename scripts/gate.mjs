@@ -6,9 +6,16 @@
  *
  *   pnpm gate          the checks that need no build
  *   pnpm gate --full   adds `build` and `e2e`
+ *   pnpm gate --probe  the pre-flight alone: can this session run the chain?
  *   pnpm gate --list   print the steps and stop
  */
 import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, delimiter, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
 
 /** @type {[name: string, command: string][]} */
 const FAST = [
@@ -36,9 +43,9 @@ const SLOW = [
 ];
 
 const args = process.argv.slice(2);
-const unknown = args.filter((arg) => arg !== "--full" && arg !== "--list");
+const unknown = args.filter((arg) => !["--full", "--probe", "--list"].includes(arg));
 if (unknown.length > 0) {
-  console.error(`gate: unknown argument ${unknown.join(" ")} (expected --full or --list)`);
+  console.error(`gate: unknown argument ${unknown.join(" ")} (expected --full, --probe or --list)`);
   process.exit(2);
 }
 
@@ -49,17 +56,125 @@ if (args.includes("--list")) {
   process.exit(0);
 }
 
+const CONFINED =
+  "gate: this session cannot write outside the workspace or read a child's output through a pipe — ask a person to set the session preset to danger-full-access.";
+
 /**
- * Runs one step with its output going straight to ours.
- * `inherit` is the point: a piped child is what a sandboxed run denies, and a step's
- * own output — the file, the line, the expectation — is more useful than a summary.
- *
- * @param {string} command
- * @returns {Promise<number>}
+ * The steps get the pinned pnpm first on `PATH` and a temp inside the ignored
+ * `.turbo/` (`AGENTS.md` Gotchas).
  */
-function run(command) {
+function stepEnv() {
+  const env = { ...process.env };
+
+  const version = pinnedPnpm();
+  const bin = version === null ? null : pnpmBin(version);
+  if (bin !== null) {
+    for (const key of Object.keys(env)) {
+      if (key.toUpperCase() === "PATH") delete env[key];
+    }
+    env.PATH = [bin, process.env.PATH ?? ""].filter(Boolean).join(delimiter);
+  }
+
+  const temp = join(root, ".turbo", "gate-temp");
+  if (createDir(temp)) {
+    env.TEMP = temp;
+    env.TMP = temp;
+    env.TMPDIR = temp;
+  }
+  return env;
+}
+
+function pinnedPnpm() {
+  try {
+    const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    return /^pnpm@(\d[^+\s]*)/.exec(manifest.packageManager ?? "")?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function pnpmBin(version) {
+  const homes = new Set();
+  if (process.env.PNPM_HOME) homes.add(process.env.PNPM_HOME);
+  for (const entry of (process.env.PATH ?? "").split(delimiter)) {
+    if (entry === "") continue;
+    homes.add(entry);
+    if (basename(entry) === "bin") homes.add(dirname(entry));
+  }
+  for (const home of homes) {
+    const bin = join(home, ".tools", "pnpm", version, "bin");
+    if (existsSync(bin)) return bin;
+  }
+  return null;
+}
+
+function createDir(dir) {
+  try {
+    mkdirSync(dir, { recursive: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Returns the sentence naming what stops the chain, or `null` when this session
+ * can run it (`AGENTS.md` Gotchas).
+ */
+async function preflight() {
+  const outside = probeOutsideWrite();
+  if (outside !== null) return outside;
+  return (await capturesOutput()) ? null : CONFINED;
+}
+
+function probeOutsideWrite() {
+  const probe = join(tmpdir(), `.toolbox-gate-probe-${process.pid}`);
+  try {
+    writeFileSync(probe, "");
+  } catch {
+    return CONFINED;
+  }
+  try {
+    rmSync(probe, { force: true });
+  } catch {
+    return `gate: the pre-flight could not remove its probe from ${tmpdir()} — remove it and run again.`;
+  }
+  return null;
+}
+
+function capturesOutput() {
   return new Promise((resolve) => {
-    const child = spawn(command, { shell: true, stdio: "inherit" });
+    const child = spawn(process.execPath, ["-e", "process.stdout.write('ok')"], {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let output = "";
+    let settled = false;
+    let timer = 0;
+    const settle = (ok) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(ok);
+    };
+    timer = setTimeout(() => {
+      child.kill();
+      settle(false);
+    }, 10_000);
+    child.stdout.on("data", (chunk) => {
+      output += chunk;
+    });
+    child.on("error", () => settle(false));
+    child.on("close", (code) => settle(code === 0 && output === "ok"));
+  });
+}
+
+/**
+ * `inherit` keeps a step's output off the pipe a confined session denies
+ * (`AGENTS.md` Gotchas).
+ */
+function run(command, env) {
+  return new Promise((resolve) => {
+    const child = spawn(command, { shell: true, stdio: "inherit", env });
     child.on("error", (error) => {
       console.error(`gate: could not start \`${command}\`: ${error.message}`);
       resolve(1);
@@ -69,10 +184,20 @@ function run(command) {
 }
 
 const started = process.hrtime.bigint();
+
+const refusal = await preflight();
+if (refusal !== null) {
+  console.error(refusal);
+  process.exit(2);
+}
+
+if (args.includes("--probe")) process.exit(0);
+
+const env = stepEnv();
 for (const [name, command] of steps) {
   console.log(`\n▶ ${name}`);
   const stepStarted = process.hrtime.bigint();
-  const code = await run(command);
+  const code = await run(command, env);
   const seconds = Number(process.hrtime.bigint() - stepStarted) / 1e9;
   if (code !== 0) {
     console.error(`\n✗ ${name} — exit ${code} after ${seconds.toFixed(1)}s`);

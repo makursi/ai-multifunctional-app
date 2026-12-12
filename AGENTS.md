@@ -202,12 +202,10 @@ ten minutes into one.
   `server-only` is pinned exactly because it has one release (`0.0.1`): `^0.0.1`
   would allow no other version, so a caret there would be a range in name only.
 - Commits are English, conventional commits.
-- **UI work follows the design doc set.** Start at `apps/web/docs/design.md`:
-  the invariants that must never be missed, the directions already rejected, and
-  the table from "what you are touching" to the file that owns the rule. Change
-  the file that owns the rule, run `apps/web/docs/design/checklist.md` before
-  merging, and update the owning file in the same commit as the change. The
-  visual language comes from the `minimalist-ui` protocol, the gates from
+- **UI work follows the design doc set.** Start at `apps/web/docs/design.md`,
+  change the file that owns the rule, run `apps/web/docs/design/checklist.md`
+  before merging, and update the owning file in the same commit as the change.
+  The visual language comes from the `minimalist-ui` protocol, the gates from
   `design-taste-frontend`.
 - **Before writing or editing any comment, load the `code-comments` skill.** A
   comment states one mechanism, and every other kind of knowledge has a home.
@@ -248,15 +246,16 @@ Traps that cost an hour to find the first time and that no check can see.
   `gh pr create --body-file <temp path>`. The reason is that the parent
   directory is outside what `git status` can report, so no check will ever find
   a leftover.
-- **A write-confined session's store-lock failure is not a worktree collision.**
-  The first `pnpm` command dies on `ERR_PNPM_STORE_DIR_OPEN_OPERATION_LOCK` /
-  `Failed to open the store operation lock` / `拒绝访问 (os error 5)`, because a
-  write-confined session cannot write the package manager's lock, which lives
-  outside the workspace. Pulling oxfmt out of `node_modules` fails too, with
-  `spawn EPERM` on every file, because the formatter spawns a child per file.
-  The checks run under full access — ask for it once, before the first command —
-  and a session that cannot be granted it says so, because running the steps by
-  hand and reporting them is a different sentence from "the gate passed".
+- **A write-confined session's preset is not a worktree collision.** It cannot
+  write outside the workspace, with three symptoms: `pnpm` dies before it starts
+  on `ERR_PNPM_STORE_DIR_OPEN_OPERATION_LOCK` /
+  `Failed to open the store operation lock` / `拒绝访问 (os error 5)`; the
+  formatter fails with `spawn EPERM` once per file; and a captured native
+  command is denied its pipe. Only a person can set the preset to
+  `danger-full-access` — ask once, before the first command. The pre-flight
+  exits 2 with one sentence naming it; the gate's steps then get the pinned
+  package manager first on `PATH` and a temp inside the ignored `.turbo/`.
+  `--probe` answers in one call.
 - **`next build` rewrites `apps/web/CLAUDE.md`**, the agent-rules block Next
   re-adds itself. Run `pnpm fmt` after a build so the tree reads clean.
 - **A build that dies spawning a worker** —
@@ -337,6 +336,11 @@ report — is `docs/agents/implementer-brief.md`.
 
 A review axis's protocol — read-only, one diff dump, the standards sources, the
 single report — is `docs/agents/review-brief.md`.
+
+### Spec run
+
+A spec run's protocol — the frontier in one message, the trees, the gate, the
+finish — is `docs/agents/spec-run-brief.md`.
 
 ### Domain docs
 
